@@ -1,0 +1,101 @@
+# Lemmings 2 (Amiga) in Rust and Bevy
+
+A new engine that plays the levels of the Amiga version. The rules are translated from the
+original 68000 program (`../MECHANICS.md`) and compared with recordings of that program.
+
+The game's own files are **not** part of this folder and never end up in a binary. They are read
+at start from your copy of the game.
+
+## Run
+
+```
+cargo run --release -p l2-app
+```
+
+Your copy is searched in `L2_DATA`, then `local-data/game`, then the folder this project uses on
+the development machine. Options: `--data FOLDER`, `--level N` (0-119, ten per tribe, and 120-123
+for practice), `--mute`, `--shot FILE` (saves a picture of the window after three seconds and quits).
+
+Needs Rust 1.97 or newer; Bevy is 0.20.1.
+
+| Key | |
+|---|---|
+| left button | choose, give a skill, blow the fan, throw |
+| right button | centre the view |
+| F1-F8, Z, X | skill |
+| P | pause |
+| Space | fan |
+| Enter | fast |
+| M, S | music, lock vertical scrolling |
+| Esc | start the level again; in menus, back to the main menu |
+| F10 or Backspace | give up (*not in the original, which has no key for this*) |
+| arrows | scroll (*not in the original*) |
+| F11 | full screen (*not in the original*) |
+
+Progress is saved in `%APPDATA%\lemmings2-bevy` (`L2_SAVES` changes that).
+
+## Web
+
+```
+cargo build --release -p l2-app --target wasm32-unknown-unknown
+```
+
+This builds. The page expects the game's files at `assets/game/` beside it (list: `file_list()` in
+`l2-data/src/source.rs`). It has **not been run in a browser yet**: the start of the sound, which
+browsers allow only after a click, is untested, and saves last only as long as the page.
+
+## Crates
+
+* `l2-data`: reads the files: levels, styles, sprites, fonts, music, effects.
+* `l2-sim`: the rules. No Bevy, no clock, no randomness from outside: the same input gives the same
+  game. One call of `Sim::pass` is one pass of the original's main loop, 12.5 per second.
+* `l2-app`: screens, drawing and sound mixing as plain Rust that works without a window, and
+  `main.rs`, which connects them to Bevy.
+
+## Tests
+
+```
+cargo test --release
+```
+
+Tests that need the game's files say "skipped" without them.
+
+* `l2-sim/tests/stages.rs`: one or more small scenes per stage of the plan.
+* `l2-sim/tests/original.rs`: replays recordings of the original from `../out/bevy-work` and compares
+  every lemming, the terrain, sounds, clock and count after every pass. All agree:
+
+| Recordings | Same | Passes |
+|---|---|---|
+| maps at the start | 124 of 124 levels | - |
+| levels without input | 124 of 124 | 86,800 |
+| scenes of `oracle_compare.mjs` | 16 of 16 | 916 |
+| 51 skills x 6 terrains x 2 directions | 612 of 612 | 159,120 |
+| random skills | 109 of 109 and 124 of 124 | 43,600 and 110,701 |
+| random mouse | 124 of 124 | 173,263 |
+| lemmings dropped on objects | 124 of 124 | 111,600 |
+
+  All 51 skills occur. Kayaker and Surfer need water, so only the random sets cover them.
+
+* `l2-app/tests/screens.rs`: a campaign from menu to second level, saving, practice, keys, all 124
+  levels drawn, all music playing.
+* `l2-app/tests/pictures`: what is drawn against what the original draws, pixel by pixel: every frame
+  of 123 states facing both ways, all 51 skills on built terrain both ways, and 24 real levels. It
+  **fails** without the game's files. `scenes.json` holds only hashes; `node ../tools/oracle_pictures.mjs
+  hashes crates/l2-app/tests/pictures/scenes.json` writes it again. To see a difference, write the
+  original's pictures with its `raw` mode and use `--example anim_proof`.
+
+Tools: `cargo run --release -p l2-app --example shots -- shots` saves pictures of every screen;
+`-p l2-sim --example trace` prints what one lemming does; `--example solve` searches for a solution.
+
+## Not done, or not checked
+
+* The intro, the talisman's award scene ("Award me!" leads to the map) and the ending.
+* The original's disk screens: there is one saved game plus automatic progress.
+* The PAL/NTSC switch.
+* The main tune also plays when you come back to the menu; the original plays it only at start.
+* The comment for a silver medal is kept inside its table; the original can read past the end.
+* The small map in the preview is centred by our own calculation.
+* The mouse and keys were tested on the plain Rust side, not by hand in the window.
+* The view of the map was compared with what the program draws in a 68000 emulator, without the pointer
+  and the panel. Those, the menus and the sound were compared with its code and data only, and nothing
+  with a real Amiga.

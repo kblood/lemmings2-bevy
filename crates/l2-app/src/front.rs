@@ -1,0 +1,577 @@
+//! The game from the main menu to the medal: which screen is shown and what the player's input does.
+
+use crate::{
+    art::Art,
+    canvas::{Canvas, Fade},
+    level_view,
+    menus::{self, Map, Outcome, Practice},
+    save::{LEVELS, Results, Store},
+};
+use l2_data::{Result, gfx::TribeCard, level::Level, program::Program, source::Source};
+use l2_sim::{Assets, Button, Input, Medal, PANEL, PER_PASS, Sim};
+use std::{collections::VecDeque, sync::Arc};
+
+/// Calls of [`Front::tick`] per second.
+pub const TICKS: u32 = l2_sim::REFRESHES as u32;
+
+const FX_CLICK: i16 = 0x34;
+const FX_CHEAT: i16 = 12;
+/// Bronze; silver and gold follow.
+const FX_MEDAL: i16 = 0x36;
+/// Levels 120-123 are for practice.
+const PRACTICE: usize = 120;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Level(Button),
+    /// Restarts a level; elsewhere back to the main menu.
+    Escape,
+    /// Gives up a level. An addition: the original has no way out but the nuke.
+    Leave,
+    Music,
+    /// Stops scrolling up and down.
+    LockScroll,
+}
+
+/// The player's input in one tick.
+#[derive(Clone, Debug, Default)]
+pub struct Pad {
+    /// On the 320x200 screen; may lie outside.
+    pub mouse: (i16, i16),
+    pub left: bool,
+    pub right: bool,
+    /// Cursor keys, an addition to scrolling with the pointer.
+    pub scroll: (i16, i16),
+    pub keys: Vec<Key>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tune {
+    Main,
+    Tribe(usize),
+}
+
+/// A sound to start now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cue {
+    Effect(i16),
+    Music(Option<Tune>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Main,
+    Map,
+    Preview,
+    Level,
+    Result,
+    Practice,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Goal {
+    Main,
+    Map,
+    Preview(usize, usize),
+    Level,
+    Result,
+    Practice,
+    PracticeLevel(usize),
+}
+
+struct Run {
+    sim: Sim,
+    /// Copy of the start, for replaying.
+    first: Sim,
+    practice: bool,
+    tick: i16,
+    /// Changes of the left button that no pass has seen yet, and where they happened, so that quick
+    /// clicks are neither lost nor moved.
+    clicks: VecDeque<(bool, (i16, i16))>,
+    left: bool,
+    centre: bool,
+    keys: VecDeque<Button>,
+    lock: bool,
+    /// Place in the fan pointer's table of movements (`$722`).
+    fan: usize,
+    /// Fade at the end, and whether the level then starts again.
+    end: Option<(u16, bool)>,
+    begun: u16,
+}
+
+enum Screen {
+    Main,
+    Map(Map),
+    Preview,
+    Level,
+    Result(Outcome),
+    Practice(Practice),
+}
+
+pub struct Front {
+    src: Arc<dyn Source>,
+    pub art: Art,
+    store: Box<dyn Store>,
+    pub results: Results,
+    assets: Vec<Option<Arc<Assets>>>,
+    card: Option<(usize, TribeCard)>,
+    screen: Screen,
+    run: Option<Run>,
+    /// Tribe and level in play.
+    tribe: usize,
+    level: usize,
+    /// Steps of the fade in, or out towards a goal.
+    fade: u16,
+    goal: Option<Goal>,
+    ticks: u32,
+    was_left: bool,
+    corners: u8,
+    tune: Option<Tune>,
+    muted: bool,
+    pub cues: Vec<Cue>,
+    pub canvas: Canvas,
+    /// The last thing that went wrong, shown until the next click.
+    pub error: Option<String>,
+}
+
+impl Front {
+    pub fn new(src: Arc<dyn Source>, prog: Arc<Program>, store: Box<dyn Store>) -> Result<Front> {
+        let results = store.get("progress").and_then(|t| Results::from_text(&t)).unwrap_or_default();
+        let mut f = Front {
+            art: Art::load(&*src, prog)?,
+            src,
+            store,
+            results,
+            assets: vec![None; crate::save::TRIBES],
+            card: None,
+            screen: Screen::Main,
+            run: None,
+            tribe: 1,
+            level: 0,
+            fade: 0,
+            goal: None,
+            ticks: 0,
+            was_left: false,
+            corners: 0,
+            tune: None,
+            muted: false,
+            cues: Vec::new(),
+            canvas: Canvas::default(),
+            error: None,
+        };
+        f.play(Some(Tune::Main));
+        Ok(f)
+    }
+
+    pub fn place(&self) -> Place {
+        match self.screen {
+            Screen::Main => Place::Main,
+            Screen::Map(_) => Place::Map,
+            Screen::Preview => Place::Preview,
+            Screen::Level => Place::Level,
+            Screen::Result(_) => Place::Result,
+            Screen::Practice(_) => Place::Practice,
+        }
+    }
+
+    pub fn sim(&self) -> Option<&Sim> {
+        self.run.as_ref().map(|r| &r.sim)
+    }
+
+    /// For tests and screenshots: the level on screen may be changed from outside.
+    pub fn sim_mut(&mut self) -> Option<&mut Sim> {
+        self.run.as_mut().map(|r| &mut r.sim)
+    }
+
+    /// Goes straight to a level (0-119, or 120-123 for practice).
+    pub fn jump(&mut self, index: usize) -> Result<()> {
+        if index < PRACTICE {
+            self.open(index / LEVELS, index % LEVELS)?;
+        } else {
+            self.open_practice(index - PRACTICE, [1, 2, 3, 4, 5, 6, 7, 8])?;
+        }
+        self.enter(Goal::Level);
+        Ok(())
+    }
+
+    fn play(&mut self, t: Option<Tune>) {
+        if self.tune != t {
+            self.tune = t;
+            if !self.muted {
+                self.cues.push(Cue::Music(t));
+            }
+        }
+    }
+
+    fn assets(&mut self, style: usize) -> Result<Arc<Assets>> {
+        let slot = self.assets.get_mut(style).ok_or_else(|| l2_data::Error(format!("no tribe {style}")))?;
+        if slot.is_none() {
+            *slot = Some(Arc::new(Assets::load(&*self.src, self.art.prog.clone(), style)?));
+        }
+        Ok(slot.clone().unwrap())
+    }
+
+    fn start(&mut self, index: usize, total: usize, skills: Option<[u16; 8]>) -> Result<()> {
+        let mut level = Level::load(&self.art.prog, index)?;
+        if let Some(s) = skills {
+            (level.skills, level.counts) = (s, [99; 8]);
+        }
+        let assets = self.assets(level.style)?;
+        let mut sim = Sim::new(assets, Arc::new(level), total);
+        sim.no_clock = skills.is_some();
+        self.run = Some(Run::new(sim, skills.is_some()));
+        Ok(())
+    }
+
+    fn open(&mut self, tribe: usize, level: usize) -> Result<()> {
+        if self.card.as_ref().is_none_or(|c| c.0 != tribe) {
+            self.card = Some((tribe, menus::card(&*self.src, tribe)?));
+        }
+        // A level that is not open yet can only be reached by `jump`.
+        let total = match self.results.total(tribe, level) {
+            0 => crate::save::FULL,
+            n => n,
+        };
+        self.start(tribe * LEVELS + level, total, None)?;
+        (self.tribe, self.level) = (tribe, level);
+        Ok(())
+    }
+
+    fn open_practice(&mut self, n: usize, skills: [u16; 8]) -> Result<()> {
+        self.start(PRACTICE + n.min(3), crate::save::FULL, Some(skills))
+    }
+
+    fn enter(&mut self, goal: Goal) {
+        self.fade = 0;
+        self.goal = None;
+        let opened = match goal {
+            Goal::Preview(t, l) => self.open(t, l),
+            Goal::PracticeLevel(n) => {
+                let skills = if let Screen::Practice(p) = &self.screen { p.skills } else { [0; 8] };
+                self.open_practice(n, skills)
+            }
+            _ => Ok(()),
+        };
+        if let Err(e) = opened {
+            self.error = Some(e.to_string());
+            self.screen = Screen::Main;
+            return;
+        }
+        self.screen = match goal {
+            Goal::Main => {
+                self.play(Some(Tune::Main));
+                Screen::Main
+            }
+            Goal::Map => {
+                self.play(Some(Tune::Main));
+                Screen::Map(Map::new(&self.art, &self.results))
+            }
+            Goal::Preview(..) => Screen::Preview,
+            Goal::Level | Goal::PracticeLevel(_) => {
+                self.play(None);
+                Screen::Level
+            }
+            Goal::Practice => Screen::Practice(Practice::default()),
+            Goal::Result => match self.finish() {
+                Some(o) => Screen::Result(o),
+                None => Screen::Main,
+            },
+        };
+    }
+
+    /// Counts the level that has ended.
+    fn finish(&mut self) -> Option<Outcome> {
+        let sim = &self.run.as_ref()?.sim;
+        let (total, saved, gold_loss, medal) = (sim.total, sim.saved, sim.level.gold_loss, sim.medal());
+        if medal != Medal::None {
+            self.cues.push(Cue::Effect(FX_MEDAL + medal as i16 - 1));
+            self.results.store(self.tribe, self.level, saved, medal);
+            self.save("progress");
+        }
+        Some(Outcome { total, saved, gold_loss, medal, complete: self.results.done(self.tribe) == LEVELS })
+    }
+
+    fn save(&mut self, name: &str) {
+        if let Err(e) = self.store.put(name, &self.results.to_text()) {
+            self.error = Some(format!("Could not save: {e}"));
+        }
+    }
+
+    /// 1/50 s.
+    pub fn tick(&mut self, pad: &Pad) {
+        self.ticks += 1;
+        let clicked = pad.left && !self.was_left;
+        self.was_left = pad.left;
+        let low = match self.screen {
+            Screen::Level => 199,
+            // The menus let the pointer go two lines lower, which their hidden corners need.
+            _ => 201,
+        };
+        let high = if matches!(self.screen, Screen::Preview) { 64 } else { 0 };
+        let mouse = (pad.mouse.0.clamp(0, 319), pad.mouse.1.clamp(high, low));
+        for k in &pad.keys {
+            if *k == Key::Music {
+                self.muted = !self.muted;
+                self.cues.push(Cue::Music(if self.muted { None } else { self.tune }));
+            }
+        }
+        if self.error.is_some() {
+            if clicked {
+                self.error = None;
+            }
+        } else if matches!(self.screen, Screen::Level) {
+            self.level_tick(pad, clicked, mouse);
+        } else {
+            self.menu_tick(pad, clicked, mouse);
+        }
+        self.draw(mouse);
+    }
+
+    fn menu_tick(&mut self, pad: &Pad, clicked: bool, mouse: (i16, i16)) {
+        if let Screen::Map(m) = &mut self.screen
+            && self.ticks.is_multiple_of(2)
+        {
+            m.step(&self.art);
+        }
+        self.fade += self.ticks.is_multiple_of(2) as u16;
+        if let Some(goal) = self.goal {
+            if self.fade > 16 {
+                self.enter(goal);
+            }
+            return;
+        }
+        self.fade = self.fade.min(16);
+        let goal = if pad.keys.contains(&Key::Escape) && !matches!(self.screen, Screen::Main) {
+            Some(Goal::Main)
+        } else if clicked {
+            self.click(mouse)
+        } else {
+            None
+        };
+        if goal.is_some() {
+            self.cues.push(Cue::Effect(FX_CLICK));
+            (self.goal, self.fade) = (goal, 0);
+        }
+    }
+
+    fn click(&mut self, (x, y): (i16, i16)) -> Option<Goal> {
+        let (tribe, level) = (self.tribe, self.level);
+        match &mut self.screen {
+            Screen::Main => match (x, y) {
+                (0 | 319, 0) | (0 | 319, 201) => {
+                    self.corners |= 1 << ((x > 0) as u8 + 2 * (y > 0) as u8);
+                    if self.corners == 15 {
+                        self.corners = 0;
+                        self.results.all_open = true;
+                        self.cues.push(Cue::Effect(FX_CHEAT));
+                    }
+                    None
+                }
+                (..68, 142..164) => Some(Goal::Map),
+                (122..190, 142..164) => Some(Goal::Preview(tribe, self.results.next(tribe))),
+                (248.., 142..164) => {
+                    match self.store.get("saved").as_deref().map(Results::from_text) {
+                        Some(Some(r)) => {
+                            self.results = r;
+                            self.save("progress");
+                            self.cues.push(Cue::Effect(FX_CLICK));
+                        }
+                        Some(None) => self.error = Some("The saved game cannot be read.".into()),
+                        None => self.error = Some("There is no saved game.".into()),
+                    }
+                    None
+                }
+                (106..206, 176..199) => Some(Goal::Practice),
+                (248.., 176..199) => {
+                    self.save("saved");
+                    self.cues.push(Cue::Effect(FX_CLICK));
+                    None
+                }
+                _ => None,
+            },
+            Screen::Map(_) => {
+                let t = menus::tribe_at(&self.art, (x, y));
+                Some(Goal::Preview(t, self.results.next(t)))
+            }
+            Screen::Preview => {
+                let to = match (x, y) {
+                    (0x98..0xb8, 0x7a..=0x9a) => level.checked_sub(1),
+                    (0x118..=0x138, 0x7a..=0x9a) => Some(level + 1).filter(|l| *l < LEVELS && self.results.open(tribe, *l)),
+                    _ => return Some(Goal::Level),
+                };
+                if let Some(Err(e)) = to.map(|l| self.open(tribe, l)) {
+                    self.error = Some(e.to_string());
+                }
+                None
+            }
+            Screen::Result(o) if !(0x98..=0xb8).contains(&y) => {
+                let _ = o;
+                None
+            }
+            Screen::Result(o) if o.saved == 0 => match x {
+                0x40..0x80 => Some(Goal::Preview(tribe, level)),
+                0xc0..=0x100 => Some(Goal::Main),
+                _ => None,
+            },
+            Screen::Result(o) => match x {
+                // After the last level, or with all of them done, the map shows the talisman growing.
+                0x20..0x60 if o.complete || level + 1 == LEVELS => Some(Goal::Map),
+                0x20..0x60 => Some(Goal::Preview(tribe, level + 1)),
+                0x80..0xc0 => Some(Goal::Preview(tribe, level)),
+                0xe0..=0x120 => Some(Goal::Main),
+                _ => None,
+            },
+            Screen::Practice(p) if p.ready => (y >= 0xa8).then_some(Goal::PracticeLevel(x as usize / 80)),
+            Screen::Practice(p) => {
+                p.click((x, y));
+                None
+            }
+            Screen::Level => None,
+        }
+    }
+
+    fn level_tick(&mut self, pad: &Pad, clicked: bool, mouse: (i16, i16)) {
+        let Some(run) = &mut self.run else {
+            self.enter(Goal::Main);
+            return;
+        };
+        for k in &pad.keys {
+            match k {
+                Key::Level(b) => run.keys.push_back(*b),
+                Key::LockScroll => run.lock = !run.lock,
+                Key::Escape if run.sim.frame_no > 8 && run.end.is_none() => run.end = Some((0, true)),
+                Key::Leave if run.end.is_none() => run.end = Some((0, false)),
+                _ => {}
+            }
+        }
+        if clicked || pad.left != run.clicks.back().map_or(run.left, |c| c.0) {
+            run.clicks.push_back((pad.left, mouse));
+        }
+        run.centre |= pad.right;
+        run.begun = (run.begun + 1).min(16);
+        run.spin_fan(&self.art.prog);
+        run.tick += 1;
+        if run.tick < PER_PASS {
+            return;
+        }
+        run.tick = 0;
+
+        let mut finished = false;
+        if let Some((step, again)) = &mut run.end {
+            *step += 1;
+            if *step > 16 {
+                if *again {
+                    let (first, practice) = (run.first.clone(), run.practice);
+                    *run = Run::new(first, practice);
+                    self.play(None);
+                    return;
+                }
+                finished = true;
+            }
+        } else if run.sim.over {
+            run.end = Some((0, false));
+        }
+        if finished {
+            // Giving up counts as the lemmings saved so far.
+            let goal = if run.practice { Goal::Main } else { Goal::Result };
+            self.play(None);
+            self.enter(goal);
+            return;
+        }
+        let edge = |v: i16, max: i16| (v >= max) as i16 - (v <= 0) as i16;
+        let mut scroll = (edge(mouse.0, 319) + pad.scroll.0, edge(mouse.1, 199) + pad.scroll.1);
+        if run.lock {
+            scroll.1 = 0;
+        }
+        let mut mouse = mouse;
+        if let Some(c) = run.clicks.pop_front() {
+            (run.left, mouse) = c;
+        }
+        let input = Input {
+            mouse,
+            left: run.left && run.end.is_none(),
+            centre: std::mem::take(&mut run.centre) && mouse.1 < PANEL,
+            scroll: (scroll.0.signum(), scroll.1.signum()),
+            key: run.keys.pop_front(),
+            ..Default::default()
+        };
+        run.sim.pass(&input);
+        self.cues.extend(run.sim.sounds.iter().map(|n| Cue::Effect(*n)));
+        if run.sim.music {
+            let tribe = run.sim.a.index;
+            self.play(Some(Tune::Tribe(tribe)));
+        }
+    }
+
+    fn draw(&mut self, mouse: (i16, i16)) {
+        let art = &self.art;
+        if let Some(e) = &self.error {
+            self.canvas = menus::notice(Some(art), e);
+            return;
+        }
+        let run = self.run.as_ref();
+        let mut c = match &self.screen {
+            Screen::Main => menus::main(art),
+            Screen::Map(m) => m.draw(art, mouse),
+            Screen::Preview => match (run, &self.card) {
+                (Some(r), Some((_, card))) => {
+                    menus::preview(art, card, &self.results, self.tribe, self.level, &r.sim, self.ticks as usize)
+                }
+                _ => Canvas::default(),
+            },
+            Screen::Level => {
+                let Some(r) = run else { return };
+                let mut c = std::mem::take(&mut self.canvas);
+                level_view::render(art, &r.sim, mouse, r.fan_frame(&art.prog), &mut c);
+                c.fade = match r.end {
+                    Some((k, true)) => Fade::ToWhite(k),
+                    Some((k, false)) => Fade::ToBlack(k),
+                    None => Fade::In(r.begun),
+                };
+                self.canvas = c;
+                return;
+            }
+            Screen::Result(o) => menus::result(art, o, self.ticks as usize / 3),
+            Screen::Practice(p) => p.draw(art, mouse),
+        };
+        let hand = if self.goal.is_some() { &art.pointers.thumb } else { &art.pointers.hand };
+        c.sprite(hand, mouse.0 as i32 - 8, mouse.1 as i32 - 8, 0);
+        c.fade = if self.goal.is_some() { Fade::ToBlack(self.fade) } else { Fade::In(self.fade) };
+        self.canvas = c;
+    }
+}
+
+impl Run {
+    fn new(sim: Sim, practice: bool) -> Run {
+        Run {
+            first: sim.clone(),
+            sim,
+            practice,
+            tick: 0,
+            clicks: VecDeque::new(),
+            left: false,
+            centre: false,
+            keys: VecDeque::new(),
+            lock: false,
+            fan: 0,
+            end: None,
+            begun: 0,
+        }
+    }
+
+    /// The fan starts and stops slowly.
+    fn spin_fan(&mut self, p: &Program) {
+        const SWITCH: usize = 0x38514;
+        let held = self.sim.held;
+        self.fan = match (held, self.fan) {
+            (true, 0x26) => 0x25,
+            (true, ..0x26) => self.fan + 1,
+            (false, 0x27..) => (self.fan + 1).min(0x4b),
+            _ => (p.u16(SWITCH + self.fan * 2) as usize).min(0x4b),
+        };
+    }
+
+    fn fan_frame(&self, p: &Program) -> usize {
+        p.u8(0x384c8 + self.fan) as usize
+    }
+}

@@ -1,0 +1,145 @@
+//! The game's main program, used as a data file: hunks laid out back to back from address 0.
+//!
+//! The engine takes its tables (animations, launch curves, permissions ...) and the graphics and levels
+//! inside the program from here instead of holding copies. Offsets are those of `MECHANICS.md`.
+
+use crate::{Result, be32, bytes, err, gfx, rnc, source::Source};
+
+pub struct Program {
+    img: Vec<u8>,
+}
+
+const PACKED_SIZE: usize = 393_068;
+const CRC: u16 = 0x225c;
+/// Table of the lemmings' animations, 20 bytes per state: first frame, x and y offset, state (at 14).
+const ANIMS: usize = 0xb54c;
+
+impl Program {
+    /// The program as it is in memory after its start-up, not as it is in the file.
+    pub fn load(src: &dyn Source) -> Result<Program> {
+        let exe = src.load("Lemmings2")?;
+        if exe.len() != PACKED_SIZE || rnc::crc16(&exe) != CRC {
+            return err(format!(
+                "Lemmings2 is another version of the program ({} bytes, CRC {:04x}); its tables are at other places",
+                exe.len(),
+                rnc::crc16(&exe)
+            ));
+        }
+        let mut p = Program::from_hunks(&exe)?;
+        p.fill_anims(&gfx::lemmings(&src.load("alemms.comp")?)?);
+        Ok(p)
+    }
+
+    /// Height, bytes per plane, bytes of all planes and place of the left-facing frames of each
+    /// animation (`$106c2`). They are 0 in the file, except for the walker, whose pictures are apart.
+    fn fill_anims(&mut self, anims: &[gfx::LemmingAnim]) {
+        for (id, a) in anims.iter().enumerate().filter(|(_, a)| !a.frames.is_empty()) {
+            let plane = 2 * a.height;
+            // The place counts pointers of 4 bytes.
+            for (i, v) in [a.height, plane, plane * a.planes, 4 * a.left].into_iter().enumerate() {
+                let at = ANIMS + id * 20 + 6 + i * 2;
+                self.img[at..at + 2].copy_from_slice(&(v as u16).to_be_bytes());
+            }
+        }
+        // The skier and the roller in the air share pictures with those on the ground (`$280c`).
+        for (from, to) in [(0x1e, 0x87), (0x0d, 0x88)] {
+            let at = ANIMS + from * 20 + 6;
+            self.img.copy_within(at..at + 8, ANIMS + to * 20 + 6);
+        }
+    }
+
+    /// Flattens an Amiga hunk file and relocates it to address 0.
+    pub fn from_hunks(d: &[u8]) -> Result<Program> {
+        let mut p = 0;
+        let mut next = |d: &[u8]| -> Result<usize> {
+            let v = be32(d, p)?;
+            p += 4;
+            Ok(v as usize)
+        };
+        if next(d)? != 0x3f3 || next(d)? != 0 {
+            return err("not a plain hunk executable");
+        }
+        next(d)?;
+        let (first, last) = (next(d)?, next(d)?);
+        if last < first || last - first > 1000 {
+            return err("bad hunk table");
+        }
+        let (mut bases, mut total) = (Vec::new(), 0);
+        for _ in first..=last {
+            bases.push(total);
+            total += (next(d)? & 0x3fff_ffff) * 4;
+            if total > 16 << 20 {
+                return err("hunks too large");
+            }
+        }
+        bases.push(total);
+        let mut img = vec![0; total];
+        let mut i = 0;
+        while p < d.len() && i + 1 < bases.len() {
+            let mut next = || -> Result<usize> {
+                let v = be32(d, p)?;
+                p += 4;
+                Ok(v as usize)
+            };
+            match next()? & 0x3fff_ffff {
+                0x3e9 | 0x3ea => {
+                    let n = next()? * 4;
+                    let code = bytes(d, p, n)?;
+                    if bases[i] + n > bases[i + 1] {
+                        return err("hunk longer than its size");
+                    }
+                    img[bases[i]..bases[i] + n].copy_from_slice(code);
+                    p += n;
+                }
+                0x3eb => {
+                    next()?;
+                }
+                0x3ec => loop {
+                    let n = next()?;
+                    if n == 0 {
+                        break;
+                    }
+                    let target = next()?;
+                    for _ in 0..n {
+                        let a = bases[i] + next()?;
+                        let Some(base) = bases.get(target) else { return err("bad relocation") };
+                        let v = be32(&img, a)?.wrapping_add(*base as u32);
+                        img[a..a + 4].copy_from_slice(&v.to_be_bytes());
+                    }
+                },
+                0x3f2 => i += 1,
+                t => return err(format!("hunk type {t:#x} not supported")),
+            }
+        }
+        Ok(Program { img })
+    }
+
+    /// Reads outside the image give 0, so a bad table index cannot stop the engine.
+    pub fn u8(&self, at: usize) -> u8 {
+        self.img.get(at).copied().unwrap_or(0)
+    }
+    pub fn u16(&self, at: usize) -> u16 {
+        (self.u8(at) as u16) << 8 | self.u8(at + 1) as u16
+    }
+    pub fn s16(&self, at: usize) -> i16 {
+        self.u16(at) as i16
+    }
+    pub fn u32(&self, at: usize) -> u32 {
+        (self.u16(at) as u32) << 16 | self.u16(at + 2) as u32
+    }
+    pub fn bytes(&self, at: usize, n: usize) -> Result<&[u8]> {
+        bytes(&self.img, at, n)
+    }
+    /// Everything from an offset on, for structures that know their own length.
+    pub fn tail(&self, at: usize) -> &[u8] {
+        self.img.get(at..).unwrap_or(&[])
+    }
+
+    /// One of the 13 level banks: 0-11 are the tribes, 12 the practice levels.
+    pub fn level_bank(&self, bank: usize) -> Result<Vec<u8>> {
+        if bank > 12 {
+            return err("no such level bank");
+        }
+        rnc::unpack(self.tail(self.u32(0x37d98 + bank * 4) as usize))
+    }
+}

@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/l2-data", "crates/l2-sim", "crates/l2-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[workspace.dependencies]
+l2-data = { path = "crates/l2-data" }
+l2-sim = { path = "crates/l2-sim" }
+
+# The simulation tests replay long traces: keep them fast in the normal test profile.
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+[profile.release]
+debug = false
+# 16-bit wrap-around is part of the behaviour being reproduced.
+[profile.dev.package.l2-sim]
+opt-level = 2
+overflow-checks = false
