@@ -141,7 +141,7 @@ static void draw_pic(const Picture *p, u16 x, u8 y)
     u8 r, i, v;
     const unsigned char *row;
     for (r = 0; r < p->h; ++r) {
-        row = p->rows + (u16)r * (p->w >> 2);
+        row = p->rows + (u16)r * ((u16)(p->w + 3) >> 2);
         for (i = 0; i < p->w; ++i) {
             v = (u8)(row[i >> 2] >> (6 - ((i & 3) << 1))) & 3;
             if (v) pset((u16)(x + i), (u8)(y + r), v);

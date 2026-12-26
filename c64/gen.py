@@ -2,7 +2,7 @@
 """Laver C64-tegninger af Lemmings-figurene: `python3 gen.py ART.TXT build/assets.h`,
 hvor ART.TXT er output fra `cargo run -p l2-data --example c64-art`. Hver pixel er et
 farvenummer 0-7 (Amiga) eller 255 (gennemsigtigt); fire pixeler pr. byte, to bit pr. pixel,
-som mosefolket's assets.h. Farverne 0-7 mappedes til C64's 16 i main.c (tabellen palet)."""
+som mosefolket's assets.h. Rækker fyldes op til et heltal bytes med 0-bit til højre."""
 import pathlib
 import sys
 
@@ -28,16 +28,21 @@ def read_art(path):
     return anims
 
 
+# Amiga 1-7 -> 2 bit pr. pixel (0 er gennemsigtig/baggrund). Skiftes naar den
+# 16-farvers reduction med bevy-retro/c64/picture er paaplads.
+PALET = [0, 1, 2, 3, 1, 2, 3, 3]
+
+
 def pack(frames):
     """Hver tegning som rækker af bytes: fire pixel pr. byte, skiftende 2 bit."""
     out = []
     for _, w, h, px in frames:
         rows = []
         for y in range(h):
-            row = bytearray(w // 4)
+            row = bytearray((w + 3) // 4)
             for x in range(w):
                 v = px[y][x]
-                v = 0 if v == 255 else v & 3   # gennemsigtigt bliver farve 0 (baggrunden)
+                v = 0 if v == 255 else PALET[v]   # gennemsigtigt bliver farve 0 (baggrunden)
                 row[x // 4] = (row[x // 4] << 2) | v
             rows.append(bytes(row))
         out.append((w, h, rows))
