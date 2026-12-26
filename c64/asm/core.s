@@ -221,6 +221,9 @@ seek:
     dex
     bne seek
 new_record:
+    ldx core_state + ST_COUNT
+    lda #0
+    sta fuses,x
     ldx #15
     lda #0
 clear_record:
@@ -270,6 +273,7 @@ run_ticks:
     lda #0
     sta changed
     sta core_active
+    sta tick_index
     lda core_state + ST_COUNT
     sta remaining
     beq ticks_done
@@ -284,6 +288,7 @@ load_byte:
     bne hash_record
     inc changed
     jsr step
+    jsr burn
     lda current + LEM_Y
     cmp #184
     bcc try_give
@@ -307,6 +312,7 @@ save_tick:
     inc core_active
 hash_record:
     jsr fold
+    inc tick_index
     jsr next_record
     dec remaining
     bne tick
@@ -404,3 +410,7 @@ factor: .space 1
 
 .section ".bss", "aw", @nobits
 requested_skill: .space 1
+.globl tick_index
+tick_index: .space 1
+.globl fuses
+fuses: .space 60

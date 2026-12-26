@@ -18,6 +18,10 @@ step:
     bne dispatch
     jmp step_walk
 dispatch:
+    cmp #0x18
+    bne check_float
+    jmp explode
+check_float:
     cmp #0x16
     bne check_mine
     jmp float_step
@@ -336,6 +340,18 @@ dig_hi: .byte 0,0,0,255,255
 .equ counter, current + 15
 .globl assign_skill
 assign_skill:
+    cmp #0x18
+    bne assign_float
+    lda state
+    cmp #0x18
+    beq rejected
+    ldx tick_index
+    lda fuses,x
+    bne rejected
+    lda #75
+    sta fuses,x
+    rts
+assign_float:
     cmp #0x16
     bne assign_climber
     lda #4
@@ -646,3 +662,53 @@ float_rise:
     jmp up
 float_frame: .byte 1,2,3,5,5,5,5,5,5,6,7,7,6,5,4,4
 float_dy: .byte 3,3,3,3,255,0,1,1,2,2,2,2,2,2,2,2
+
+/* Lunten tæller efter bevægelsen og før en ny tildeling. */
+.globl burn
+burn:
+    ldx tick_index
+    lda fuses,x
+    beq burn_done
+    dec fuses,x
+    bne burn_done
+    lda state
+    cmp #0x40
+    beq air_burst
+    cmp #0x16
+    beq air_burst
+    lda #0x18
+    jmp load_anim
+air_burst:
+    lda #0x18
+    jsr load_anim
+    lda #16
+    sta frame
+burn_done:
+    rts
+explode:
+    lda frame
+    cmp #15
+    bcc burst_drop
+    bne burst_wait
+    lda #14
+    jsr queue_mask
+burst_wait:
+    lda frame
+    cmp #68
+    beq burst_end
+    inc frame
+    rts
+burst_end:
+    inc gone
+    rts
+burst_drop:
+    inc frame
+    lda #3
+    sta tries
+burst_pixel:
+    jsr probe
+    bne burn_done
+    jsr down
+    dec tries
+    bne burst_pixel
+    rts

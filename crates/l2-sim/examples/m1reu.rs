@@ -34,7 +34,7 @@ fn main() {
         }
         // Masker på 16 pixel i blokke på 64 byte efter testsporet.
         // Første tre byte er forskydning fra fødderne og antal rækker.
-        for (start, mask, count, x, y) in [(2, 6, 8, -7, -16), (10, 3, 4, -7, -15)] {
+        for (start, mask, count, x, y) in [(2, 6, 8, -7, -16), (10, 3, 4, -7, -15), (14, 9, 1, -8, -14)] {
             for i in 0..count {
                 let f = s.a.masks.frame(mask - 1, i).unwrap();
                 assert!(f.w == 16 && f.h <= 30);
