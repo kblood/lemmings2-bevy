@@ -1046,3 +1046,15 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - c64/asm/reu.h: C-dklaeration.
 - build.sh linker nu auch reu.o; reu.o assemblerer (1092 byte).
 - Naeste M1-trin: core.s release + tick-taeller med reu_transfer.
+
+## Runde 70: core.s M1 step 1 - clock og release i asm
+
+- core.s implementerer nu pass()'s foerste del: 4x clock (refreshes/
+  SECOND=50/seconds/minutes med underflow-logik som game.rs clock())
+  og release() (release_in = 21 - rate, entrance-foeldelse med
+  4-byte REU-FETCH fra ENTRANCES + next*8, add_lemming ind i RAM-
+  posterne lems: 60 x 16 byte, dir=1, state=0, frame=0).
+- run_ticks (walk/fald/landing) er naeste M1-step (step 2).
+- Assembler-grense: 8-bit branches range-out blev loest med
+  inverted-jump-trampoliner (rel_go/rel_go2).
+- core.o = 2820 byte; inert indtil main.c kalder core_pass (M2).
