@@ -840,3 +840,23 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Næste skridt: single-buffer-omkobling i main.c (buffer pekere) +
   gfx-rodata-streaming fra REU pr. frame (mosefolket-praesedens for
   draw_field) og maaling af PRG-stoerrelsen.
+
+## Runde 52: d' paa funktionsgranularitet doed; setup-closure er hele simmen
+
+- Feature setuponly + gating af hot-funktioner probe't i l2-sim:
+  compileren viste gang paa gang at setup-paden (build/animate/
+  init_objects/build_objects/draw_all) transitive kalder naesten
+  al hot-kode (enter/start_state/go/here/land/run_step/travel/
+  column/surface/sb/part/...): setup-libbec ville vaere ~hele simmen
+  og hot-libbec kun ~7K mindre. Altsaa ingen besparelse: d' kan
+  ikke goeres paa rust-funktionsgranularitet. Eksperimentet er
+  roll'et tilbage (git checkout af l2-sim + c64/rs).
+- Ny kandidat instead: gating af IKKE-classic skills (pour,
+  projectile, swing, contact/bridge) bag en feature, hvis classic-
+  tribe's 8 skills ikke bruger dem: det ville fjerne 10-15K af hot
+  text. Kræver data: hvilke skill-ids bruger classic bane 0-10?
+  level0.bin har ikke L2LH-chunk i den nuvaerende dump; skill-id'ene
+  skal udlaeses fra astyle/tribe.dat eller level-parsen paa pc.
+- Regnestykket med classic-gating (antagelse -12K): 35.6 + 0.5
+  rodata (gfx-stream) + 5.9 C + 5 hoej + 9 single buffer = 56.0K
+  under budgettet 57.344: det eneste sti der lukker sig.
