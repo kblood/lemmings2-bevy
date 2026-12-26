@@ -255,3 +255,24 @@ Afgorelse for videre frem:
    mosefolket's rules/src/lib.rs-struktur. Det kraver ingen transport.
 3. gen-chunks.py/d64 beholdes i repoet som kandidat, men er ikke paa
    kritisk sti.
+
+### Runde 17 - l2-data koerer til 6502; l2-sim stopper pa memory-modellen (turn 20)
+
+Sonde: `c64/rs` med `l2-sim = { path = ..., default-features = false }` og
+`r_plane()` som bevis, bygget med mos-c64-none i docker (repo-roten maa
+monteres, ikke kun c64/; `--ignore-rust-version` kraeves, docker-rustc er 1.87):
+
+* **l2-data kompilerer faerdigt** for 6502 uden std.
+* **l2-sim stopper** ved `crates/l2-sim/src/lib.rs:226`: `vec![0; 5 * PLANE]`
+  overser, fordi `usize` er 16 bit paa mos-target: 5 * 15744 = 78720 > 65535.
+  Det er ikke en bij: plane-arrayet (5 * 0x3d80 = 78 KB) kan aldrig ligge
+  i 64 KB RAM. Terraen skal boe i REU, og Sim's interne pegefinger skal
+  omskrives til REU-adgang (DF00-registerne), praecis som terraen-designet
+  i runde 10 allerede laa til rette.
+* `l2-data::source::Memory` (BTreeMap) findes ogsaa uden std: en REU-baseret
+  Source kan snoes ind senere uden at roere l2-sim's fillose kerne.
+
+Afgoerelse: sonde-aendringen (dependency + r_plane) er bragt tilbage, indtil
+plane-laegret er designet. Naeste skridt: design og implementering af
+REU-planer i en 6502-variant af Sim (spejl af mosefolket's Ground-moenster
+for den del der skal vaere i RAM), forst saa kan den delte kerne kompileres.
