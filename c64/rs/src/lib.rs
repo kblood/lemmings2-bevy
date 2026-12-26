@@ -23,12 +23,12 @@ fn panic(_: &core::panic::PanicInfo) -> ! { loop {} }
 use core::alloc::{GlobalAlloc, Layout};
 
 /// Starter i $5800 og vokser op til $8C00 (skerm B): 13 KB.
-const HEAP_START: u16 = 0x6D00;
+const HEAP_START: u16 = 0x9000;
 /// Proeven har ikke braekker paa $8C00, saa hojken kan vaekse til $C000.
 #[cfg(feature = "probe")]
-const HEAP_END: u16 = 0x7400;
+const HEAP_END: u16 = 0x9800;
 #[cfg(not(feature = "probe"))]
-const HEAP_END: u16 = 0x7400;
+const HEAP_END: u16 = 0x9800;
 
 struct Bump;
 

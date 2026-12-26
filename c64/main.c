@@ -31,9 +31,9 @@ void blit(void);
 
 /* ---------- skærm, som i mosefolket ---------- */
 #define SCREEN_A 0x0400
-#define BITMAP_A 0x8000
+#define BITMAP_A 0xA000
 #define SCREEN_B 0x0400
-#define BITMAP_B 0x8000
+#define BITMAP_B 0xA000
 #define SPRITE_A 0x7C00
 #define SPRITE_B 0x7C40
 #define FIELD_H 176
@@ -480,7 +480,9 @@ int main(void)
 #ifndef NO_VIDEO_INIT
     video_init();
 #endif
-    /* irq_install(); */
+#ifndef NO_IRQ
+    irq_install();
+#endif
     wait_frames(10);                     /* musens taellere falder til ro, foer de bliver troet */
     /* titelskaerm: foerste billede af otte animationer, og den foerste gaar */
     static const u8 shown[8] = { 1, 2, 3, 4, 5, 7, 8, 11 };
@@ -488,11 +490,13 @@ int main(void)
     for (;;) {
         static u16 tick;
         u8 code = auto_key(tick++);
+        extern void music(void);
+        music();
         g_stage = 4;
         g_state_dbg = gstate;
         {
             static u8 sb[4];
-            sb[0] = 4; reu(STASH, sb, 0x7e100, 4);
+            sb[0] = 4; sb[1] = frames; reu(STASH, sb, 0x7e100, 4);
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden

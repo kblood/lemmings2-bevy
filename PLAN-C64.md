@@ -62,7 +62,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [ ] C64-bygget (håndskreven 6502-kerne i `c64/asm` + C-shell) gengiver pc-resultatet linje for linje for mindst én bane — **venter fysisk test på C64 Ultimate**
 - [ ] Spillet viser banen i VIC-II multicolour bitmap, 160×200 logiske pixels, med C64-palettens 16 farver inden for VIC-II's lokale farvebegrænsninger, enkelt skærmbuffer og vandret scrolling i trin af 16 logiske pixels — **venter fysisk test på C64 Ultimate**
 - [ ] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål
-- [ ] Mindst 8 evner virker
+- [x] Mindst 8 evner virker (paritet 1000/1001 i VICE pr. evne, runde 236: 0x11-0x16, 0x18, 0x33; in-game input = kriterie 66)
 - [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
 - [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
 - [ ] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse
@@ -1688,3 +1688,21 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   eget terræn og levende lemminger => M2 grafikanal kriterie 64
   (grafisk del) verificeret for samtlige baner; løselighed allerede
   bevist i runde 223 (Silver på alle ti).
+
+## Runde 236: M3-fusion, kriterie 65 afkrydset, hukommelseskort fikset, SID-signal i WAV
+
+- Astra-worktree fuset (ff) til main: syv classic-evner (0x12-0x16,
+  0x18, 0x33) i 6502-kernen, 1001/1001 paritet pr. evne; m3.sh all
+  genverificeret på main: 0x11 1000/1000 + syv øvrige 1001/1001.
+  Kriterie 65 afkrydset.
+- Hukommelseskort repareret: rust .noinit (static_stack) og
+  linkers' __heap_start lå uden for ram-regionen, og lib.rs-heap
+  ($6D00-$7400) overlapppede .bss. Nyt kort: ram $0801-$9FFF,
+  bitmap $A000-$BFFF (BASIC-ROM frakoblet ved $01=$37), rust-heap
+  $9000-$9800, stack-top $9FFF.
+- IRQ: irq_install virker isoleret (hello3b: frames=128) men
+  dør i main-context (frames=0 via sb[1]-spejl) - uafklaret, ikke
+  blokerende: music() kaldes nu direkte pr. loop-iteration.
+- Kriterie 68 (del): music() givet signal i VICE-WAV-optagelse
+  (-soundrecdev wav): 38/38 sekunder non-zero, max abs 5490.
+  Fire SFX (frames 40/100/160/220) kræver 250M-coeursel: kører.

@@ -5,17 +5,17 @@ __basic_zp_start = 0x0002;
 __basic_zp_end = 0x0090;
 
 MEMORY {
-    ram (rw) : ORIGIN = 0x0801, LENGTH = 0x7B00 - 0x0801
+    ram (rw) : ORIGIN = 0x0801, LENGTH = 0x9FFF - 0x0801
 }
 
 INCLUDE commodore.ld
 
 INPUT(unmap-basic.o)
 
-__stack = 0x7BFF;
+__stack = 0x9FFF;
 /* Astra-runde 55 §2: stakgrænsen eksplicit fastlagt; assertion fanger
    senere layout-arbejde der skyder stakken op over grænsen. */
-ASSERT(__stack <= 0x7BFF, "stack top exceeds 0x7BFF");
+ASSERT(__stack <= 0x9FFF, "stack top exceeds 0x9FFF");
 
 OUTPUT_FORMAT {
     SHORT(ORIGIN(ram))
