@@ -1544,3 +1544,15 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Naeste skridt: hello-verdens char-test (kun "HELLO" i $0400 +
   kolor) isolerer VICE/config fra vor tegnekode; sammenlign med
   boot-skaermmen (som viste korrekt tekst).
+
+## Runde 228b: KERNAL's VIC-vardier bevaret - struktur dukker op
+
+- video_init laser nu vic11/vic16/vic18 foer sei og skriver
+  KERNAL's vaerdier tilbage i stedet for vor egen konstanter.
+- Resultat: skoeermen viser nu struktur: 6 lodrette blauve
+  soejler med 8px-gab paa sort bund - foerste genkendelige
+  cellstruktur (terreinsoejler?), men: ingen cyan-lemmer, intet
+  hvidt panel, sort ramme i steden for roed.
+- Naeste skridt: hello-verdens-test + soerge for at case 2's
+  D020/skrivninger faktisk koeres (break-veje?), og lem-cellers
+  farve/char verificeres i spejl.

@@ -229,6 +229,7 @@ static void colour_cells(u8 col, u8 row, u8 width, u8 rows, u8 screen, u8 third)
 static u8 gstate;
 
 u8 g_vic;
+u8 vic11, vic16, vic18;
 u8 g_state_dbg;
 u8 g_probe;
 u8 g_probe_a;
@@ -292,7 +293,7 @@ static void video_init(void)
     P8(0xD020) = 0; P8(0xD021) = 0;
     P8(0xDD02) |= 3;
     P8(0xDD00) = (P8(0xDD00) & 0xFC) | 0x00;   /* vis A (bank 3) */
-    P8(0xD011) = 0x1B; P8(0xD016) = 0x08; P8(0xD018) = 0x0B;
+    P8(0xD011) = vic11; P8(0xD016) = vic16; P8(0xD018) = vic18;
     back = 1;
     buf = (u8 *)BITMAP_B;
 }
@@ -422,6 +423,7 @@ int main(void)
     } while (++i < 256);
     c = P8(0x02A6);                      /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
     __asm__ volatile("sei");
+    vic11 = P8(0xD011); vic16 = P8(0xD016); vic18 = P8(0xD018);
     g_vic = 0x35 | 0x20;                 /* I/O, HIRAM til bitmap */
     P8(0x01) = g_vic;
     if (!c) note_len = 11;
