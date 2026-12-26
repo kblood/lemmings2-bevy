@@ -951,3 +951,18 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   resultatet præsenteres for brugeren, foerst derefter vedtages
   kode-vej. goal.json status forbliver active (paritets-harness og
   øvrige uafghængige trin fortsætter).
+
+## Runde 61: verifikation af Astras paritetsparametre
+
+- state_hash laest i lib.rs: fold start 2166136261, wrapping_mul
+  16777619, XOR med (x ^ y<<16 ^ state<<8 ^ frame<<24) pr. lem i
+  raekkefoelge: matcher Astras spec praecist (6502 kan implementere
+  det uden 64-bit).
+- Astras paastaend om state 3 TESTET: passhash med --features thin
+  giver pass 999 = 27c2936e, SAMME som non-thin: paa bane 0
+  walk-only er thin altsaa ikke kilde til afvigelse, og forklaringen
+  "indgangstilstand 3 mangler i thin" holder ikke her. State 3
+  (indgang/pour-kilde) medtages stadig i M1-scope iflg. spec, men
+  ikke somafvigselsesforklaring.
+- Konklusion: paritetsmalet for M1 er uanderet (27c2936e ved pass
+  999, per-pass-guldfil i crates/l2-sim/golden/).
