@@ -18,6 +18,10 @@ step:
     bne dispatch
     jmp step_walk
 dispatch:
+    cmp #0x15
+    bne check_bash
+    jmp mine
+check_bash:
     cmp #0x14
     bne check_climb
     jmp bash
@@ -333,6 +337,8 @@ assign_ground:
     stx counter
     jmp load_anim
 other_ground:
+    cmp #0x15
+    beq accept
     cmp #0x14
     beq accept
     cmp #0x11
@@ -534,4 +540,58 @@ forward_pixel:
     lda t_x+1
     adc dir+1
     sta t_x+1
+    rts
+
+/* Skrå gravning med to maskebilleder og to skridt pr. cyklus. */
+mine:
+    inc frame
+    lda frame
+    cmp #24
+    bne mine_frame
+    lda #0
+    sta frame
+    jmp down
+mine_frame:
+    cmp #3
+    beq mine_down
+    cmp #15
+    beq mine_move
+    cmp #3
+    bcs mine_done
+    clc
+    adc #9
+    ldx dir
+    bpl mine_queue
+    adc #2
+mine_queue:
+    jsr queue_mask
+    jsr probe_coords
+    lda py
+    sec
+    sbc #1
+    jsr steel_row
+    bne stop_mine
+    ldx #6
+    jsr forward_loop
+    lda py
+    sec
+    sbc #6
+    jsr steel_row
+    bne stop_mine
+    lda py
+    sec
+    sbc #1
+    jsr steel_row
+    beq mine_done
+stop_mine:
+    jmp enter_walk
+mine_down:
+    jsr down
+mine_move:
+    jsr beside
+    jsr beside
+    jsr probe
+    bne mine_done
+    jmp enter_fall
+mine_done:
     rts
