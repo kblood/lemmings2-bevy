@@ -267,6 +267,7 @@ static void video_init(void)
 #define AC_START  4
 #define AC_PAUSE  8
 #define AC_REST   16
+#define AC_PLAY   32
 
 static u8 gstate;
 static u8 glevel;
@@ -406,6 +407,7 @@ int main(void)
             sfx = 4;
         }
         if (code == AC_START) gstate = 1;
+        if (code == AC_PLAY) gstate = 2;
         break;
 
         case 1: {
@@ -420,7 +422,7 @@ int main(void)
             }
             if (code == AC_LEFT) glevel = glevel ? (u8)(glevel - 1) : 9;
             if (code == AC_RIGHT) glevel = (u8)((glevel + 1) % 10);
-            if (code == AC_START) { gstate = 2; ganim = 0; }
+            if (code == AC_START || code == AC_PLAY) { gstate = 2; ganim = 0; }
             break;
         }
 
@@ -462,10 +464,6 @@ int main(void)
             break;
         }
         }
-        text(30, 0, "S");
-        num(31, 0, gstate, 1);
-        text(33, 0, "F");
-        num(34, 0, (u8)(frames & 0x7F), 2);
         flip();
         wait_frames(4);
     }

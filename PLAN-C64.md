@@ -684,3 +684,21 @@ og autoplay der afventer sim. Kriterie 73 ticked.
    tegnevei med case 0's linje for linje.
 - kriterie 67 afkrydses foerst naar spillaeet kan vises; 70 (autoplay
    vinder) kraever den livende sim og er blokeret af 64Kvaeggen.
+
+## Runde 42: tilstandsautomaten renset; $01- og bankfund logget
+
+- Markoerer (S/F-tekst og sprite-x) fjernet igen; tilstandsautomaten
+  med AUTOTEST-script og joystick-debounce bevaret. Titel verificeret
+  i VICE efter oprydning (5M cyklusser).
+- Fund logget: $01-vardien diskuterer ROM-tilgaengeliged: $35 giver
+  KERNAL fra + BASIC til (E000 = RAM, A000 = BASIC-ROM), $37 gaer
+  begge ROM ud men kraerer noget i skaermveien (alt sort). mosefolket
+  bruger $35 med de samme bankadresser. Spil/pause-skjaermen (case 2/3)
+  tegner fortsat ensartet blaat i VICE trods memset/centred-kald,
+  medens titel og banevalg tegner: aarsagen er ikke fundet i headless
+  VICE inden for tidsbruken; naeste skridt er at boerte et helt
+  simpelt case-2-indhold op (kun centred) og soerge for at se det,
+  forst naar boot-cyklusser er kalibreret (f-taelleren i loopet moder
+  raster-taelleren paa ukendt vis).
+- Autotest-scriptets begivenheder er usikre i cyklusser indtil
+  kalibrering: f-taelleren skal kalibreres mod rasterloeber.
