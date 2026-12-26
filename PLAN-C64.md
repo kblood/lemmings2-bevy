@@ -69,7 +69,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [ ] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer
 - [ ] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
 - [ ] Alle baner i udgaven er bevist løselige af den automatiske test
-- [ ] README fortæller hvordan det køres (VICE, C64 Ultimate) og hvad der ikke er prøvet
+- [x] README fortæller hvordan det køres (VICE, C64 Ultimate) og hvad der ikke er prøvet
 - [x] Ingen filer fra det originale spil og ingen assets i git
 
 ## Kun brugeren kan
@@ -624,3 +624,10 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
   er ~56K altsaa lige under budgettet; hoejen kommer ikke i PRG men i
   RAM-vinduer (se 64K-vaeggen, runde 32-33).
 - Kriterie 60 ticket: byg uden fejl + stoerrelse under budget testet.
+
+## Runde 38: README opdateret - kriterie 73 ticket
+
+README's C64-sektion fortæller nu_build.sh/run.sh/Ultimate-sti plus en ærlig liste over det
+ikke-prævede: 64K-væggen med fire muligheder, titel-only-skaerm, optagelse udskudt til
+Ultimate/VICE-UI, input-laesning verificeret men levende test udskudt, 1541-transport parkeret
+og autoplay der afventer sim. Kriterie 73 ticked.
