@@ -165,3 +165,10 @@ Loopet stopper først, når alle er testet og afkrydset:
   Abner: kunst + baner er tilsammen 200-700 KB og kan ikke ligge i 64 KB RAM — REU-billedet skal
   loades (chunket KERNAL-LOAD + REU-lager, PRG pr. bane, eller komprimering); afklares næste
   turn, for 6502-reglerne kan ikke bygges før transporten er valgt.
+- Runde 11 (transport valgt og byggesten): banedata loades chunket ad gangen fra device 8:
+  `gen-chunks.py` deler `levels.bin` (108 KB) i 106 chunk-PRG-filer (1024 bytes + 2 bytes
+  load-adresse $0400 — programmets eneste rene skrubeplads, da programmet ligger fra $0801 og
+  op). C-programmet laver ved opstart 106 LOAD"navn",8,1 + REU-stash; REU'en (512 KB) rummer
+  alle 10 baner (108 KB) og kun de figurer den enkelte bane bruger. Alternativerne (komprimeret
+  blob i PRG'en) passer ikke: 33 KB ledig RAM-række fra $0801. Næste skridt: C-loaderen i
+  main.c + test i VICE med mappe som device 8.
