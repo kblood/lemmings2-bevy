@@ -752,3 +752,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
    instant i realtid, sa baggrundsjob kan aldrig læses af en tur:
    solve10-sweepen er dræbt.
 - .pi/goal.json sat til status blocked med raeson.
+
+## Runde 47: C128-mode falder fra; ren C64-sti paavaenterer valg d' eller f
+
+- Brugerens svar: "der er ikke rigtigt andre ting der kræver C128
+  mode" - C128-mode (b) falder fra. Spørgsmålet blev stillet: hvordan
+  køres det på ren C64 på C64 Ultimate?
+- Fund: Ultimate'en har REU-emulering i firmware menuen (Memory &
+  ROMs) - data-stien virker derfor på C64U uden ægte REU-kort.
+  Nyhedsartikel nov. 2026 nævner "128K Mode" i ny C64U-firmware:
+  hvis det er bankvede 128K i C64-mode, er det en tredje sti, der kan
+  undersøges senere.
+- Ren C64-kodeveje: (d') swap-vindue over screen-RAM i setup-fasen
+  (REU holder setup-siderne; beholder double-buffer) eller (f)
+  aggressiv gating + single-buffer + heap-disciplin (~57-59K, nul
+  margen, flicker-risk). Anbefaling: (d') + gating som margen.
+- goal.json forbliver blocked indtil bruger+vælger d' eller f.
