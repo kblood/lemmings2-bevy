@@ -1035,3 +1035,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   barnet midlertidigt blokerer): PRG = 22083 byte, uanderet, saavel
   asm-integrationen er inert indtil M1-koden lands i core.s.
 - Fuld ./build.sh-koerelse udskydes til barnet er lande.
+
+## Runde 69: reu.s - REU-DMA i asm
+
+- c64/asm/reu.s: reu_transfer() spejler c64/rs/src/reu.rs transfer():
+  $DF02/$DF03 (C64), $DF04/$DF05/$DF06 (REU 24-bit), $DF07/$DF08
+  (laengde), $DF0A=0, hegn (2 nop), $DF01 (0x90 STASH / 0x91 FETCH),
+  hegn; cli/sei omkring write-fasen; parametre via .bss-symboler
+  reu_cmd/reu_c64/reu_addr/reu_len.
+- c64/asm/reu.h: C-dklaeration.
+- build.sh linker nu auch reu.o; reu.o assemblerer (1092 byte).
+- Naeste M1-trin: core.s release + tick-taeller med reu_transfer.
