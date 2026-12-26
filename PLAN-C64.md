@@ -361,3 +361,26 @@ Revideret RAM-budget:
 
 Naeste skridt: refactor af terrain.rs saaledes at de fem planer boer i REU
 (WORD-adgang via stash/fetch i bidder) i stedet for en Vec i RAM.
+
+### Runde 21 - Planes-abstraktionen er i den delte kerne (turn 24)
+
+`crates/l2-sim/src/planes.rs`: `Planes` med `read/write/update/fill/copy_to/
+owned_slice` og `word_at(p, at)`. To implementationer bag cfg:
+* PC/test: `Vec<u16>` som foer (5 * PLANE ord).
+* `target_pointer_width = "16"`: tom struct; hvert ord laeses/skrives via
+  REU (DF00-registre, STASH/FETCH, fence med volatilt laes). Planer laegges
+  ved REU-offset 0.
+
+Alle kaldsteder omstillet: terrain.rs (6), game.rs (2), pour.rs (1),
+state.rs (1), plus tests/stages.rs og examples/trace.rs (`owned_slice` i
+steden for slicing, `PartialEq` paa Planes saa `play() == play()` kan
+beholdes). `l2-app` roerer ikke feltet.
+
+**Verifikation:** `cargo test --release -p l2-sim -p l2-data` giver de
+samme tal som baseline: levels_alone 113/124 identiske, de 11 differencer
+er stadig de kendte object-sprite-diffs (107, 116, 121, 122 ...). Refactor
+er opfoerselsbevarende paa vaertsprogrammet.
+
+Naeste skridt: mos-c64-none-byg for at se hvor langt den delte kerne nu
+kommer, og solid-vinduet i RAM (runde 19/20) indfoeres i Planes' 6502-
+implementation, saa varm stier undgaar REU pr. ord.
