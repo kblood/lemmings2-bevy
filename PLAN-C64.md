@@ -1266,3 +1266,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
    i M2-produktionskoden.
 5. C64U-testsekvenserne ligger i c64/ultimate-test.md (kriteria
    66/67/68 kræver den fysiske maskine).
+
+## Runde 204: loopets sidste turn - status og overdragelse
+
+- Astra 6.3: M1-worktree t3/c64-walk-parity-m1 med 8 filer, 522
+  insatser/98 slettet (core.s, walk.s, terrain.s, reu.s, layout.inc,
+  reu.h, mem.rs, test/m1.c + m1reu.rs): walk-core under udvikling,
+  endnu uden commit/paritetskørsel.
+- Fuld loeselighedssweep: bane 1 ved 91 s af 300 s; koerselen
+  overlever loopet (/tmp/solve-full.log, slutmarkør FULL_SWEEP_DONE).
+- Kriterier afkrydset indtil nu: 1, 38, 60, 73 (+ delvist 71 via
+  bane 0 soelv). Abent: 62-70 og endelig 71.
+- Brugerafgoeringer afventer: ordlyd for kriterie 62 og 63
+  (forslag i runde 80) samt fysisk C64U til kriterie 66/67/68.
+- Næste session: foelg overdragelsesnoten i runde 132.
