@@ -280,22 +280,31 @@ static void wait_frames(u8 n)
 static void video_init(void)
 {
     u8 i;
+#ifndef NO_BITMAP_MEMSET
     memset((void *)BITMAP_A, 0, 8000);
     memset((void *)BITMAP_B, 0, 8000);
+#endif
+#ifndef NO_COLOUR_CELLS
     colour_cells(0, 0, 40, 25, C64_SCREEN, C64_THIRD);
+#endif
     /* sigtekorn: sprite 0, data i begge VIC-banker */
+#ifndef NO_SPRITE
     memset((void *)SPRITE_A, 0, 64);
     for (i = 0; i < 21; ++i) if (i < 8 || i > 12) P8(SPRITE_A + i * 3 + 1) = 0x10;
     P8(SPRITE_A + 10 * 3) = 0xF8; P8(SPRITE_A + 10 * 3 + 2) = 0x3E;
     memcpy((void *)SPRITE_B, (void *)SPRITE_A, 64);
     P8(SCREEN_A + 0x3F8) = (SPRITE_A & 0x3FFF) >> 6;
     P8(SCREEN_B + 0x3F8) = (SPRITE_B & 0x3FFF) >> 6;
-    P8(0xD025) = 3; P8(0xD026) = 6; P8(0xD027) = 1; P8(0xD015) = 1; P8(0xD017) = 0; P8(0xD01D) = 0; P8(0xD01C) = 0;
+#endif
+#ifndef VI_MIN
+    P8(0xD025) = 3; P8(0xD026) = 6; P8(0xD027) = 1; P8(0xD015) = 0; P8(0xD017) = 0; P8(0xD01D) = 0; P8(0xD01C) = 0;
     P8(0xD020) = 2; P8(0xD021) = 6;
-    P8(0xD011) = vic11 | 0x10;
+#ifndef NO_C128_REGS
     P8(0xDD02) |= 3;
     P8(0xDD00) = (P8(0xDD00) & 0xFC) | 0x00;   /* vis A (bank 3) */
+#endif
     P8(0xD011) = vic11; P8(0xD016) = vic16; P8(0xD018) = vic18;
+#endif
     back = 1;
     buf = (u8 *)BITMAP_B;
 }
@@ -438,7 +447,9 @@ int main(void)
     g_vic = 0x30;                         /* I/O, HIRAM, CHAROM; bank-bits 00 */
     P8(0x01) = g_vic;
     if (!c) note_len = 11;
+#ifndef NO_VIDEO_INIT
     video_init();
+#endif
     /* irq_install(); */
     wait_frames(10);                     /* musens taellere falder til ro, foer de bliver troet */
     /* titelskaerm: foerste billede af otte animationer, og den foerste gaar */
@@ -472,9 +483,12 @@ int main(void)
 #ifdef DIRECT_TITEL
         {
             static const char dt[] = "TITEL";
+            volatile unsigned char *sp;
+            volatile unsigned char *cp;
             int q;
-            for (q = 0; q < 5; ++q) P8(0x0400 + 498 + q) = dt[q];
-            for (q = 0; q < 5; ++q) P8(0xD800 + 498 + q) = 6;
+            sp = (volatile unsigned char *)0x0400 + 498;
+            cp = (volatile unsigned char *)0xD800 + 498;
+            for (q = 0; q < 5; ++q) { sp[q] = (unsigned char)dt[q]; cp[q] = 6; }
         }
 #endif
         memset(buf, 0, 8000);
@@ -653,7 +667,7 @@ int main(void)
                     dbg4[1] = g_state_dbg;
                     dbg4[2] = g_dbg;
                     dbg4[3] = vic18;
-                    dbg4[36] = vic11; dbg4[37] = vic16; dbg4[38] = P8(0x0001); dbg4[39] = P8(0xD011);
+                    dbg4[36] = P8(0x0411); dbg4[37] = P8(0xC411); dbg4[38] = P8(0x8411); dbg4[39] = P8(0x4411);
                     for (q = 0; q < 16; ++q) dbg4[4 + q] = P8(0x0400 + q);
                     for (q = 0; q < 16; ++q) dbg4[20 + q] = P8(0xD800 + q);
                     for (q = 0; q < 8; ++q) dbg4[36 + q] = P8(0x0400 + 960 + q);

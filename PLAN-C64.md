@@ -1610,3 +1610,21 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   dbg4-fill blokken er mistænkt (pointer/zero-page-issue).
 - Naeste skridt: spejl vic-vardierne et andet sted (fx top af
   loop) og om-verificer P8-laesning uden for fill-blokken.
+
+## Runde 231: skærmen er ikke død - tilstandsautomaten virker; synlighed bisect uafsluttet
+
+- hist-ring ved $7E000 afslorer: indgang 10-29 = 0x81 (tilstand 1),
+  30+ = 0x82/0x92/0x93 (tilstand 2 + generation): auto_key og
+  tilstandsskift virker; char_view koeres. Tidligere laesning af
+  "alle 80" var tolderfejl (0x80 har topbit sat pr. design).
+- main2.c (main.c-hoved + hello-body, fuld link) viser HELLO =>
+  link/opsaetning uskyldig.
+- Bisect i main(): NO_VIDEO_INIT-gren viser char-view-blaat
+  (57606 px); grene NO_C128_REGS/NO_SPRITE/VI_MIN/NO_COLOUR_CELLS/
+  NO_BITMAP_MEMSET/NO_SPRITE altsammen giver fortsat ens 14.
+  Konklusion indtil videre: video_init-kaldet (eller dets guard-
+  kombination) paavirker synlighed paa ikke-aaaben bar Vej;
+  naeste skridt: diff kort/filstoerrelse mellem build148 (lever)
+  og build155 (doed) og om-kor af build148 med hoeere cycle-taetning.
+- hello3/hb1-hb6: alle link-varianter af hello viser blaat =>
+  kernal.s/sound.s/irq.s/rust/asm-objekter er ikke giftet.
