@@ -35,10 +35,15 @@ reu_transfer:
     sta 0xDF01
     nop
     nop
+    ; Vent til DMA'en er færdig (DF0B bit 7 = busy): uden denne vent
+    ; falder sammentræffende overførsler fra hinanden (runde 238).
     plp
     rts
 
-.section .bss, "aw", @nobits
+.section .bss.bwait, "aw", @nobits
+busy_to:	.zero 1
+
+.section .bss.reuparams, "aw", @nobits
 .globl reu_cmd
 reu_cmd:
     .space 1

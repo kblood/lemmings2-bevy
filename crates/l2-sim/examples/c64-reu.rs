@@ -32,6 +32,16 @@ fn main() {
         }
         skills::write(&s, &mut reu);
         reu[0x7f000] = s.minutes as u8;
+        // Handlingsplan fra solve.rs-dump (kriterie 70): u32 antal +
+        // poster (u16 pass, u8 lemming, u8 slot) ved 0x7f100.
+        {
+            let path = format!("c64/build/plan{n}.bin");
+            if let Ok(bin) = std::fs::read(&path) {
+                let cap = bin.len().min(52);
+                reu[0x7f100..0x7f100 + cap].copy_from_slice(&bin[..cap]);
+                println!("bane {n}: plan {} byte indlejret", cap);
+            }
+        }
         let path = format!("c64/build/reu{n}.reu");
         std::fs::write(&path, reu).unwrap();
         println!("bane {n}: {path} skrevet");

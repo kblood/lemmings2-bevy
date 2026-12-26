@@ -330,6 +330,10 @@ unsigned char g_stage;
 static unsigned long m1out[2];
 static unsigned char gcore;
 static unsigned char g_gen;
+static unsigned char g_pbuf[52];
+static unsigned char g_pi;
+static unsigned char g_saved;
+static unsigned char g_total;
 
 /* Char-mode view (runde 227/228): 40x25 cellers vindue der
    scroller i cellesteg; terrein fra solid_at, lemminger som
@@ -510,7 +514,7 @@ int main(void)
         g_state_dbg = gstate;
         {
             static u8 sb[4];
-            sb[0] = 4; sb[1] = (u8)sit; sb[2] = sfxcount; sb[3] = (u8)(sit >> 8); reu(STASH, sb, 0x7e100, 4);
+            sb[0] = 4; sb[1] = g_saved; sb[2] = g_total; sb[3] = (u8)sit; reu(STASH, sb, 0x7e100, 4);
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
@@ -623,12 +627,40 @@ int main(void)
                 g_minutes = mbuf;
                 core_init(m1out);
                 core_set_minutes();
+                /* Handlingsplan fra REU 0x7f100 (solve.rs-dump): u32
+                   antal + poster (u16 pass, u8 lemming, u8 slot). */
+                g_pi = 0;
+#ifndef NO_PLAN
+                reu(FETCH, g_pbuf, 0x7f100, 52);
+#endif
+            }
+            /* Afspil handlingsplanen: give evner paa planlagte passes. */
+            {
+                u16 cnt;
+                u8 *e;
+                u16 ep;
+#ifdef NO_PLAN
+                cnt = 0;
+#else
+                cnt = (u16)(g_pbuf[0] | ((u16)g_pbuf[1] << 8));
+                if (cnt > 12) cnt = 12;
+#endif
+                while (g_pi < cnt) {
+                    e = g_pbuf + 4 + g_pi * 4;
+                    ep = (u16)(e[0] | ((u16)e[1] << 8));
+                    if (ep > pcount) break;
+                    if (ep == pcount) core_give(e[2], e[3]);
+                    g_pi++;
+                }
             }
             core_pass(m1out);
             pcount++;
             {
                 unsigned long *st = core_status();
+                extern unsigned char core_state[];
                 P8(0xD020) = st[2] ? 6 : 2;
+                g_saved = (unsigned char)st[1];
+                g_total = core_state[10];
                 /* Spejl status til REU, saa VICE-loeb kan verificeres
                    hoedlost fra reu-afgoerelsen (runde 210). */
                 {
@@ -689,6 +721,11 @@ int main(void)
             if (code == AC_REST) { gstate = 2; ganim = 0; gcore = 1; } /* start forfra */
             break;
         }
+        }
+        {
+            static u8 sm2[4];
+            sm2[0] = 6;
+            reu(STASH, sm2, 0x7e100, 1);
         }
         {
             static u8 hist[256];

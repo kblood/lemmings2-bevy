@@ -1720,3 +1720,21 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   over 500 i WAV-optagelsen => PASS.
 - Iterations-kost ~60M cyklus noteret: char_view+solid_at+music()
   pr. iteration; optimering er et senere spor (kriterier uændret).
+
+## Runde 238: plan-afvikling (kriterie 70) indbygget; REU-transfer-kollisions sag genåbnet
+
+- solve.rs dumpeter handlingsplan pr. bane til c64/build/plan<N>.bin
+  (u32 antal + u16 pass/u8 lem/u8 slot); c64-reu indlejrer den ved
+  REU 0x7f100; main.c case 2 fetcher planen (52 byte) og giver
+  evner via core_give paa planlagte passes; saved/total spejlet i
+  top-markør sb[1]/sb[2].
+- Forventet observation: kun 1. REU-transfer pr. iteration lander
+  (sb), alt efter springer (hist/mir/markører) - uanset busy-vent i
+  reu.s eller ej, og uanset NO_PLAN/NO_TITLE_DRAW. Iterations-
+  hypotese aflyst: sit=1 ved 60M cyklus = 1 iteration-top nået,
+  men markør 6 (før hist-push) lander aldrig => kollisions- eller
+  hænge-sag mellem top-STASH og hist-push.
+- Næste runde: isoleret transfer-serialiseringstest (hello-PRG med
+  seks STASH'er til seks adresser, med og uden busy-vent) og derefter
+  eventuel batch-fetch af terræn-vindue for at sænke iterations-
+  kost.

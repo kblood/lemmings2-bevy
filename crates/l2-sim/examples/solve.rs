@@ -384,6 +384,20 @@ fn main() {
     // Medalmaerket-goer resultatet laeseligt som vundet/tabt (PLAN-C64
     // kriterie 71): guld/soelv er bevist loeseligt, bronze/ingen er det ikke.
     let m = l2_sim::medal(start.total, saved, start.level.gold_loss);
+    // Plan-dump til C64-autoplay (PLAN-C64 kriterie 70): u32 antal +
+    // poster (u16 pass, u8 lemming, u8 slot) i c64/build/plan<N>.bin.
+    {
+        let mut bin: Vec<u8> = Vec::with_capacity(4 + plan.len() * 4);
+        bin.extend_from_slice(&(plan.len() as u32).to_le_bytes());
+        for (pass, id, slot) in &plan {
+            bin.extend_from_slice(&(*pass as u16).to_le_bytes());
+            bin.push(*id as u8);
+            bin.push(*slot as u8);
+        }
+        let path = format!("c64/build/plan{}.bin", args[0]);
+        std::fs::write(&path, bin).unwrap();
+        println!("level {}: plan skrevet {} poster", args[0], plan.len());
+    }
     println!(
         "level {}: {saved}/{total} saved, medal {m:?}, nearest {near}, {tries} tries, plan {plan:?}",
         args[0],
