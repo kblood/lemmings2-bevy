@@ -1586,3 +1586,13 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   allerede indbygget i dbg4).
 - REU-billedet regenereret med L2_DATA (c64-reu-panic var manglende
   env-var).
+
+## Runde 229c: $0400/$D800-spejlet giver fremmed indhold
+
+- dbg4 (genaktiveret) spejler $0400 raekke 0 = e0 a1 a2 a3 15...
+  og $D800 raekke 0 = f6 06 f6...: verken vor char (0xA0) eller
+  vor kolor: skaerm-RAM-indholdet stammer et sted fra, der ikke
+  er vor tegnekode - eller laesningen i dbg4-fill rammer forkert.
+- Naeste skridt: spejl $0400 lige efter video_init (foer loop) og
+  sammenlik med efterFoerste case 0; samt spejl en kendt konstant
+  skrivning til $0400 og laes den igen i samme iteration.
