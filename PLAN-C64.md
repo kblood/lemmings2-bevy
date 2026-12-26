@@ -1530,3 +1530,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   terrein som farvede celler, lemminger som celler, scrolling i
   cellesteg (40x25 vindue). Kriterie 63 (bitmap) forbliver under
   fysisk C64U-test pr. aftalt ordlyd.
+
+## Runde 228: char_view indkobt; loop og spejl lever; display fortsat stoer
+
+- char_view(): 40x25 cellers vindue, kamera foelger middelpunkt
+  af aktive lems, terrein via solid_at (2x2 probe per celle),
+  lemminger som celler, panelraekke 24: kodt og koer (g_dbg 0x5a,
+  pcount 79, tick 129).
+- VIC: D011=0x1B, D016=0x08, D018=0x0B, video-bits 00: skaeermen
+  viser fortsat de kendte loodrette stoer - uafhaengigt af
+  uniform farvetesta (alle celler blau) => stoernerne kommer
+  ikke fra char_view's indhold.
+- Naeste skridt: hello-verdens char-test (kun "HELLO" i $0400 +
+  kolor) isolerer VICE/config fra vor tegnekode; sammenlign med
+  boot-skaermmen (som viste korrekt tekst).

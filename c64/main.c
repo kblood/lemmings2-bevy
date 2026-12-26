@@ -261,10 +261,8 @@ static void flip(void)
     }
     /* RMW paa $0001 haengte CPU'en (runde 224/225): hold en software-
        kopi i g_vic i stedet for at laese registeret. */
-    if (gstate >= 2)
-        P8(0x01) = (u8)((g_vic & 0xF0) | 0x0A);
-    else
-        P8(0x01) = (u8)((g_vic & 0xFC) | 0x00);
+    /* Char-mode kun indtil videre (runde 228): video-bits 00. */
+    P8(0x01) = (u8)((g_vic & 0xFC) | 0x00);
     buf = (u8 *)BITMAP_A;
 }
 
@@ -294,7 +292,7 @@ static void video_init(void)
     P8(0xD020) = 0; P8(0xD021) = 0;
     P8(0xDD02) |= 3;
     P8(0xDD00) = (P8(0xDD00) & 0xFC) | 0x00;   /* vis A (bank 3) */
-    P8(0xD011) = 0x3B; P8(0xD016) = 0x18; P8(0xD018) = 0x38;
+    P8(0xD011) = 0x1B; P8(0xD016) = 0x08; P8(0xD018) = 0x0B;
     back = 1;
     buf = (u8 *)BITMAP_B;
 }
@@ -320,6 +318,49 @@ unsigned char g_stage;
 static unsigned long m1out[2];
 static unsigned char gcore;
 static unsigned char g_gen;
+
+/* Char-mode view (runde 227/228): 40x25 cellers vindue der
+   scroller i cellesteg; terrein fra solid_at, lemminger som
+   celler. Bruges i state 2, hvor VIC-styringen holder char-mode. */
+static void char_view(void)
+{
+    extern unsigned char lems[], so_res;
+    extern unsigned short t_x, t_y;
+    void solid_at(void);
+    int i, cx, cy, lx, ly, ax = 0, ay = 0, an = 0, camx, camy, wx, wy, sol;
+    for (i = 0; i < 60; ++i) {
+        lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8));
+        ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8));
+        if (!lx && !ly) continue;
+        ax += lx; ay += ly; ++an;
+    }
+    if (!an) { ax = 160; ay = 160; } else { ax /= an; ay /= an; }
+    camx = (ax >> 4) - 10; if (camx < 0) camx = 0; if (camx > 62) camx = 62;
+    camy = (ay >> 4) - 6; if (camy < 0) camy = 0; if (camy > 29) camy = 29;
+    for (cy = 0; cy < 24; ++cy)
+        for (cx = 0; cx < 40; ++cx) {
+            wx = camx * 16 + cx * 8; wy = camy * 16 + cy * 8;
+            t_x = wx; t_y = wy; solid_at();
+            sol = so_res;
+            if (!sol) { t_x = wx + 7; t_y = wy + 7; solid_at(); sol = so_res; }
+            colour_cells(cx, cy, 1, 1, 0xA0, sol ? 6 : 0);
+        }
+#ifdef UNIFORM_TEST
+    colour_cells(0, 0, 40, 25, 0xA0, 6);
+#endif
+    colour_cells(0, 24, 40, 1, 0xA0, 1);
+    for (i = 0; i < 60; ++i) {
+        lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8)) >> 3;
+        ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8)) >> 3;
+        if (!lx && !ly) continue;
+        lx -= camx * 2; ly -= camy * 2;
+        if (lx < 0 || lx > 39 || ly < 0 || ly > 23) continue;
+        ++g_dbg;
+        colour_cells(lx, ly, 1, 1, 0xA0, 3);
+    }
+}
+
+
 
 /* AUTOTEST: skript der styrer automaten saa build.sh test kan verificeres
    udenoenet i VICE: valg bane, spil, pause, genoptag, start forfra. */
@@ -502,41 +543,10 @@ int main(void)
         }
 
         case 2: {
-            /* spilstoel: statisk terrein i RAM, panel nederst, figur gaar */
-            int x, y;
+            /* spilstoel: char-view (runde 228) + core_pass */
             u8 j;
             static u16 pcount;
-#ifdef FULL_FILL_TEST
-            {
-                int i;
-                for (i = 0; i < 8000; ++i) buf[i] = 0xFF;
-            }
-#else
-            memset(buf, 0, 8000);
-#endif
-            for (x = 0; x < 160; x += 2) {
-                u8 h = (u8)(8 + ((x / 16) * 7) % 9);
-                for (y = h * 8; y < 176; ++y) pset(x, y, 1);
-            }
-            /* M2: spoer lem-posterne som 3x6-blobs i bitmap (scroll seM2). */
-            {
-                extern unsigned char lems[];
-                int i, lx, ly;
-                for (i = 0; i < 60; ++i) {
-                    lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8));
-                    ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8));
-                    if (!lx && !ly) continue;
-                    ++g_dbg;
-                    lx >>= 3; ly >>= 3;
-                    if (lx < 0 || lx > 157 || ly < 0 || ly > 173) continue;
-                    pset(lx, ly, 3); pset(lx + 1, ly, 3); pset(lx + 2, ly, 3);
-                    pset(lx, ly + 1, 3); pset(lx + 1, ly + 1, 3); pset(lx + 2, ly + 1, 3);
-                    pset(lx, ly + 2, 1); pset(lx + 1, ly + 2, 1); pset(lx + 2, ly + 2, 1);
-                    pset(lx, ly + 3, 1); pset(lx + 1, ly + 3, 1); pset(lx + 2, ly + 3, 1);
-                    pset(lx, ly + 4, 2); pset(lx + 1, ly + 4, 2); pset(lx + 2, ly + 4, 2);
-                    pset(lx, ly + 5, 2); pset(lx + 1, ly + 5, 2); pset(lx + 2, ly + 5, 2);
-                }
-            }
+            char_view();
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
