@@ -1078,3 +1078,12 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   bane 1-9 sat i baggrunden (/tmp/solve9.log, 150 s pr. bane);
   afkrydsning skeer naar alle ti er Soelv eller bedre.
 - Arbejdstoen ren; core.s/terrain.s (runde 70/71) uberorte.
+
+## Runde 77: sweep-arkitektur og maskinbelastning noteret
+
+- solve.rs bruger args[1] som intern tidsgraense i sekunder (60 her)
+  og timeout 150 som ydre loft: vaerst ilfaelde pr. bane ~62 s.
+- Maskinen (32 kerner, load ~31) er maettet af solve (1343% CPU) og
+  Astras byg; parallel sweep vil ikke gavne: soeriel koersel er
+  korrekt. Astra-worktree ren indtil videre (planlaegning).
+- Baseline-test (test70.log) kompilerer fortsat; delresultater ok.
