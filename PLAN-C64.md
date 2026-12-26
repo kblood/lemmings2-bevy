@@ -1518,7 +1518,7 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   bitmap-test med $D016=0x1B/$D011=0x1B og $01=0x33, (c) sammen-
   lign med et minimalt VIC-test-PRG uafhængigt af main.c.
 
-## Runde 227: minimalt VIC-test bekræfter模式-udvej; pivot til char-mode
+## Runde 227: minimalt VIC-test bekræfter mode-udvej; pivot til char-mode
 
 - test/vic.c: minimalistisk PRG (147 byte) der kun fylder $8000
   med i&0xFF og satser D011/D016/D018/D025-27: tre kombinationer
