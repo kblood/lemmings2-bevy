@@ -1214,3 +1214,9 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Afgoerelse: scroll.c parkeres igen (markoer bliver i kilden som
   dokumentation). Scrolling testing i M2-produktionskoden, hvor
   main.c's REU-sti (IRQ paakoblet, irq_install) er bevist.
+
+## Runde 106: bane 2 = bronze; genkoerselsliste vokser
+
+- A2: bane 2: 4/60 saved, Bronze - ikke soelv; bane 3 koer nu.
+- Genkoerselsliste (300 s internt) indtil videre: bane 1, bane 2.
+- swB koster bane 5; Astra uden commit i worktree.
