@@ -860,3 +860,25 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Regnestykket med classic-gating (antagelse -12K): 35.6 + 0.5
   rodata (gfx-stream) + 5.9 C + 5 hoej + 9 single buffer = 56.0K
   under budgettet 57.344: det eneste sti der lukker sig.
+
+## Runde 53: voeggen er vaerre end troet; classic-gating er nu noedvendig
+
+- mos .text med l2-sim/thin = 47.654: stay 0 (probe-linkets
+  gc-sections fjerner allerede ikke-walk-kode, naar proben kun kalder
+  r_sim_run walk-only). 47.654 er altsaa walk-only-closuren.
+- Vigtig konsekvens: det endelige spil-linker kalder pass med input
+  og alle states: states_b/pour/projectile/contact/swing er
+  raekbare og will VAERE med i den faerdige PRG: host-stoerrelser
+  (non-thin rlib): game 97.9K, states_b 38.4K, surface 18.7K,
+  states_a 16.7K, enter 15.0K, step 14.5K, projectile 14.0K, motion
+  10.5K, contact 6.2K, terrain 3.8K, pour 2.1K. Voeggen er saaledes
+  vaerre end regnestykket i runde 50 antog.
+- Data: classic bane 0 skills = 0x11,0x12,0x13,0x14,0x15,0x16,0x18,
+  0x33. states_b's states er 0x10,0x1b,0x1d,0x20,0x2c,0x30,...: ingen
+  af classic's otte optraeder i states_b. Altsaa kan states_b (+
+  pour/projectile/contact/swing) gates bag en classic-feature uden
+  at roere classic's otte skills - forudsat at alle 10 classic-
+  baner kun bruger classic-id'erne (verificeres ved parse af alle
+  baner paa pc).
+- Naeste skridt: verificer alle classic-baners skills, foerst saa
+  classic-feature-gating i l2-sim og maaling af mos .text.
