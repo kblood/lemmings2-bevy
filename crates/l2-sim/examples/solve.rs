@@ -16,12 +16,117 @@ const BUILDER: u16 = 19;
 const BASHER: u16 = 20;
 const MINER: u16 = 21;
 
+const FLOATER: u16 = 22;
+const BOMBER: u16 = 24;
+const BLOCKER: u16 = 51;
+
+/// Coordinated openings for Classic. Keep skill numbers here, translating to
+/// inventory slots only when replaying on the loaded map. Each tuple is a
+/// pass, release index and skill. The simulator still scores the entire run.
+fn classic_plan(level: usize, start: &Sim) -> Option<Plan> {
+    let steps: &[(usize, usize, u16)] = match level {
+        // Tunnel below the steel. Two short steps clear the overhang.
+        // Hold the crowd until the bridge reaches the opposite bank.
+        1 => &[
+            (81, 0, DIGGER),
+            (153, 0, BASHER),
+            (375, 10, BUILDER),
+            (401, 11, BUILDER),
+            (425, 12, BUILDER),
+            (500, 20, BLOCKER),
+            (625, 12, BUILDER),
+            (825, 12, BUILDER),
+            (850, 20, BOMBER),
+            (1099, 30, BUILDER),
+        ],
+        // Mine from a ramp to save bashers for the four middle walls.
+        2 => &[
+            (178, 0, BUILDER),
+            (380, 8, MINER),
+            (565, 8, BASHER),
+            (760, 8, BASHER),
+            (879, 8, BASHER),
+            (996, 26, BASHER),
+            (1219, 33, BUILDER),
+            (1342, 19, MINER),
+            (1430, 44, BOMBER),
+            (1549, 10, BUILDER),
+            (1661, 11, MINER),
+        ],
+        // Let one climber bridge both gaps while the others collect in
+        // a pit. Turn the group against each wall only after it arrives.
+        3 => &[
+            (100, 1, CLIMBER),
+            (182, 0, DIGGER),
+            (267, 0, MINER),
+            (449, 1, BUILDER),
+            (880, 1, BUILDER),
+            (1080, 1, BUILDER),
+            (1481, 2, BLOCKER),
+            (1721, 5, BLOCKER),
+        ],
+        // A floater builds a landing for the crowd. Drop them into the
+        // blocker's pit from above, then dig and mine down the diagonal.
+        4 => &[
+            (104, 0, BASHER),
+            (201, 0, BASHER),
+            (298, 0, BASHER),
+            (395, 0, BASHER),
+            (492, 0, BASHER),
+            (600, 0, FLOATER),
+            (884, 0, BUILDER),
+            (1114, 26, BUILDER),
+            (1121, 25, DIGGER),
+            (1202, 25, BLOCKER),
+            (1398, 27, DIGGER),
+            (1592, 27, MINER),
+        ],
+        // Route the scout down the slope. Build a landing from below
+        // before the main group drops, then tunnel above the uneven floor.
+        5 => &[
+            (200, 2, BLOCKER),
+            (201, 1, DIGGER),
+            (358, 0, BLOCKER),
+            (1000, 2, BOMBER),
+            (1014, 1, BUILDER),
+            (1200, 1, FLOATER),
+            (1274, 1, BUILDER),
+            (1474, 1, BUILDER),
+            (1550, 1, BUILDER),
+            (1995, 3, BUILDER),
+            (2160, 3, BASHER),
+        ],
+        // A blocker turns walkers against the wall twice, triggering the
+        // simulator's escape state (0x6b). Dig down on the far side.
+        6 => &[
+            (59, 0, MINER),
+            (156, 0, BLOCKER),
+            (195, 6, BUILDER),
+            (243, 6, BASHER),
+            (499, 9, DIGGER),
+            (575, 16, BLOCKER),
+            (1011, 9, BUILDER),
+            (1025, 15, BASHER),
+            (1049, 15, BUILDER),
+            (1100, 16, BOMBER),
+        ],
+        _ => return None,
+    };
+    steps
+        .iter()
+        .map(|&(pass, id, skill)| {
+            let slot = start.skills.iter().position(|&n| n == skill)?;
+            Some((pass, id, slot))
+        })
+        .collect()
+}
+
 /// Follow one pathfinder. A walker on its bridge can take over at the far wall.
 fn terrain_plan(start: &Sim, exits: &[(i32, i32)]) -> Plan {
     let mut s = start.clone();
     let mut plan = Plan::new();
     let mut leader = 0;
-    for pass in 0..2500 {
+    for pass in 0.. {
         if s.over {
             break;
         }
@@ -108,13 +213,19 @@ fn play(start: &Sim, exits: &[(i32, i32)], plan: &Plan) -> (usize, i32) {
     let mut near = i32::MAX;
     let mut s = start.clone();
     let mut pass = 0;
-    while !s.over && pass < 2500 {
-        for &(_, id, slot) in plan.iter().filter(|p| p.0 == pass) {
+    // Both the opening and the mutations are in pass order.
+    let mut steps = plan.iter().peekable();
+    while !s.over {
+        while let Some(&&(_, id, slot)) = steps.peek().filter(|step| step.0 == pass) {
+            steps.next();
             s.assign(id, slot);
         }
         s.pass(&Input::default());
         pass += 1;
-        for l in s.lems.iter().filter(|l| !l.gone() && pass % 4 == 0) {
+        if pass % 4 != 0 {
+            continue;
+        }
+        for l in s.lems.iter().filter(|l| !l.gone()) {
             for e in exits {
                 near = near.min((l.x as i32 - e.0).abs() + (l.y as i32 - e.1).abs());
             }
@@ -154,7 +265,7 @@ fn main() {
     // retains the original random search. Stop once silver is proven.
     let terrain = args.get(2).copied().unwrap_or(1) == 1;
     let seed = if terrain {
-        terrain_plan(&start, &exits)
+        classic_plan(args[0], &start).unwrap_or_else(|| terrain_plan(&start, &exits))
     } else {
         Vec::new()
     };
@@ -230,4 +341,39 @@ fn main() {
         args[0],
         total = start.total
     );
+}
+
+#[test]
+fn classic_openings_reach_silver() {
+    let Some(src) = find_folder() else {
+        assert!(
+            std::env::var_os("L2_ALLOW_MISSING").is_some(),
+            "set L2_DATA to run the Classic replays"
+        );
+        return;
+    };
+    let prog = Arc::new(Program::load(&src).unwrap());
+    for number in 1..=6 {
+        let level = Arc::new(Level::load(&prog, number).unwrap());
+        let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
+        let mut sim = Sim::new(assets, level, 60);
+        let plan = classic_plan(number, &sim).unwrap();
+        let mut elapsed = 0;
+        for &(pass, id, slot) in &plan {
+            while !sim.over && elapsed < pass {
+                elapsed += 1;
+                sim.pass(&Input::default());
+            }
+            assert_eq!(elapsed, pass);
+            assert!(sim.assign(id, slot), "level {number}, pass {pass}");
+        }
+        while !sim.over {
+            sim.pass(&Input::default());
+        }
+        assert!(
+            matches!(sim.medal(), l2_sim::Medal::Gold | l2_sim::Medal::Silver),
+            "level {number}: {} saved",
+            sim.saved
+        );
+    }
 }
