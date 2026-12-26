@@ -126,8 +126,16 @@ Krav: REU (Magic Desk) mindst 512 KB — programmet fortæller tydeligt hvis den
 
 Ikke prøvet eller ikke klar endnu (se also loggen i `PLAN-C64.md`):
 
-- rules-kernen er ikke portet til 6502 endnu; terræn-motoren (REU eller mindre kort) afventer
-  en beslutning
-- kun titelskærmen er tegnet; terræn, panel, scrolling og input er ikke klar
-- lyd: SID-registere skrives i VICE; signal i optagelse testes på C64 Ultimate
-- tastatur og joystick er ikke koblet ind endu
+- rules-kernen er bygget til `mos-c64-none` og parity-verificeret på host (samme tilstandshash
+  som pc for bane 0), men den kan ikke køre live på en 6502 i 64K RAM: programteksten alene er
+  ~47,7 KB. Beslutning afventer: smaller core, C128-tilstand, Magic Desk-banket RAM eller
+  REU-swap af kode
+- kun titelskærmen er tegnet; terræn, panel, scrolling og spill-loop er ikke klar
+- lyd: SID-musik og fire lydeffekter er triggere fra IRQ; VICE's CLI-optagelse virker ikke
+  headless, så signal i optagelse testes på C64 Ultimate eller i brugerens VICE-UI
+- tastatur og joystick port 2 læses via CIA2 og vises på titelskærmen (verificeret i VICE);
+  levende tast/joystick-test afventer brugerens maskine, fordi SDL/VICE ignorerer syntetiske
+  X-events og VICE ikke har headless joystick-injection
+- banedata-transport via 1541-d64 er parkeret: kanal 15 og LOAD giver ingen data i denne
+  VICE 3.9-konfiguration uanset drive-ROMs; alternativet er at læse chunks på C64 Ultimate
+- `build.sh test`-autoplay og løselighedsbevis afventer en kørende sim på 6502
