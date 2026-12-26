@@ -455,6 +455,26 @@ int main(void)
                 u8 h = (u8)(8 + ((x / 16) * 7) % 9);
                 for (y = h * 8; y < 176; ++y) pset(x, y, 1);
             }
+            /* M2: spoer lem-posterne som 3x6-blobs i bitmap (scroll seM2). */
+            {
+                extern unsigned char lems[];
+                int i, lx, ly;
+                unsigned char dbg = 0;
+                for (i = 0; i < 60; ++i) {
+                    lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8));
+                    ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8));
+                    if (!lx && !ly) continue;
+                    ++dbg;
+                    lx >>= 3; ly >>= 3;
+                    if (lx < 0 || lx > 157 || ly < 0 || ly > 173) continue;
+                    pset(lx, ly, 3); pset(lx + 1, ly, 3); pset(lx + 2, ly, 3);
+                    pset(lx, ly + 1, 3); pset(lx + 1, ly + 1, 3); pset(lx + 2, ly + 1, 3);
+                    pset(lx, ly + 2, 1); pset(lx + 1, ly + 2, 1); pset(lx + 2, ly + 2, 1);
+                    pset(lx, ly + 3, 1); pset(lx + 1, ly + 3, 1); pset(lx + 2, ly + 3, 1);
+                    pset(lx, ly + 4, 2); pset(lx + 1, ly + 4, 2); pset(lx + 2, ly + 4, 2);
+                    pset(lx, ly + 5, 2); pset(lx + 1, ly + 5, 2); pset(lx + 2, ly + 5, 2);
+                }
+            }
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
@@ -487,6 +507,7 @@ int main(void)
                     mir[25] = (u8)(pcount >> 8);
                     mir[26] = frames;
                     mir[27] = 0x55;
+                    mir[29] = dbg;
                     reu(STASH, mir, 0x7c000, 32);
                 }
                 text(0, 24, "SAV ");
