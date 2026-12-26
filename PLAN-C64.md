@@ -650,3 +650,18 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   8000 byte bitmaps), hvilket skal afstemmes med kriterie 63's ord der
   siger 320x200: muligheder er hi-res 1bpp 16 farver eller at skrive
   kriteriet som 160x200 multicolour (mosefolket-mønstret).
+
+## Runde 40: scroll-mikrottest parkeret med praecise marks
+
+- Border-farve som stage-markoer afsoerte: main koerer (border 1),
+  men naar aldrig stage 2 (video_init færdig) — traekket ligger i
+  reu_ok()/video_init, praecist hvor ukendt. reu_ok er bundet loekket
+  og returnerer hverken 0 eller 1 synligt, saa haænget er ikke indent
+ ifiket endu.
+- Tidligere fund i runden: $E000-bitmap krever KERNAL fraraeklet
+  ($01 = $35) ellers RAM-skrivninger til E000 ignoreres (main.c goer
+  det, scroll.c goer det nu). reucheck-probe'ens sorte skaerm forklares
+  af samme ROM-problem + at probe aldrig koerte main ( ukraeft).
+- scroll.c committet som WIP med stage-marks; naeste skridt er finere
+  marks inde i video_init, men mikrottesten er ikke blokkerende for
+  andre kriterier og parkeres indtil da.
