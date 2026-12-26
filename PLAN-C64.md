@@ -58,7 +58,7 @@ passes i 64 KB.
 Loopet stopper først, når alle er testet og afkrydset:
 
 - [ ] `c64/build.sh` bygger `c64/build/l2c64.prg` uden fejl og under en aftalt størrelse
-- [ ] Programmet fortæller tydeligt, hvis de forudsatte maskineressourcer mangler
+- [x] Programmet fortæller tydeligt, hvis de forudsatte maskineressourcer mangler
 - [ ] `l2-sim` kan bygges til `mos-c64-none` og giver samme resultat som på pc for mindst én bane
 - [ ] Skærmen er 320×200 i 16 farver og tegner terræn, figurer, panel og pointer
 - [ ] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål
@@ -70,7 +70,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [ ] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
 - [ ] Alle baner i udgaven er bevist løselige af den automatiske test
 - [ ] README fortæller hvordan det køres (VICE, C64 Ultimate) og hvad der ikke er prøvet
-- [ ] Ingen filer fra det originale spil og ingen assets i git
+- [x] Ingen filer fra det originale spil og ingen assets i git
 
 ## Kun brugeren kan
 
@@ -148,3 +148,9 @@ Loopet stopper først, når alle er testet og afkrydset:
   hue->grøn, tunika->blå,arme->grøn (4 amigafarver mod 3 pladser — de to største farvegrupper
   bevares eksakte). `main.c` bruger C64_SCREEN/C64_THIRD fra assets.h. Verificeret i VICE med REU
   (`test/run.sh`, 30 mio. cyklus): `build/reduktion.png` viser figurene i hvid/grøn/blå på sort.
+- Runde 9 (README og afkrydsninger): README får en C64-sektion (build, VICE-kørsel med REU,
+  Ultimate, krav og hvad der ikke er prøvet). Afkrydset: "programmet fortæller tydeligt hvis
+  ressourcer mangler" (screenshot uden REU viser beskeden) og "ingen assets i git"
+  (`git ls-files` uden wav/ogg/png/dat/adf/bin/l2lv/comp/iff). Baner er bredere end én skærm
+  (`min_scroll`/`max_scroll` i level-dataen), så scrolling skal laves — bevy-retro's
+  run/scroll er en kolonbaseret to-skærms-løsning knyttet til cartridge; afventer design.

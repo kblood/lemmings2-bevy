@@ -99,3 +99,35 @@ Tools: `cargo run --release -p l2-app --example shots -- shots` saves pictures o
 * The view of the map was compared with what the program draws in a 68000 emulator, without the pointer
   and the panel. Those, the menus and the sound were compared with its code and data only, and nothing
   with a real Amiga.
+
+## C64-udgaven
+
+C64-delen ligger i `c64/` og følger opskriften fra `mosefolket/c64`: delt rules-kerne, egen
+C64-skærm (320×200, 16 farver, multicolour) og egen SID-syntetiserer. Plan og log fører i
+`PLAN-C64.md`.
+
+Byg (kræver docker og llvm-mos):
+
+    cd c64 && ./build.sh          ->  c64/build/l2c64.prg
+
+Tegninger laves af `crates/l2-data/examples/c64-art.rs` (skriver farvenumre pr. pixel plus
+klassens palet) og pakkes af `c64/gen.py`, som også reducerer paletten til C64's multicolour-
+farver med OKLab (se `bevy-retro/c64/picture/src/colours.rs`).
+
+Kørsel i VICE uden vindue, med REU-emulering (512 KB):
+
+    VICE_ROMS=<rom-mappe> c64/test/run.sh c64/build/l2c64.prg c64/build/shot.png 30000000
+
+Fjerde argument `0` giver en kørsel uden REU; programmet siger så selv fra. På C64 Ultimate
+kopieres PRG'en til SD-kortet eller lægges ind via Ultimate's HTTP-API; filen har et BASIC-stub
+og starter ved `RUN`.
+
+Krav: REU (Magic Desk) mindst 512 KB — programmet fortæller tydeligt hvis den mangler.
+
+Ikke prøvet eller ikke klar endnu (se also loggen i `PLAN-C64.md`):
+
+- rules-kernen er ikke portet til 6502 endnu; terræn-motoren (REU eller mindre kort) afventer
+  en beslutning
+- kun titelskærmen er tegnet; terræn, panel, scrolling og input er ikke klar
+- lyd: SID-registere skrives i VICE; signal i optagelse testes på C64 Ultimate
+- tastatur og joystick er ikke koblet ind endu
