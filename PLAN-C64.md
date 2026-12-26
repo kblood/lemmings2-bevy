@@ -339,3 +339,25 @@ REU-overfoersel er noedvendigvis bulk).
 **Avventende beslutning:** scroll i cellesteg (16 px) i C64-udgaven; det
 holder vinduet simpelt og ser retro-aeligt ud. Skærmens 20 kolonner viser
 16+2 celler med 16 px margin.
+
+### Runde 20 - cells bliver vaerende u32; budgettet skydes ind i programmet (turn 23)
+
+Runde 19's u16-cells falder: `objects.rs:66-72` bruger cellens bit 22-27
+til LINKS-indeks (`links << 22`, op til 64 laenker) ved laengder af
+sammenkcedede celler, og bit 28-31 er flaggene. tile (10) + link (6) +
+flag (4) = 20 bit > 16: u16 kan ikke baere det.
+
+Revideret RAM-budget:
+- cells: u32 uendret = 1968 * 4 = 7872 byte (den delte kerne roeres ikke
+  paas punkt - godt, for Bevy-udgaven deler de samme bit).
+- solid-vindue: heele det synlige felt, 22 kolonner * 192 pixelraekker
+  = 4224 ord = 8448 byte (solid-bitplaneet alene), synkroniseret fra REU
+  ved scroll i cellesteg.
+- tilsammen 16320 byte. Det kraver et frit omraade paa ~17 KB, saaledes at
+  programmet i PRG'en skal holde sig under ~17 KB: titelkunsten skal vaere
+  lille eller tegnes fra REU ligesom spillenes kunst, og level-dataen er
+  allerede i REU.
+- alt andet uandret: REU-kortet fra runde 19 staar ved.
+
+Naeste skridt: refactor af terrain.rs saaledes at de fem planer boer i REU
+(WORD-adgang via stash/fetch i bidder) i stedet for en Vec i RAM.
