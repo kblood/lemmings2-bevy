@@ -523,4 +523,4 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
 - **Konklusion**: 64K-væggen kan ikke løses ved at gate ubrugte states.
   Enten skal walk-kernen selv gøres mindre (motion/terrain/enter),
   eller hukommelsesmodellen skal om (høj i REU-window / swap), eller
-  C64-udgaven skal køre en anden（mindre）regelsæt. Afgørelse i runde 32.
+  C64-udgaven skal køre en anden anden, mindre regelsæt. Afgørelse i runde 32.
