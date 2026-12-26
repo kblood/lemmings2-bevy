@@ -665,3 +665,22 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - scroll.c committet som WIP med stage-marks; naeste skridt er finere
   marks inde i video_init, men mikrottesten er ikke blokkerende for
   andre kriterier og parkeres indtil da.
+
+## Runde 41: tilstandsautomat (titel/banevalg/spil/pause) indbygget
+
+- main.c har nu en tilstandsautomat: 0 titel, 1 banevalg, 2 spil,
+  3 pause. AUTOTEST-script i auto_key() styrer den udenoenet: L-valg,
+   pil-hoejre, start, pause/genoptag, start forfra. Joystick port 2
+   er debouncet (fire ens laesninger) fordi VICE uden joydev giver
+   floating garbage (31 = alle bit) der ellers nulstillede automaten
+   hver frame.
+- Verificeret i VICE: titel -> banevalg med "> BANE 01..10"-liste og
+   S/F-markoer (state/frame) i hjornet.
+- **Uafklaret**: spil- og pause-skærmen viser sort skaerm trods pset/
+   text-kald: terræn-pset (bit-par 01) og centred-tekst ses ikke, kun
+   crosshair-spritten. Titelskaermens tegning virker med samme
+   primitive, saa difference ligger i bank/flip eller farve-RAM-
+   tilstand efter case 0/1. Næste skridt: sammenligne case 2's
+   tegnevei med case 0's linje for linje.
+- kriterie 67 afkrydses foerst naar spillaeet kan vises; 70 (autoplay
+   vinder) kraever den livende sim og er blokeret af 64Kvaeggen.

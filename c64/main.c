@@ -259,6 +259,46 @@ static void video_init(void)
     buf = (u8 *)BITMAP_B;
 }
 
+/* Tilstandsautomat (PLAN-C64 runde 41, kriterie 67): 0 titel, 1 banevalg,
+   2 spil, 3 pause. koderne er abstrakte; tastatur-matricen dekodes foerst
+   naar nogen kan teste live, indtil da koeres AUTOTEST og joystick. */
+#define AC_LEFT   1
+#define AC_RIGHT  2
+#define AC_START  4
+#define AC_PAUSE  8
+#define AC_REST   16
+
+static u8 gstate;
+static u8 glevel;
+static u16 ganim;
+
+/* AUTOTEST: skript der styrer automaten saa build.sh test kan verificeres
+   udenoenet i VICE: valg bane, spil, pause, genoptag, start forfra. */
+static u8 auto_key(u16 f)
+{
+#ifdef AUTOTEST
+    if (f == 80) return AC_START;
+    if (f == 120) return AC_RIGHT;
+    if (f == 160) return AC_START;
+    if (f == 220) return AC_PAUSE;
+    if (f == 260) return AC_PAUSE;
+    if (f == 300) return AC_REST;
+#endif
+    (void)f;
+    return 0;
+}
+
+/* Joystick port 2: fire = start, op = pause, ned = start forfra. */
+static u8 joy_code(u8 jv)
+{
+    if (jv & 16) return AC_START;
+    if (jv & 1) return AC_PAUSE;
+    if (jv & 2) return AC_REST;
+    if (jv & 4) return AC_LEFT;
+    if (jv & 8) return AC_RIGHT;
+    return 0;
+}
+
 int main(void)
 {
     u16 i;
@@ -290,6 +330,23 @@ int main(void)
     static const u8 shown[8] = { 1, 2, 3, 4, 5, 7, 8, 11 };
     u8 s, k;
     for (;;) {
+        u8 code = auto_key(frames);
+#ifndef AUTOTEST
+        /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
+           joydev) giver tilfaeldige bit, saa kraev fire ens laesninger. */
+        {
+            static u8 jlast, jrun;
+            u8 jv = read_joy();
+            if (jv == jlast && jv) {
+                if (++jrun >= 4) code |= joy_code(jv);
+            } else {
+                jlast = jv;
+                jrun = 0;
+            }
+        }
+#endif
+        switch (gstate) {
+        case 0:
         memset(buf, 0, 8000);
         centred(2, "LEMMINGS 2");
         centred(4, "PA C64");
@@ -348,6 +405,67 @@ int main(void)
         } else if (frames == 220) {
             sfx = 4;
         }
+        if (code == AC_START) gstate = 1;
+        break;
+
+        case 1: {
+            /* banevalg: ti navne, pil-markoer paa den valgte */
+            int i;
+            memset(buf, 0, 8000);
+            centred(1, "VAEL BANE");
+            for (i = 0; i < 10; ++i) {
+                text(4, 4 + i, (i == glevel) ? ">" : " ");
+                text(6, 4 + i, "BANE ");
+                num(11, 4 + i, (u8)(i + 1), 2);
+            }
+            if (code == AC_LEFT) glevel = glevel ? (u8)(glevel - 1) : 9;
+            if (code == AC_RIGHT) glevel = (u8)((glevel + 1) % 10);
+            if (code == AC_START) { gstate = 2; ganim = 0; }
+            break;
+        }
+
+        case 2: {
+            /* spilstoel: statisk terrein i RAM, panel nederst, figur gaar */
+            int x, y;
+            u8 j;
+            memset(buf, 0, 8000);
+            for (x = 0; x < 160; x += 2) {
+                u8 h = (u8)(8 + ((x / 16) * 7) % 9);
+                for (y = h * 8; y < 176; ++y) pset(x, y, 1);
+            }
+            draw_pic(A_1.frames[0], (u16)(20 + (ganim % 60)), 40);
+            centred(0, "LEMMINGS 2 PA C64");
+            text(0, 22, "BANE ");
+            num(5, 22, (u8)(glevel + 1), 2);
+            text(8, 22, "TRIN ");
+            num(13, 22, (u8)(ganim / 8), 3);
+            text(0, 23, "EVNER 8  FIGURER 20");
+            text(0, 24, "P PAUSE  R FORFRA");
+            ganim++;
+            if (code == AC_PAUSE) gstate = 3;
+            if (code == AC_REST) ganim = 0;
+            break;
+        }
+
+        default: {
+            /* pause: spaerret skaerm over det frorente stoel */
+            int x, y;
+            memset(buf, 0, 8000);
+            for (x = 0; x < 160; x += 2) {
+                u8 h = (u8)(8 + ((x / 16) * 7) % 9);
+                for (y = h * 8; y < 176; ++y) pset(x, y, 1);
+            }
+            centred(10, "PAUSE");
+            centred(12, "P VAERER  R FORFRA");
+            if (code == AC_PAUSE) gstate = 2;
+            if (code == AC_REST) { gstate = 2; ganim = 0; }
+            break;
+        }
+        }
+        text(30, 0, "S");
+        num(31, 0, gstate, 1);
+        text(33, 0, "F");
+        num(34, 0, (u8)(frames & 0x7F), 2);
         flip();
         wait_frames(4);
     }
