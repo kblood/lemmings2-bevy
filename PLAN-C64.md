@@ -1191,3 +1191,12 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   solveB.log: et ukendt kaldrudsaeldt aflinker bestemte filer i /tmp
   kort efter oprettelse (A2-loggen overlever). Gren B genstartt med
   log /tmp/swB.log; hold oje med med om den overlever naeste turn.
+
+## Runde 99: make_terrain-bisect med paritetsmarkoerer
+
+- scroll87 (timeout 30) viste stadigt border 2: stage 3 naas aldrig,
+  altsaa haeng/krash indeni make_terrain (loop-graenser er endelige,
+  mistanke om crash paa REU-STASH eller compiler-effect).
+- Markoer indsat i scroll.c: 4 = ind i make_terrain, 6/7 = cy-paritet
+  pr. raekke, 5 = færdig: /tmp/scroll99.png (timeout 12) afsoerger
+  hoe_laenge den staar fast.

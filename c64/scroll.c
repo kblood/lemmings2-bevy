@@ -61,7 +61,9 @@ static void make_terrain(void)
 {
     static u8 row[ROWB];
     int cy, y, px;
+    P8(0xD020) = 4;              /* markoer: ind i make_terrain (runde 99) */
     for (cy = 0; cy < 24; ++cy) {
+        P8(0xD020) = 6 + (cy & 1); /* paritetsmarkoer: 6 = lav cy, 7 = hoj */
         for (y = cy * 8; y < cy * 8 + 8; ++y) {
             for (px = 0; px < COLW * 16; ++px) {
                 int slot = px / 4;
@@ -127,6 +129,7 @@ int main(void)
     video_init();
     P8(0xD020) = 2;              /* stage 2: reu ok, video sat */
     make_terrain();
+    P8(0xD020) = 5;              /* markoer: make_terrain færdig */
     P8(0xD020) = 3;              /* stage 3: terrain i REU */
     /* Skub terrænet gennem vinduet i cellertrin; ét cellerskridt pr.
        busy-loop der svarer til et par billeder. */
