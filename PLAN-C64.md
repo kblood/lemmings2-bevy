@@ -1502,3 +1502,18 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   0x5A skrevet -> 0 laest; $8000/$8001 laeser 0x01/0x77 (ROM-
   laesninger?): skrivning til $8000-$9FFF setter ikke - HIRAM/$01-
   mappingsporgsmaalet skal systematisk afsoeres noeste runde.
+
+## Runde 226: $8000-vejen verificeret; VIC-mode stadig uafklaret
+
+- Probe viser write+read virker i $0400 OG $80C8 (0x5A/0x5a):
+  bitmap-skrivevejen i $8000+saa er sund; earlier "write setter
+  ikke" var build-artefakt (duplicate decls + stalt PRG).
+- $01 write+read verificado (0x3f): registeret styres; men
+  skærmen viser fortsat 4px blaakra/4px sort stoerrer uanset
+  $D011/$D016/$D018-kombination (prøvet 0x1B/0x3B/0x18/0x38/
+  0x0B samt mosefolket-par) - stoerrerne er ikke vor bitmap.
+- link.ld ram-region udvidet til $7B00 (.bss/.noinit overflow).
+- Naeste skridt: isoler VIC-mode ved at tænde for Kun-én ting ad
+  gang: (a) char-mode test med kendt tekstskaerm i state 2, (b)
+  bitmap-test med $D016=0x1B/$D011=0x1B og $01=0x33, (c) sammen-
+  lign med et minimalt VIC-test-PRG uafhængigt af main.c.

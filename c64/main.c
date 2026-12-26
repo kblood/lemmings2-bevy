@@ -228,6 +228,12 @@ static void colour_cells(u8 col, u8 row, u8 width, u8 rows, u8 screen, u8 third)
 
 static u8 gstate;
 
+u8 g_vic;
+u8 g_state_dbg;
+u8 g_probe;
+u8 g_probe_a;
+static u8 dbg4[4];
+
 static void flip(void)
 {
     /* frames kan doede (runda 224): pacing paa ren cykelspin i
@@ -245,10 +251,6 @@ static void flip(void)
        bank 10 + video 11; char (titel/menu) med bank 00. */
     {
         static u8 dbg6[4];
-        extern unsigned char g_stage;
-u8 g_vic;
-u8 g_state_dbg;
-static u8 dbg4[4];
         dbg6[0] = 0x80 | 0x50; dbg6[1] = 5; dbg6[2] = 0; dbg6[3] = 0;
         reu(STASH, dbg6, 0x7e600, 4);
     }
@@ -257,10 +259,10 @@ static u8 dbg4[4];
         dbg7[0] = 0x80 | 0x70; dbg7[1] = gstate; dbg7[2] = P8(0x01); dbg7[3] = 0;
         reu(STASH, dbg7, 0x7e700, 4);
     }
-    /* RMW paa $0001 haengte CPU'en (runde 224/225): hold en软件-
+    /* RMW paa $0001 haengte CPU'en (runde 224/225): hold en software-
        kopi i g_vic i stedet for at laese registeret. */
     if (gstate >= 2)
-        P8(0x01) = (u8)((g_vic & 0xF0) | 0x0F);
+        P8(0x01) = (u8)((g_vic & 0xF0) | 0x0A);
     else
         P8(0x01) = (u8)((g_vic & 0xFC) | 0x00);
     buf = (u8 *)BITMAP_A;
@@ -288,7 +290,7 @@ static void video_init(void)
     memcpy((void *)SPRITE_B, (void *)SPRITE_A, 64);
     P8(SCREEN_A + 0x3F8) = (SPRITE_A & 0x3FFF) >> 6;
     P8(SCREEN_B + 0x3F8) = (SPRITE_B & 0x3FFF) >> 6;
-    P8(0xD027) = 1; P8(0xD015) = 1; P8(0xD017) = 0; P8(0xD01D) = 0; P8(0xD01C) = 0;
+    P8(0xD025) = 3; P8(0xD026) = 6; P8(0xD027) = 1; P8(0xD015) = 1; P8(0xD017) = 0; P8(0xD01D) = 0; P8(0xD01C) = 0;
     P8(0xD020) = 0; P8(0xD021) = 0;
     P8(0xDD02) |= 3;
     P8(0xDD00) = (P8(0xDD00) & 0xFC) | 0x00;   /* vis A (bank 3) */
@@ -315,9 +317,6 @@ static inline void cli(void) { __asm__ volatile("cli"); }
 unsigned char g_minutes;
 unsigned char g_dbg;
 unsigned char g_stage;
-u8 g_vic;
-u8 g_state_dbg;
-static u8 dbg4[4];
 static unsigned long m1out[2];
 static unsigned char gcore;
 static unsigned char g_gen;
@@ -396,6 +395,14 @@ int main(void)
         u8 code = auto_key(tick++);
         g_stage = 4;
         g_state_dbg = gstate;
+        {
+            u8 v;
+            P8(0x0400) = 0x5A;
+            g_probe_a = P8(0x0400);
+            P8(0x80C8) = 0x5A;
+            v = P8(0x80C8);
+            g_probe = v;
+        }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
            joydev) giver tilfaeldige bit, saa kraev fire ens laesninger. */
@@ -499,7 +506,14 @@ int main(void)
             int x, y;
             u8 j;
             static u16 pcount;
+#ifdef FULL_FILL_TEST
+            {
+                int i;
+                for (i = 0; i < 8000; ++i) buf[i] = 0xFF;
+            }
+#else
             memset(buf, 0, 8000);
+#endif
             for (x = 0; x < 160; x += 2) {
                 u8 h = (u8)(8 + ((x / 16) * 7) % 9);
                 for (y = h * 8; y < 176; ++y) pset(x, y, 1);
@@ -608,8 +622,8 @@ int main(void)
                 reu(STASH, hist, 0x7e000, hi * 1);
                 {
                     dbg4[0] = (u8)(0x80 | (tick & 0x7F));
-                    dbg4[1] = P8(0x8000);
-                    dbg4[2] = P8(0x8001);
+                    dbg4[1] = g_probe_a;
+                    dbg4[2] = g_probe;
                     dbg4[3] = g_state_dbg;
                     g_stage = 2;
                 reu(STASH, dbg4, 0x7e400, 4);
