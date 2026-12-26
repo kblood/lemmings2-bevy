@@ -45,7 +45,10 @@ impl Mem {
     pub fn b(&self, a: u32) -> u8 {
         match Mem::find(a) {
             Some((r, i)) => self.parts[r][i],
-            None => self.prog.u8(a),
+            None => {
+                trace_add(a);
+                self.prog.u8(a)
+            }
         }
     }
 
@@ -86,4 +89,52 @@ impl Mem {
     pub fn clear(&mut self, a: u32, n: u32) {
         (a..a + n).for_each(|i| self.setb(i, 0));
     }
+}
+
+/* ---- Muaalekrog: hvilke programtabeller rører reglerne? ---- */
+/*
+ *PLAN-C64 runde 23: til 6502 kan hele programafbildet ikke med, så en
+ *walk-only-kørsel af en bane måler hvilke adresser der bliver læst, og
+ *kun de tabeller kan med. Krogen er pc-only i tanke, men koster ingen
+ *gren på 6502 når TRACE_ON er falsk.
+ */
+static mut TRACE_ON: bool = false;
+static mut TRACE_ADDRS: [u32; 16384] = [0; 16384];
+static mut TRACE_N: usize = 0;
+
+fn trace_add(a: u32)
+{
+    unsafe {
+        if TRACE_ON {
+            let n = TRACE_N;
+            if n < 16384 {
+                TRACE_ADDRS[n] = a;
+                TRACE_N = n + 1;
+            }
+        }
+    }
+}
+
+/// Start optegningen af læste programadresser.
+pub fn trace_start()
+{
+    unsafe {
+        TRACE_ON = true;
+        TRACE_N = 0;
+    }
+}
+
+/// Stop og returner antallet optegnede adresser (maks 16384).
+pub fn trace_stop() -> usize
+{
+    unsafe {
+        TRACE_ON = false;
+        TRACE_N
+    }
+}
+
+/// Den i `i`'te optegnede adresse, kun meningsfuld mellem start og stop.
+pub fn trace_addr(i: usize) -> u32
+{
+    unsafe { TRACE_ADDRS[i] }
 }
