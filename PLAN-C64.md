@@ -121,3 +121,14 @@ Loopet stopper først, når alle er testet og afkrydset:
     bip-program. Mosefolket's `build/sound.wav` (peak 6370) er optaget på anden måde.
   - Næste forsøg: `-sounddev wav -soundarg` (skriver lydstrømmen som fil) med korrekt
     program der faktisk spiller, eller optagelse via joystickudløser som i mosefolket.
+- Runde 6 (lyd, afsluttet med konklusion): den headless-tilgang er udtømt uden resultat.
+  Afprøvet med et simpelt bip-program derkører (skærmbillede bekræfter det) og med
+  mosefolket's egen `mosefolket.prg`: `-sounddev wav/-soundarg`, `-soundrecdev wav`,
+  `-soundrecdev dump/fs`, `-soundwarpmode 1`, `-soundvolume 100`, med og uden `-default`,
+  warp ogæcht tid — WAV-filen får altid en gyldig header men kun nuller som data.
+  VICE 3.9's optager ser ud til at optage stilhed uanset opsætning på denne maskine.
+  Mosefolket's `sound.wav` med signal (peak 6370) er derfor ikke optaget i VICE, men
+  ifølge deres PLAN.md "optaget fra lydstrømmen" på C64 Ultimate via HTTP-API'et.
+  Konklusion: kriteriet "SID testet som signal i optagelse" testes på C64 Ultimate
+  (brugerens maskine) når spillet er klar; i VICE verificeres lyden ved at SID-registeret
+  faktisk skrives (kan afkodes fra programmet) plus at musik-koden_kører i IRQ.
