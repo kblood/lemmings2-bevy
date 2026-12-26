@@ -768,3 +768,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   aggressiv gating + single-buffer + heap-disciplin (~57-59K, nul
   margen, flicker-risk). Anbefaling: (d') + gating som margen.
 - goal.json forbliver blocked indtil bruger+vælger d' eller f.
+
+## Runde 48: Ultimate 3.16 og per-title cfg; REST-injection som testvej
+
+- C64U-firmware 3.16 udkom 2026-12-25; release notes mangler endnu
+  (side og GitHub-repo bekræfter). 3.15a's notes dækker REU/DMA-
+  timing-fixes, der rører vores data-sti.
+- Fund: per-title .cfg/.usr-filer (3.15+): load af PRG/D64/CRT/TAP
+  applyr automatisk matchende cfg-fil - vi kan shippe l2c64.cfg med
+  REU-størrelse m.m. UCI understøtter også config loading fra C64-
+  software selv.
+- Vigtigt for teststrategi: 3.15's REST API kan injicere tastatur og
+  joystick på Ultimate 64-hardware: kriterie 66/67 kan automatiseres
+  over netværket mod brugerens C64U (c64u-cli/c64bridge/MCP findes).
