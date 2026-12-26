@@ -940,3 +940,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Draw-tid pr. frame: begge modes koster 8000 byte bitmap pr. frame;
   multicolour kræver dog fire write per 8-pixel-celle pga. farveskift
   inden for cellen - hi-res er billigst pr. pixel men farvefattig.
+
+## Runde 58: prækisering - (a) er ikke vedtaget foerst efter Astras forslag
+
+- Brugerens korrektion: man gaar ikke med (a) endnu; foerst skal
+  Astra 6.3's (gpt-6.3-astra via Codex) design-forslag høres og
+  vurderes. Runde 55's "beslutning (a)" læses derfor som et
+  foreløbigt kandidatarbejde, ikke en vedtagelse.
+- Delegeret design-opgave kører (status running ved round 58);
+  resultatet præsenteres for brugeren, foerst derefter vedtages
+  kode-vej. goal.json status forbliver active (paritets-harness og
+  øvrige uafghængige trin fortsætter).
