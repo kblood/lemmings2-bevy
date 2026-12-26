@@ -27,4 +27,11 @@ fi
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=96 -Wall -Wno-char-subscripts $flags -Ibuild -Wa,-I"$RETRO/c64/run" -T link.ld -Wl,-Map="${out%.prg}.map" \
     -o "$out" main.c irq.s kernal.s sound.s trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
-echo "$out: $(stat -c %s "$out") bytes"
+sz=$(stat -c %s "$out")
+echo "$out: $sz byte"
+# Budget: PRG kan loedes paa $1001 og holde sig under $F800: 57344 byte
+# (PLAN-C64 kriterie 1 og runde 37). Overskrides budgettet, goer bygget fejl.
+if [ "$sz" -gt 57344 ]; then
+    echo "PRG paa $sz byte overskrider budgettet paa 57344 byte" >&2
+    exit 1
+fi

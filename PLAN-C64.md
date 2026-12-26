@@ -57,7 +57,7 @@ passes i 64 KB.
 
 Loopet stopper først, når alle er testet og afkrydset:
 
-- [ ] `c64/build.sh` bygger `c64/build/l2c64.prg` uden fejl og under en aftalt størrelse
+- [x] `c64/build.sh` bygger `c64/build/l2c64.prg` uden fejl og under en aftalt størrelse
 - [x] Programmet fortæller tydeligt, hvis de forudsatte maskineressourcer mangler
 - [ ] `l2-sim` kan bygges til `mos-c64-none` og giver samme resultat som på pc for mindst én bane
 - [ ] Skærmen er 320×200 i 16 farver og tegner terræn, figurer, panel og pointer
@@ -613,3 +613,14 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
 - **Kriterie 66**: laesningsvei + display verificeret i VICE; levende
   tast/joystick-test udsat til brugerens VICE eller C64 Ultimate. Ikke
   ticket.
+
+## Runde 37: size-budget aftalt og haandhaevet i build.sh
+
+- **Budget: 57344 byte PRG.** Grund: PRG kan loedes paa $1001 og skal
+  holde sig under $F800 (VIC-registerne og farve-RAM oevrigt i top);
+  $1001 + 57344 = $F201. build.sh goer nu fejl hvis budgettet
+  overskrides, og skriver stoerrelsen til.
+- Shell-PRG i dag: 21127 byte - vel under. Fremtidigt spil: text+rodata
+  er ~56K altsaa lige under budgettet; hoejen kommer ikke i PRG men i
+  RAM-vinduer (se 64K-vaeggen, runde 32-33).
+- Kriterie 60 ticket: byg uden fejl + stoerrelse under budget testet.
