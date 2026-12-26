@@ -781,3 +781,22 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Vigtigt for teststrategi: 3.15's REST API kan injicere tastatur og
   joystick på Ultimate 64-hardware: kriterie 66/67 kan automatiseres
   over netværket mod brugerens C64U (c64u-cli/c64bridge/MCP findes).
+
+## Runde 49: kode-vej låst til d-prime; l2c64.cfg-udkast skrevet
+
+- Brugerens beslutning: ren C64-mode på C64U (ingen C128-mode); kode-
+  vejen er (d'): setup-fasefunktioner (Sim::build, enter::start_state,
+  level/asset-parse) ligger i REU og swap'edes ind i et vindue over
+  $8000-$BFFF (16K, skærmen røres ikke i setup-fasen), mens hot tekst
+  (run_ticks/game::pass/gfx) bliver i RAM permanent. Heap/scratch kan
+  genbruge vinduet efter setup.
+- Kirurgi-punkter: linker-sektion .text.setup over setup-funktionerne;
+  FETCH 16K til vinduet ved boot og ved hver baneload; audit for at hot
+  kode ikkeReferer til setup-funktioner (thin-programmets closures skal
+  verificeres data, ikke kode-pointer).
+- c64/l2c64.cfg skrevet som specifikation: per-title .cfg på C64U er en
+  menu-ekспорт (F1 -> Configuration -> Save to File), ikke haandskrevet
+  format; filen lister de krævede indstillinger (REU ON >= 512K, PAL,
+  turbo off, port 2, cart none, SID 6581) og proceduren for at lave den
+  korrekte fil på maskinen (eller via REST/API).
+- goal.json sat til active igen: valget er truffet.
