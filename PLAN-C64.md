@@ -966,3 +966,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   ikke somafvigselsesforklaring.
 - Konklusion: paritetsmalet for M1 er uanderet (27c2936e ved pass
   999, per-pass-guldfil i crates/l2-sim/golden/).
+
+## Runde 62: solve-heuristik delegeeret til Astra 6.3
+
+- Stuck-heuristik indbygget i solve.rs (3. argument: heur): lem
+  stille i 10 pass proever alle slots med count>0. Resultat bane 0
+  60 s: 0/60 saved, 68598 tries - for naiv policy.
+- Delegeret til Astra 6.3: terræn-bevidst policy (grav ved vaeg,
+  bro ved hul, floater/climber/basher/miner/exploder efter
+  terræn) med krav om saved>0 + medal paa bane 0 i 120 s og lokal
+  commit. Barnet arbejder i shared checkout; min heuristics commit
+  er basen.
