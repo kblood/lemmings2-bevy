@@ -154,3 +154,14 @@ Loopet stopper først, når alle er testet og afkrydset:
   (`git ls-files` uden wav/ogg/png/dat/adf/bin/l2lv/comp/iff). Baner er bredere end én skærm
   (`min_scroll`/`max_scroll` i level-dataen), så scrolling skal laves — bevy-retro's
   run/scroll er en kolonbaseret to-skærms-løsning knyttet til cartridge; afventer design.
+- Runde 10 (banedata og terræn-design): nyt example `c64-level` dumpet de 10 Classic-baner til
+  `build/levels.h` (194 KB): unikke fliser (32 ord hver, 39-102 pr. bane), celler som flisindeks
+  med tre flagbits (ikke-fast/musik/stål; REDRAW droppes), meta (evner, antal, tid, scroll) og de
+  64 placeringer (kind,x,y,across,down). Banerne er 82x24 celler = 1312x192 pixels — bredere end
+  én skærm, så scrolling skal laves; vinduet er de 22x24 celler `redraw()` allerede bruger.
+  Terræn-design (working default, REU er allerede vedaget i punkt 5): RAM'b rummer `cells`
+  (ca. 4 KB) plus solid-vinduet omarruderet pr. cellekolonner ([kolonne][række][8 rækker][2 ord]
+  = 8448 ord ca. 17 KB); de fem hele planes og fliserne ligger i REU og synces ved scroll.
+  Abner: kunst + baner er tilsammen 200-700 KB og kan ikke ligge i 64 KB RAM — REU-billedet skal
+  loades (chunket KERNAL-LOAD + REU-lager, PRG pr. bane, eller komprimering); afklares næste
+  turn, for 6502-reglerne kan ikke bygges før transporten er valgt.
