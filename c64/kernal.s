@@ -2,7 +2,7 @@
 ; så der er ingen ABI-use: navnet og dets længde ligger i k_fname og k_flen, som
 ; C-koden skriver til. Navnet skal være sat op med SETLFS (logisk 1, device 8,
 ; sekundær 1 = PRG loades til den adresse der står i filhovedet).
-        .global k_namload
+        .global k_namload, k_chrv
         .section .text.k_namload,"ax",@progbits
 k_namload:
         lda     #1                ; logisk fil 1
@@ -18,4 +18,31 @@ k_namload:
         lda     #1
         rts
 .lok:   lda     #0
+        rts; k_diropen: åbn kommandokanalen (15,8,15), så CHRIN kan læse drevets filliste
+        .global k_diropen
+        .section .text.k_diropen,"ax",@progbits
+k_diropen:
+        lda     #15
+        ldx     #8
+        ldy     #15
+        jsr     $ffba
+        rts
+; k_chrin: læn én byte fra det åbne kanal; returnerer den i A
+        .global k_chrin
+        .section .text.k_chrin,"ax",@progbits
+k_chrin:
+        jsr     $ffd5             ; CHRIN
+        rts
+; k_chrou: skriv A til skærmen via KERNAL (CHROUT); parameter i A via k_chrv
+        .global k_chrou
+        .section .text.k_chrou,"ax",@progbits
+k_chrou:
+        lda     k_chrv
+        jsr     $ffd2
+        rts
+; k_readst: KERNAL's READST: status字节 for det seneste I/O-kald
+        .global k_readst
+        .section .text.k_readst,"ax",@progbits
+k_readst:
+        jsr     $ffe4
         rts

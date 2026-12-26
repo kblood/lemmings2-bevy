@@ -190,3 +190,13 @@ Loopet stopper først, når alle er testet og afkrydset:
   (profilen matcher sin egen kode). Næste skridt: pålidelig verifikation af chunk-filernes
   indhold/landingssted — fx KERNAL CHROUT-hexdump med cursor, eller udskift c1541 med en
   egen d64-skriver hvis filerne er tomme.
+- Runde 14 (d64-mysteriet indsnævret): kernal.s har fået k_diropen/k_chrin/k_chrou/k_readst.
+  Fact-matrix: c1541-billedet indeholder data (offset 86018) og directory (navne med bit 7 sat,
+  ~91536); VICE's LOAD giver carry clear men overfører 0 bytes (scan er pålidelig, warp- og
+  DIR-præludie-udelukket); CHRIN på kanal 15 giver 0 eller 0x08 gentagne gange; READST 0;
+  pM0's BASIC LOAD gav "DEVICE NOT PRESENT"; p7's BASIC "success" var illusorisk (BASIC-filen
+  blev aldrig kørt — VICE fortolkede .bas som diskbillede). Loggen viser "Filesystem Image
+  Probe: Error - Import GCR: Unknown GCR image version 48" for -8-argumentet: mistanken er nu,
+  at VICE 3.9's image-type-detektion mislykkes på c1541-d64'en og slet ikke monterer den.
+  Næste skridt: tving image-type (filnavn/option) eller lav d64'en med en anden skriver, og
+  bekræft med kanal-15-testen at directoryBytes kommer igen.
