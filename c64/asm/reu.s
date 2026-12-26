@@ -1,6 +1,6 @@
 /* PLAN-C64 runde 69: REU-DMA-hjælper i asm. Spejler registersekvensen
- * i c64/rs/src/reu.rs transfer(): $DF02 (C64-adresse), $DF04/$DF05/$DF06
- * (REU-adresse 24-bit), $DF07/$DF08 (laengde), $DF0A = 0, hegn, $DF01
+ * i c64/rs/src/reu.rs transfer(): 0xDF02 (C64-adresse), 0xDF04/0xDF05/0xDF06
+ * (REU-adresse 24-bit), 0xDF07/0xDF08 (laengde), 0xDF0A = 0, hegn, 0xDF01
  * (kommando: 0x90 STASH, 0x91 FETCH), hegn. Parametre goes via .bss-
  * symbolerne reu_cmd/reu_c64/reu_addr/reu_len, saa C kan kalde uden
  * ABI-bøvleri. IRQ skal holdes styret af kaldende: DMA-sekvensen er
@@ -11,30 +11,31 @@
 .section .text, "ax", @progbits
 .globl reu_transfer
 reu_transfer:
+    php
     sei
     lda reu_c64
-    sta $DF02
+    sta 0xDF02
     lda reu_c64 + 1
-    sta $DF03
+    sta 0xDF03
     lda reu_addr
-    sta $DF04
+    sta 0xDF04
     lda reu_addr + 1
-    sta $DF05
+    sta 0xDF05
     lda reu_addr + 2
-    sta $DF06
+    sta 0xDF06
     lda reu_len
-    sta $DF07
+    sta 0xDF07
     lda reu_len + 1
-    sta $DF08
+    sta 0xDF08
     lda #0
-    sta $DF0A
+    sta 0xDF0A
     nop
     nop
     lda reu_cmd
-    sta $DF01
+    sta 0xDF01
     nop
     nop
-    cli
+    plp
     rts
 
 .section .bss, "aw", @nobits

@@ -32,4 +32,9 @@
 .equ POURS,     0xd6984
 
 /* Ordindeks i et plan: y*COLS + (x>>4); maske: 0x8000 >> (x&15). */
+/* Packed Mem follows mem.rs REGIONS. Static ANIMS (enter.rs) lives
+ * separately in the reserved area, followed by the M1 test trace. */
+.equ REU_ENTRANCES, REU_MEM + 0x1bb00 - OBJECTS
+.equ ANIMS, 0xb54c
+.equ REU_ANIMS, REU_RESERVE + 5
 #endif

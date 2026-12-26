@@ -37,7 +37,7 @@ const REGIONS: [(u32, u32); 5] = [
 mod store
 {
     use crate::planes::reu::{transfer, FETCH, STASH};
-    use super::REGIONS;
+    use super::{OBJECTS, OBJECTS_END, POUR_SIZE, REGIONS, SWINGS};
 
     /// REU-blokken: regionerne laegger sammenhaengende fra BASE.
     pub const BASE: u32 = 0x40000;

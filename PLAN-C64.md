@@ -1079,6 +1079,18 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   afkrydsning skeer naar alle ti er Soelv eller bedre.
 - Arbejdstoen ren; core.s/terrain.s (runde 70/71) uberorte.
 
+## Runde 73: M1 walk-only verificeret i VICE
+
+- Classic 0 med ét tick pr. pass, fire urkald, release, gang, vending,
+  fald og landing i asm. Rettet pixelrækker, maskeindeks og REU-adresse
+  for indgange. ANIMS fra enter.rs ligger i REU ved 0x7a600.
+- Kør `VICE_ROMS=/tmp/c64roms c64/test/m1.sh` med L2_DATA sat.
+  Host skriver startdata. Test-PRG'en (2193 byte) skriver syv byte pr.
+  pass fra REU 0x7b000. VICE og diff gav 1000/1000 ens linjer mod
+  guldfilen, sidst 27c2936e, 44 aktive, 0 reddet, over=false.
+- Almindeligt build 22083 byte efter rettelse af 16-bit-import i mem.rs.
+  M1 køres separat fra main.c. Bane 0 tester kun tilstand 0 og 0x40.
+
 ## Runde 77: sweep-arkitektur og maskinbelastning noteret
 
 - solve.rs bruger args[1] som intern tidsgraense i sekunder (60 her)

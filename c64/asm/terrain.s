@@ -1,6 +1,6 @@
 /* PLAN-C64 runde 66/71: M1 step 2a: terrænsondering i asm.
  * spejler l2-sim/src/terrain.rs ptr()/word()/bit() for solid-planet:
- *   row(y)  = y*COLS*2  naar 0 <= y < ROWS, ellers 0   (rowtab)
+ *   row(y)  = y*COLS*2  naar 0 <= y < 672, ellers 0   (rowtab)
  *   at      = (x>>4)*2 + row          (byte-offset i planet)
  *   word    = u16 LE paa REU_PLANES + 4*PLANE_SIZE + at   (solid-planet)
  *   bit     = 0x8000 >> (x&15)                    (masktab)
@@ -10,7 +10,7 @@
 
 .include "layout.inc"
 
-.equ SOLID_PLANE_OFF, 4 * PLANE_SIZE   /* 125952 = 0x1EB80 */
+.equ SOLID_PLANE_OFF, 4 * PLANE_SIZE   /* 125952 = 0x1EC00 */
 
 .section ".text", "ax", @progbits
 
@@ -18,14 +18,25 @@
 solid_at:
     /* ---- row(y) ---- */
     lda t_y + 1
+    cmp #2
+    bcc valid_row
     bne so_norow
     lda t_y
-    cmp #ROWS
+    cmp #160
     bcs so_norow
-    tax
-    lda rowtab, x
+valid_row:
+    ldx t_y
+    lda rowlo, x
     sta t_at
-    lda rowtab + 1, x
+    lda rowhi, x
+    ldx t_y + 1
+    beq row_done
+row_page:
+    clc
+    adc #164
+    dex
+    bne row_page
+row_done:
     sta t_at + 1
     jmp so_at
 so_norow:
@@ -80,8 +91,12 @@ so_fetch:
     lda t_at + 1
     adc #>SOLID_PLANE_OFF
     sta reu_addr + 1
+    lda #1
+    ldx t_at + 1
+    bpl positive_offset
     lda #0
-    adc #SOLID_PLANE_OFF >> 16
+positive_offset:
+    adc #0
     sta reu_addr + 2
     jsr reu_transfer
     lda t_at
@@ -91,7 +106,8 @@ so_fetch:
 so_hit:
     /* ---- maske = 0x8000 >> (x&15) ---- */
     lda t_x
-    and #$0f
+    and #0x0f
+    asl
     tax
     lda masktab, x
     sta t_mask
@@ -114,20 +130,24 @@ so_zero:
     rts
 
 .section ".data", "a", @progbits
-/* rowtab: y*164 for y i 0..23 (LE) */
-rowtab:
-    .byte $00, $00, $a4, $00, $48, $01, $ec, $01
-    .byte $90, $02, $34, $03, $d8, $03, $7c, $04
-    .byte $20, $05, $c4, $05, $68, $06, $0c, $07
-    .byte $b0, $07, $54, $08, $f8, $08, $9c, $09
-    .byte $40, $0a, $e4, $0a, $88, $0b, $2c, $0c
-    .byte $d0, $0c, $74, $0d, $18, $0e, $bc, $0e
+rowlo:
+    .set row, 0
+    .rept 256
+    .byte <(row * 164)
+    .set row, row + 1
+    .endr
+rowhi:
+    .set row, 0
+    .rept 256
+    .byte >(row * 164)
+    .set row, row + 1
+    .endr
 /* masktab: 0x8000 >> n for n i 0..15 (LE) */
 masktab:
-    .byte $00, $80, $00, $40, $00, $20, $00, $10
-    .byte $00, $08, $00, $04, $00, $02, $00, $01
-    .byte $80, $00, $40, $00, $20, $00, $10, $00
-    .byte $08, $00, $04, $00, $02, $00, $01, $00
+    .byte 0x00, 0x80, 0x00, 0x40, 0x00, 0x20, 0x00, 0x10
+    .byte 0x00, 0x08, 0x00, 0x04, 0x00, 0x02, 0x00, 0x01
+    .byte 0x80, 0x00, 0x40, 0x00, 0x20, 0x00, 0x10, 0x00
+    .byte 0x08, 0x00, 0x04, 0x00, 0x02, 0x00, 0x01, 0x00
 
 .section ".bss", "aw", @nobits
 .globl t_x
@@ -149,5 +169,6 @@ t_mask:
     .space 2
 so_word:
     .space 2
+.globl so_cache_at
 so_cache_at:
     .space 2
