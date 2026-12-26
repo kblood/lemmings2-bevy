@@ -1498,3 +1498,7 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Uafklaret: skærmbilledet viser fortsat blue/black-støj i
   bitmap-området; $8000-læsningen giver 0x01/0x77 - systematisk
   single-byte-test af bitmap-skrivevejen er næste skridt.
+- Probe i runde 225: single-byte write+read af $8000+200 giver
+  0x5A skrevet -> 0 laest; $8000/$8001 laeser 0x01/0x77 (ROM-
+  laesninger?):写入 til $8000-$9FFF setter ikke - HIRAM/$01-
+  mappingsporgsmaalet skal systematisk afsoeres noeste runde.
