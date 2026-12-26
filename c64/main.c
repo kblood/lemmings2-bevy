@@ -278,6 +278,8 @@ static u8 gstate;
 static u8 glevel;
 static u16 ganim;
 /* M2: M1-kernen koeres i stoel 2; out-spejlet som i test/m1.c. */
+static inline void sei(void) { __asm__ volatile("sei"); }
+static inline void cli(void) { __asm__ volatile("cli"); }
 unsigned char g_minutes;
 unsigned char g_dbg;
 static unsigned long m1out[2];
@@ -296,13 +298,16 @@ static u8 auto_key(u16 f)
     if (f == 30) return AC_START;
     if (f == 40) return AC_PAUSE;
     if (f == 45) return AC_PAUSE;
-    if (f == 50) return AC_REST;
-    if (f == 60) return AC_REST;   /* genstart banen */
-    if (f == 70) return AC_LEFT;   /* tilbage til banevalg */
-    if (f == 80) return AC_START;  /* ind i banen igen */
-    if (f == 90) return AC_PAUSE;
-    if (f == 95) return AC_REST;   /* genstart fra pause */
-    if (f == 100) return AC_LEFT;
+    if (f == 120) return AC_PAUSE;
+    if (f == 130) return AC_PAUSE;
+    if (f == 150) return AC_REST;   /* genstart banen */
+    if (f == 170) return AC_LEFT;   /* tilbage til banevalg */
+    if (f == 180) return AC_START;  /* ind i banen igen */
+    if (f == 200) return AC_PAUSE;
+    if (f == 210) return AC_REST;   /* genstart fra pause */
+    if (f == 230) return AC_LEFT;
+    if (f == 240) return AC_START;  /* slut i en bane: blobs skal ses */
+    if (f == 250) return AC_START;
 #endif
     (void)f;
     return 0;
@@ -475,6 +480,8 @@ int main(void)
                     pset(lx, ly + 5, 2); pset(lx + 1, ly + 5, 2); pset(lx + 2, ly + 5, 2);
                 }
             }
+            pset(5, 5, 3); pset(6, 5, 3); pset(7, 5, 3); pset(5, 6, 3); /* diag: fast blob */
+            sei(); /* IRQ i REU-transfer haenger: luk af under core-region */
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
@@ -509,6 +516,7 @@ int main(void)
                     mir[27] = 0x55;
                     mir[29] = g_dbg;
                     reu(STASH, mir, 0x7c000, 32);
+            cli();
                 }
                 text(0, 24, "SAV ");
                 num(4, 24, (u8)st[1], 2);
@@ -546,11 +554,13 @@ int main(void)
         {
             static u8 hist[256];
             static u16 hi;
+            sei();
             if (hi < 256) {
                 hist[hi] = (u8)(0x80 | (gstate & 15) | ((g_gen << 4) & 0x70));
                 hi++;
                 reu(STASH, hist, 0x7e000, hi * 1);
             }
+            cli();
         }
         flip();
         wait_frames(4);

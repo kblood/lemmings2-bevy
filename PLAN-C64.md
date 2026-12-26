@@ -1399,3 +1399,20 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   1+2 naar >= Silver inden 300 s/bane.
 - Delegation 2 (worktree): M3 skill 0x11 i c64/asm med paritet
   mod crates/l2-sim/golden/passhash-level0-skill11.txt (runde 215).
+
+## Runde 219: solve-politik fusioneret (Silver 1-6); blobs tegnes men ses ikke i skærmbillede
+
+- Astra dd16385 fusioneret: banespecifikke startplaner genafspillet
+  af simulatoren: bane 1-6 alle Silver inden 300 s/bane. Regres-
+  sionstest grøn; levels_alone/random_drops uændret.
+- solve køres nu for bane 7-9 i baggrunden (/tmp/solve79.log,
+  markør SOLVE79_DONE): kriterie 71 sættes først når alle ti er
+  Silver eller bedre.
+- M2-blobs: g_dbg tæller op (lemnene læses og tegnes i buf) men
+  intet cyan/i gen i eksportérede skærmbilleder; diag-blob på
+  fast plads (5,5) ses heller ikke: mistanke om flip()/frames-
+  samspillet (IRQ dør tidligt, frames står på 44) eller VIC-bank-
+  bit i flip(). Uafklaret: næste skridt er at spejle buf-indhold
+  (ikke kun lems) og tjække flip/$01-bit.
+- auto_key-udvidelse og sei/cli-indsprøjtninger er committet som
+  WIP-indtil videre.
