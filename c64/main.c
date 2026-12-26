@@ -30,9 +30,9 @@ void blit(void);
 
 /* ---------- skærm, som i mosefolket ---------- */
 #define SCREEN_A 0xCC00
-#define BITMAP_A 0xE000
+#define BITMAP_A 0x2000
 #define SCREEN_B 0x8C00
-#define BITMAP_B 0xA000
+#define BITMAP_B 0x4000
 #define SPRITE_A 0xCBC0
 #define SPRITE_B 0x8BC0
 #define FIELD_H 176
@@ -228,7 +228,12 @@ static void flip(void)
 {
     u8 f = frames;
     while (frames == f) ;
-    P8(0xDD00) = (P8(0xDD00) & 0xFC) | (back ? 0x01 : 0x00);
+    /* C64: $01 bit 1-0 = video (11 = bitmap), bit 3-2 = RAM-bank.
+       Titel/menu tegner i charset; spillet i bitmap $2000/$4000. */
+    if (gstate >= 2)
+        P8(0x01) = (u8)((P8(0x01) & 0xF0) | 0x03 | (back ? 0x04 : 0x00));
+    else
+        P8(0x01) = (u8)((P8(0x01) & 0xFC) | 0x00);
     back ^= 1;
     buf = (u8 *)(back ? BITMAP_B : BITMAP_A);
 }
@@ -346,7 +351,7 @@ int main(void)
     } while (++i < 256);
     c = P8(0x02A6);                      /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
     __asm__ volatile("sei");
-    P8(0x01) = 0x35;                     /* kun I/O: BASIC og KERNAL vaek */
+    P8(0x01) = 0x35 | 0x20;              /* I/O, HIRAM til bitmap-B */
     if (!c) note_len = 11;
     video_init();
     irq_install();
@@ -515,6 +520,8 @@ int main(void)
                     mir[26] = frames;
                     mir[27] = 0x55;
                     mir[29] = g_dbg;
+                    mir[30] = P8(0x01);
+                    mir[31] = back;
                     reu(STASH, mir, 0x7c000, 32);
             cli();
                 }

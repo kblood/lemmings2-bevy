@@ -1416,3 +1416,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   (ikke kun lems) og tjække flip/$01-bit.
 - auto_key-udvidelse og sei/cli-indsprøjtninger er committet som
   WIP-indtil videre.
+
+## Runde 220: bitmap-mode-udredning (aaabnet)
+
+- flip() skifter nu $01 bit 1-0 til 11 (bitmap) i stoel 2/3 og
+  bit 3-2 bank 00/01; BITMAP_A/B = $2000/$4000 (C64-ram, ikke
+  $E000/$A000); HIRAM sat.
+- Spejl mir[30] = $01, mir[31] = back: ved stoel 2-laes $01 = 0:
+  ingen af kodens $01-skriver giver 0: mistanke om KERNAL/IRQ-
+  vej (input/cross/music) der nulstiller $01, eller P8-laesfejl.
+  Uafklaret; naeste skridt: skriv $01=0x57 umiddelbart foer
+  spejllaesningen og se om mir[30] bliver 0x57.
+- Blobs/lem-positioner: g_dbg taelles, men intet ciyan i
+  skærmbillede forend bitmap-mode virker bevisligt.
