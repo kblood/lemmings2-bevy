@@ -175,6 +175,8 @@ so_cache_at:
 /* Mask 8: hot_x=-8, dx=4, three rows of 0xff80. Apply after
  * all steps so every lemming sees the same surface this tick. */
 dig_count: .space 1
+dig_kind: .space 60
+paint: .space 1
 dig_x: .space 60
 dig_page: .space 60
 dig_y: .space 60
@@ -185,6 +187,8 @@ plane: .space 1
 .globl queue_dig
 queue_dig:
     ldx dig_count
+    lda #0
+    sta dig_kind,x
     sec
     lda current
     sbc #4
@@ -263,7 +267,14 @@ stamp:
     sta t_y
     lda #0
     sta t_y+1
+    lda dig_kind,x
+    sta paint
+    beq dig_height
+    lda #1
+    bne height
+dig_height:
     lda #3
+height:
     sta rows_left
 dig_row:
     ldx dig_count
@@ -272,6 +283,10 @@ dig_row:
     lda dig_page,x
     sta t_x+1
     lda #9
+    ldy paint
+    beq width
+    lda #6
+width:
     sta pixels_left
 dig_pixel:
     jsr erase_pixel
@@ -328,6 +343,13 @@ erase_byte:
     lda t_mask,x
     eor #0xff
     and so_word,x
+    ldy paint
+    beq write_byte
+    ldy plane
+    cpy #2
+    beq write_byte
+    ora t_mask,x
+write_byte:
     sta so_word,x
     dex
     bpl erase_byte
@@ -342,4 +364,30 @@ erase_byte:
 next_plane:
     dec plane
     bne erase_plane
+    rts
+
+/* Trinnet fylder seks pixel med farve 7 og fast grund. */
+.globl queue_brick
+queue_brick:
+    ldx dig_count
+    lda #1
+    sta dig_kind,x
+    lda current+2
+    sec
+    sbc #1
+    sta dig_y,x
+    lda current
+    ldy current+4
+    bpl brick_right
+    sec
+    sbc #4
+    bcc brick_store
+brick_right:
+    sec
+brick_store:
+    sta dig_x,x
+    lda current+1
+    sbc #0
+    sta dig_page,x
+    inc dig_count
     rts

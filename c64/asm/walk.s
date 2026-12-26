@@ -22,8 +22,15 @@ dispatch:
     bne check_once
     jmp climb
 check_once:
+    cmp #0x13
+    bne check_finish
+    jmp build
+check_finish:
+    cmp #0x7b
+    beq finish_once
     cmp #0x7d
     bne check_dig
+finish_once:
     jmp once
 check_dig:
     cmp #0x11
@@ -316,6 +323,12 @@ grant:
 assign_ground:
     ldx state
     bne rejected
+    cmp #0x13
+    bne other_ground
+    ldx #12
+    stx counter
+    jmp load_anim
+other_ground:
     cmp #0x11
     beq accept
 rejected:
@@ -389,3 +402,50 @@ above:
     sbc #0
     sta t_y+1
     jmp solid_at
+
+build:
+    inc frame
+    lda frame
+    and #15
+    sta frame
+    beq build_step
+    cmp #9
+    bne stay
+    jmp queue_brick
+build_step:
+    jsr up
+    jsr beside
+    lda #1
+    jsr above
+    bne build_wall
+    jsr beside
+    lda #1
+    jsr above
+    bne build_wall
+    dec counter
+    beq last_brick
+    jsr beside
+    jsr beside
+    lda #9
+    jsr above
+    pha
+    jsr reverse
+    jsr beside
+    jsr beside
+    jsr reverse
+    pla
+    beq build_done
+build_wall:
+    jsr reverse
+    jmp enter_walk
+last_brick:
+    lda dir
+    bpl shrug
+    jsr reverse
+    jsr beside
+    jsr reverse
+shrug:
+    lda #0x7b
+    jmp load_anim
+build_done:
+    rts
