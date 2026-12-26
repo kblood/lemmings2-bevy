@@ -30,12 +30,12 @@ void irq_install(void);
 void blit(void);
 
 /* ---------- skærm, som i mosefolket ---------- */
-#define SCREEN_A 0x7C00
+#define SCREEN_A 0x0400
 #define BITMAP_A 0x8000
-#define SCREEN_B 0x7C00
+#define SCREEN_B 0x0400
 #define BITMAP_B 0x8000
-#define SPRITE_A 0x7E00
-#define SPRITE_B 0x7E00
+#define SPRITE_A 0x7C00
+#define SPRITE_B 0x7C40
 #define FIELD_H 176
 
 static u8 *buf;            /* bitmappen der tegnes i (skjult) */
@@ -233,10 +233,12 @@ static void flip(void)
     /* frames kan doede (runda 224): pacing paa ren cykelspin i
        stedet; CIA/raster-IRQ skal genoplivees, foer animationstakt
         kan stoettes paa frames igen. */
+#ifndef AUTOTEST
     {
         unsigned int spin;
         for (spin = 0; spin < 2400; ++spin) { volatile u8 v = (u8)spin; (void)v; }
     }
+#endif
     /* C64: $01 bit 1-0 = video (11 = bitmap), bit 3-2 = RAM-bank.
        Titel/menu tegner i charset; spillet i bitmap $2000/$4000. */
     /* Enkelt skærmbuffer (kriterie 63): bitmap i HIRAM $8000-$9FFF,
@@ -244,13 +246,23 @@ static void flip(void)
     {
         static u8 dbg6[4];
         extern unsigned char g_stage;
+u8 g_vic;
+u8 g_state_dbg;
+static u8 dbg4[4];
         dbg6[0] = 0x80 | 0x50; dbg6[1] = 5; dbg6[2] = 0; dbg6[3] = 0;
         reu(STASH, dbg6, 0x7e600, 4);
     }
+    {
+        static u8 dbg7[4];
+        dbg7[0] = 0x80 | 0x70; dbg7[1] = gstate; dbg7[2] = P8(0x01); dbg7[3] = 0;
+        reu(STASH, dbg7, 0x7e700, 4);
+    }
+    /* RMW paa $0001 haengte CPU'en (runde 224/225): hold en软件-
+       kopi i g_vic i stedet for at laese registeret. */
     if (gstate >= 2)
-        P8(0x01) = (u8)((P8(0x01) & 0xF0) | 0x0B);
+        P8(0x01) = (u8)((g_vic & 0xF0) | 0x0F);
     else
-        P8(0x01) = (u8)((P8(0x01) & 0xFC) | 0x00);
+        P8(0x01) = (u8)((g_vic & 0xFC) | 0x00);
     buf = (u8 *)BITMAP_A;
 }
 
@@ -303,6 +315,9 @@ static inline void cli(void) { __asm__ volatile("cli"); }
 unsigned char g_minutes;
 unsigned char g_dbg;
 unsigned char g_stage;
+u8 g_vic;
+u8 g_state_dbg;
+static u8 dbg4[4];
 static unsigned long m1out[2];
 static unsigned char gcore;
 static unsigned char g_gen;
@@ -367,7 +382,8 @@ int main(void)
     } while (++i < 256);
     c = P8(0x02A6);                      /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
     __asm__ volatile("sei");
-    P8(0x01) = 0x35 | 0x20;              /* I/O, HIRAM til bitmap-B */
+    g_vic = 0x35 | 0x20;                 /* I/O, HIRAM til bitmap */
+    P8(0x01) = g_vic;
     if (!c) note_len = 11;
     video_init();
     /* irq_install(); */
@@ -379,6 +395,7 @@ int main(void)
         static u16 tick;
         u8 code = auto_key(tick++);
         g_stage = 4;
+        g_state_dbg = gstate;
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
            joydev) giver tilfaeldige bit, saa kraev fire ens laesninger. */
@@ -396,6 +413,10 @@ int main(void)
         switch (gstate) {
         case 0:
         memset(buf, 0, 8000);
+#ifdef NO_TITLE_DRAW
+        if (code == AC_START) gstate = 1;
+        break;
+#endif
         centred(2, "LEMMINGS 2");
         centred(4, "PA C64");
         text(10, 6, "DATA");
@@ -586,14 +607,17 @@ int main(void)
                 hi++;
                 reu(STASH, hist, 0x7e000, hi * 1);
                 {
-                    static u8 dbg4[4];
                     dbg4[0] = (u8)(0x80 | (tick & 0x7F));
-                    
-                    dbg4[1] = g_stage;
-                    dbg4[2] = (u8)hi;
-                    dbg4[3] = frames;
+                    dbg4[1] = P8(0x8000);
+                    dbg4[2] = P8(0x8001);
+                    dbg4[3] = g_state_dbg;
                     g_stage = 2;
                 reu(STASH, dbg4, 0x7e400, 4);
+                {
+                    static u8 dbg8[4];
+                    dbg8[0] = 0x80 | 0x60; dbg8[1] = 0xA1; dbg8[2] = 0xA2; dbg8[3] = 0xA3;
+                    reu(STASH, dbg8, 0x7e404, 4);
+                }
                 }
             }
         }

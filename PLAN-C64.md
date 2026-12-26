@@ -1484,3 +1484,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Naeste skridt: minimal main.c-test (kun spin + dbg-push, ingen
   case 0-tegning) for at isolere tegningen som korsrig; og
   separat VICE-IRQ-test med et minimalt irq-program.
+
+## Runde 225: loopet kører igen; REU-transfer-serielisering; $01-RMW undgås
+
+- Hænget i main.c-loopet isoleredes trin for trin med REU-markører:
+  (1) $01-RMW (læs+skriv af $0001 i flip) hængte CPU'en; undgås
+  nu med software-kopien g_vic. (2) Tredje REU-transfer per
+  iteration falder tavst (REU-busy); kun to per iteration bruges.
+- Bank-bits i $01 rettet: video 11 + bank 11 = bitmap $8000-$9FFF.
+- dbg4-rubrikken i $7e400 bærer nu tick/$8000-læsning/gstate;
+  loop kører 119 iterationer på 300M cyklus, spejl $7c000 frisk
+  (pcount 83, g_dbg 0x5a = lems tegnet).
+- Uafklaret: skærmbilledet viser fortsat blue/black-støj i
+  bitmap-området; $8000-læsningen giver 0x01/0x77 - systematisk
+  single-byte-test af bitmap-skrivevejen er næste skridt.
