@@ -18,9 +18,12 @@ fn main()
     let level = Arc::new(Level::load(&prog, which).unwrap());
     let assets = Arc::new(Assets::load(&src, prog, level.style).unwrap());
     let mut s = Sim::new(assets, level, 60);
+    // Prairiefter Astra §4.2: hash, aktive, saved og over-flag pr. pass,
+    // saa 6502-kernen kan sammenlignes felt for felt ved afvigelse.
     println!("level {which} walk-only, {passes} pass:");
     for i in 0..passes {
         s.pass(&Input::default());
-        println!("{:4} {:08x}", i, l2_sim::state_hash(&s));
+        let active = s.lems.iter().filter(|l| !l.gone()).count();
+        println!("{:4} {:08x} {:2} {:2} {}", i, l2_sim::state_hash(&s), active, s.saved, s.over);
     }
 }

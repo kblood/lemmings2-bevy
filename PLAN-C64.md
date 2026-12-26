@@ -1017,3 +1017,11 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - link.ld-assertionen verifieret med triviel link (56 byte PRG).
 - build.sh-integration udskydes til naeste milepael; shared
   checkout rores ikke af barnets solve-fil.
+
+## Runde 67: passhash-guldfilen udvidet med pr-pass-metrics
+
+- passhash skriver nu pr. pass: hash, aktive lemmer (!gone), saved
+  og over-flag (Astra §4.2): `crates/l2-sim/golden/passhash-level0.txt`
+  regenerated for 1000 pass; pass 999 = 27c2936e, 44 aktive, 0 saved.
+- tick-taeller er ikke public i Sim og udelades indtil videre; en
+  6502-kernen der afviger, sammenlignes paa de fire felter + hash.
