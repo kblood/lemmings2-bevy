@@ -1157,3 +1157,9 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Faldegrdie: pkill -f med moenster der optraeder i den egen
   kommandolinje draebte shellen (exit 143); brug [x]-klemme-
   trick og kill paa pid.
+
+## Runde 86: gren B genstartt paa ny log
+
+-solveB.log blev "(deleted)" under koersel (uklart hvilket kald der
+ aflinkede den); grent output were tabt. Gren B genstartt med
+ /tmp/solveB2.log (bane 5-9); gren A uendret (/tmp/solveA.log).
