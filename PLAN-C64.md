@@ -1275,8 +1275,8 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   endnu uden commit/paritetskørsel.
 - Fuld loeselighedssweep: bane 1 ved 91 s af 300 s; koerselen
   overlever loopet (/tmp/solve-full.log, slutmarkør FULL_SWEEP_DONE).
-- Kriterier afkrydset indtil nu: 1, 38, 60, 73 (+ delvist 71 via
-  bane 0 soelv). Abent: 62-70 og endelig 71.
+- Kriterier afkrydset indtil nu: 60, 61, 72 og 73 (4 af 14). Abent:
+  62-71; bane 0 er soelvbevist men 71 dækker alle baner.
 - Brugerafgoeringer afventer: ordlyd for kriterie 62 og 63
   (forslag i runde 80) samt fysisk C64U til kriterie 66/67/68.
 - Næste session: foelg overdragelsesnoten i runde 132.
