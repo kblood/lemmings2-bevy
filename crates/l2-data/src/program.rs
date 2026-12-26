@@ -8,6 +8,9 @@ use crate::prelude::*;
 
 pub struct Program {
     img: Vec<u8>,
+    /// Kun de intervaller reglerne真正 læser; tom på pc, fyldt på 6502
+    /// (PLAN-C64 runde 23). Når `img` er tom, læses fra `ranges`.
+    ranges: Vec<(u32, Vec<u8>)>,
 }
 
 const PACKED_SIZE: u32 = 393_068;
@@ -113,12 +116,31 @@ impl Program {
                 t => return err(format!("hunk type {t:#x} not supported")),
             }
         }
-        Ok(Program { img })
+        Ok(Program { img, ranges: Vec::new() })
     }
 
     /// Reads outside the image give 0, so a bad table index cannot stop the engine.
     pub fn u8(&self, at: u32) -> u8 {
+        if self.img.is_empty() {
+            for (base, data) in &self.ranges {
+                let off = at.wrapping_sub(*base) as usize;
+                if off < data.len() {
+                    return data[off];
+                }
+            }
+            return 0;
+        }
         self.img.get(at as usize).copied().unwrap_or(0)
+    }
+
+    /// Et tyndt program: kun (adresse, byte) for intervallerne reglerne rører.
+    /// Bruges af 6502-varianten og af memtrace-eksemplet på pc.
+    pub fn thin(ranges: &[(u32, &[u8])]) -> Program
+    {
+        Program {
+            img: Vec::new(),
+            ranges: ranges.iter().map(|(a, d)| (*a, d.to_vec())).collect(),
+        }
     }
     pub fn u16(&self, at: u32) -> u16 {
         (self.u8(at) as u16) << 8 | self.u8(at + 1) as u16
@@ -130,10 +152,22 @@ impl Program {
         (self.u16(at) as u32) << 16 | self.u16(at + 2) as u32
     }
     pub fn bytes(&self, at: u32, n: usize) -> Result<&[u8]> {
+        if self.img.is_empty() {
+            for (base, data) in &self.ranges {
+                let off = at.wrapping_sub(*base) as usize;
+                if *base <= at && off + n <= data.len() {
+                    return Ok(&data[off..off + n]);
+                }
+            }
+            return err(format!("bytes {at:#x}+{n} findes ikke i tyndt program"));
+        }
         bytes(&self.img, at as usize, n)
     }
     /// Everything from an offset on, for structures that know their own length.
     pub fn tail(&self, at: u32) -> &[u8] {
+        if self.img.is_empty() {
+            return &[];
+        }
         self.img.get(at as usize..).unwrap_or(&[])
     }
 

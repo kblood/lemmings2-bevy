@@ -154,7 +154,12 @@ pub const BANK_MASKS: u32 = 0x597c0;
 pub const BANK_MENU: u32 = 0x5a4c8;
 
 pub fn program_bank(p: &Program, at: u32) -> Result<SpriteBank> {
-    SpriteBank::parse(p.tail(at))
+    let d = p.tail(at);
+    if d.is_empty() {
+        // Tyndt program (6502): banken kommer fra kunstgoeretojet, ikke fra programmet.
+        return Ok(SpriteBank::default());
+    }
+    SpriteBank::parse(d)
 }
 
 /// `alemms.comp`: the lemming animations by number. All are 16 pixels wide.

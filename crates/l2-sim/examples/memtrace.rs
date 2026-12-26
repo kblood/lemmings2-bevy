@@ -1,17 +1,72 @@
-//! Maaler hvilke programtabeller en walk-only-kørsel rører (PLAN-C64 runde 23).
+//! Maaler hvilke programtabeller en kørsel rører, og tester det tynde program
+//! (PLAN-C64 runde 23 og 24).
 //!
-//! Til 6502 kan hele Amiga-programafbildet ikke med; kører vi kun reglerne
-//! uden evner, skal kun et lille udsnit af programmet med. Examplet kører
-//! bane 60 uden input og grupperer de læste adresser i intervaller.
+//! Til 6502 kan hele Amiga-programafbildet (393 KB) ikke med; kun de
+//! intervaller reglerne virkeligt læser kan. Eksemplet kører bane 60 med evner
+//! undervejs, optager de læste adresser og udvider intervallisten indtil den
+//! er lukket (fixed point), og sammenligner til sidst tilstanden med et
+//! fuldt program: lemmer, udskrivne, solid-bit og positions-hash.
 
-use l2_data::{level::Level, program::Program, source::find_folder};
-use l2_data::SKILLS;
-use l2_sim::{Assets, Input, Sim, mem};
+use l2_data::{SKILLS, level::Level, program::Program, source::find_folder};
+use l2_sim::{Assets, Input, Sim, mem, terrain::{PLANE, SOLID}};
 use std::sync::Arc;
+
+type R = (u32, usize);
 
 fn skill(name: &str) -> u16
 {
     SKILLS.iter().position(|n| *n == name).unwrap() as u16
+}
+
+/// Kører bane 60 i 1000 pass med evner givet undervejs; returnerer
+/// (antal læste adresser, lemmer, udskrivne, solid-bit, positions-hash) og
+/// optegner de læste adresser i en Vec som examplet kan gruppere.
+fn run(prog: &Arc<Program>, src: &l2_data::source::Folder, level: &Arc<Level>, addrs: &mut Vec<u32>) -> (usize, usize, i16, u32, u64)
+{
+    let assets = Arc::new(Assets::load(src, prog.clone(), level.style).unwrap());
+    let mut s = Sim::new(assets, level.clone(), 60);
+    mem::trace_start();
+    let noskill = std::env::var("NOSKILL").is_ok();
+    for i in 0..1000 {
+        if !noskill && i == 200 {
+            s.pass(&Input { give: Some((0, skill("Digger"))), ..Default::default() });
+        }
+        if !noskill && i == 400 {
+            s.pass(&Input { give: Some((1, skill("Builder"))), ..Default::default() });
+        }
+        if !noskill && i == 600 {
+            s.pass(&Input { give: Some((2, skill("Blocker"))), ..Default::default() });
+        }
+        s.pass(&Input::default());
+    }
+    let n = mem::trace_stop();
+    addrs.extend((0..n).map(|i| mem::trace_addr(i)));
+    let ground: u32 = s.planes.owned_slice(SOLID as u32, PLANE as u32).iter().map(|w| w.count_ones()).sum();
+    let poshash: u64 = s.lems.iter()
+        .map(|l| (l.x as u64) ^ ((l.y as u64) << 16) ^ ((l.state as u64) << 32) ^ ((l.frame as u64) << 48))
+        .fold(0, |a, b| a.wrapping_mul(1099511628211).wrapping_add(b));
+    (n, s.lems.len(), s.counts[0], ground, poshash)
+}
+
+/// Grupperer adresser i intervaller med mellemrum <= 64 byte.
+fn intervals(mut v: Vec<u32>) -> Vec<R>
+{
+    v.sort_unstable();
+    let mut out: Vec<R> = Vec::new();
+    for a in v {
+        match out.last_mut() {
+            Some(r) => {
+                let last = r.0 + r.1 as u32 - 1;
+                if a.wrapping_sub(last) <= 64 {
+                    r.1 = (a.wrapping_sub(r.0) + 1) as usize;
+                } else {
+                    out.push((a, 1));
+                }
+            }
+            None => out.push((a, 1)),
+        }
+    }
+    out
 }
 
 fn main()
@@ -20,45 +75,33 @@ fn main()
         eprintln!("ingen L2_DATA");
         return;
     };
-    let prog = Arc::new(Program::load(&src).unwrap());
-    let level = Arc::new(Level::load(&prog, 60).unwrap());
-    let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
-    let mut s = Sim::new(assets, level, 60);
-    mem::trace_start();
-    for i in 0..1000 {
-        // Giv evner undervejs, saa stempelperne og tegnelaesene kommer med.
-        if i == 200 {
-            s.pass(&Input { give: Some((0, skill("Digger"))), ..Default::default() });
+    let full = Arc::new(Program::load(&src).unwrap());
+    let level = Arc::new(Level::load(&full, 60).unwrap());
+
+    let mut addrs = Vec::new();
+    let f = run(&full, &src, &level, &mut addrs);
+    let full_iv = intervals(std::mem::take(&mut addrs));
+    println!("fuldt:   læste {} lemmer {} udskrift {} solid {} hash {:016x}", f.0, f.1, f.2, f.3, f.4);
+
+    // Fixed point: udvid intervallisten indtil den tynde kørsel ikke læser
+    // uden for den længere.
+    let mut cur = full_iv.clone();
+    for round in 0..8 {
+        let got: Vec<(u32, Vec<u8>)> = cur.iter().map(|(a, n)| (*a, full.bytes(*a, *n).unwrap().to_vec())).collect();
+        let refs: Vec<(u32, &[u8])> = got.iter().map(|(a, d)| (*a, d.as_slice())).collect();
+        let thin = Arc::new(Program::thin(&refs));
+        let mut addrs = Vec::new();
+        let t = run(&thin, &src, &level, &mut addrs);
+        let iv = intervals(std::mem::take(&mut addrs));
+        println!("tynd r{}: intervaller {} byte {} læste {} lemmer {} udskrift {} solid {} hash {:016x}",
+            round, iv.len(), iv.iter().map(|(_, n)| n).sum::<usize>(), t.0, t.1, t.2, t.3, t.4);
+        if iv == cur {
+            println!("lukket efter {} runder; tilstand #{}, solid {} hash {:?}",
+                round + 1, if (t.1, t.2, t.3, t.4) == (f.1, f.2, f.3, f.4) { "samme som fuldt" } else { "ANDEN" }, t.3, t.4);
+            break;
         }
-        if i == 400 {
-            s.pass(&Input { give: Some((1, skill("Builder"))), ..Default::default() });
-        }
-        if i == 600 {
-            s.pass(&Input { give: Some((2, skill("Blocker"))), ..Default::default() });
-        }
-        s.pass(&Input::default());
+        cur = iv;
     }
-    eprintln!("lemmer: {}, udskrift: {} mode {:?}", s.lems.len(), s.counts[0], s.mode);
-    let n = mem::trace_stop();
-    let mut v: Vec<u32> = (0..n).map(|i| mem::trace_addr(i)).collect();
-    v.sort_unstable();
-    let mut ranges: Vec<(u32, u32)> = Vec::new();
-    for a in v {
-        match ranges.last_mut() {
-            Some(r) => {
-                let last = r.0 + r.1 - 1;
-                if a.wrapping_sub(last) <= 64 {
-                    r.1 = a.wrapping_sub(r.0) + 1;
-                } else {
-                    ranges.push((a, 1));
-                }
-            }
-            None => ranges.push((a, 1)),
-        }
-    }
-    let total: u32 = ranges.iter().map(|(_, l)| *l).sum();
-    println!("læste {n}, intervaller {}, byte i intervaller {total}", ranges.len());
-    for (s, l) in ranges.iter().take(40) {
-        println!("{s:#08x} +{l}");
-    }
+    let total: usize = cur.iter().map(|(_, n)| n).sum();
+    println!("slutliste: {} intervaller, {} byte", cur.len(), total);
 }
