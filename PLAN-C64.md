@@ -579,3 +579,18 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
 - Peak-vaerktoj (tællende allocator) og mos-sim 64K-fund er committet
   (9eb83ab); vaeggen staar. Naeste skridt: thin build-vejr (Sim::build er
   7.6K og kalles via Sim::new) eller produkt-valg med bruger.
+
+## Runde 35: lydeffekter trignget; VICE CLI-optagelse virker ikke her
+
+- main.c titel-loop triggering nu sfx = 1..4 paa frames 40/100/160/220
+  (fxlen 6/14/18/40 billeder): musikken koer allerede fra irq via jsr
+  music, og PAL/NTSC note_len saettes af KERNAL 0x02A6.
+- **VICE 3.9 CLI-optagelse død i dette miljø**: -soundrecdev wav/voc med
+  -soundrecarg opretter ingen fil,-verken under kørsel eller ved exit,
+  med pulse, dummy eller uden sound-flags; loggen viser hverken fejl eller
+  filstart. Antagelse: optagelsessystemet kræver UI/sound-init vi ikke får
+  headless. Kernal-ROM-loading fejlede også fra /tmp/c64roms (filen er
+  gyldig, md5 matcher) men VICE falder tilbage på sin egen ROM og kører.
+- **Konsekvens**: kriterie 12 (SID-musik + 4 lydeffekter testet som signal
+  i optagelse) kan ikke afkrydses her; effekten er implementeret og kan
+  afkrydses når Ultimate eller brugerens VICE-UI kan optage. Ikke ticket.

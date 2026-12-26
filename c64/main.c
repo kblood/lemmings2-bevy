@@ -290,6 +290,17 @@ int main(void)
             draw_pic(a->frames[s == 0 ? k : 0], (u16)(8 + s * 20), 40);
         }
         num(16, 60, k, 2);
+        /* Fire lydeffekter i raekkefoelge, saa optagelsen kan vise signal
+           (PLAN-C64 acceptkriterie 12: musik og fire lydeffekter). */
+        if (frames == 40) {
+            sfx = 1;
+        } else if (frames == 100) {
+            sfx = 2;
+        } else if (frames == 160) {
+            sfx = 3;
+        } else if (frames == 220) {
+            sfx = 4;
+        }
         flip();
         wait_frames(4);
     }
