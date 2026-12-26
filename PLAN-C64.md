@@ -1175,3 +1175,12 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   ramte det korte vindue.
 - Paaminde: VICE-screenshot 384x272 = raster 320x200 + border;
   farverne i pngs er VICE-maalte (gen.py VICE-liste).
+
+## Runde 94: sweep genstartt med 40 s internt
+
+- Goal-turns faldt til ~1 s reale mens sweep med 60 s/bane ville
+  spirelt alle resterende turns: sweep stoppet og genstartt med
+  args[1]=40 (internt) / timeout 100 (ydre): A = bane 2-4
+  (/tmp/solveA2.log), B = bane 5-9 (/tmp/solveB3.log).
+- afgoerelse: baner der ikke naar soelv paa 40 s genkoeres senere
+  med hoeere budget; 71 afkrydses kun naar alle ti er soelv+.
