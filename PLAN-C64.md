@@ -276,3 +276,24 @@ Afgoerelse: sonde-aendringen (dependency + r_plane) er bragt tilbage, indtil
 plane-laegret er designet. Naeste skridt: design og implementering af
 REU-planer i en 6502-variant af Sim (spejl af mosefolket's Ground-moenster
 for den del der skal vaere i RAM), forst saa kan den delte kerne kompileres.
+
+### Runde 18 - REU-adgang fra Rust virker i VICE (turn 21)
+
+`c64/rs/src/reu.rs`: `transfer(cmd, c64, addr, len)` med de fem DF00-
+registre og kommandoen bagest (stoerret fra main.c's `reu()`), plus
+`stash()`/`fetch()` og round-trip-sonden `r_reu_test()` (16 byte mønster
+gemt og haentet, tel forkerte byte). Probe-program kalder den og skriver
+"REU <tal> OK" - i VICE med `-reu -reusize 512`: **REU 0 OK**.
+
+To laeringspoint fra bygget:
+* `compiler_fence` giver "LLVM ERROR: cannot select: G_FENCE" paa 6502, og
+  `core::arch::asm!` er ikke understoettet af mos-c64-none-targeten.
+  Barrieren goeres i stedet med et volatilt laes af en statisk variabel -
+  sammae semantik som C'ens `__asm__ volatile("" ::: "memory")`.
+* Doc-kommentarer (`//!`) skal staa foerst i lib.rs; en `pub mod` foerst
+  giver E0753.
+
+Dermed er den laengste bro over REU bygget fra Rust-siden. Naeste skridt:
+REU-planlaegget selv - Sim's plane-adgang omskrevet til stash/fetch, og
+RAM-budgettet fordelt (program ~20 KB, skærme+bitmaps ~12 KB, ground ~7 KB
+i $9000/$C000-rationen).
