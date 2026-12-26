@@ -200,3 +200,31 @@ Loopet stopper først, når alle er testet og afkrydset:
   at VICE 3.9's image-type-detektion mislykkes på c1541-d64'en og slet ikke monterer den.
   Næste skridt: tving image-type (filnavn/option) eller lav d64'en med en anden skriver, og
   bekræft med kanal-15-testen at directoryBytes kommer igen.
+
+### Runde 15 - drive-kanalen er død i VICE, ikke disken (turn 18)
+
+Factarkitektur (alt verificeret i VICE med probe-programmer):
+
+* **Drive-ROM manglet**: system-VICE's `DRIVES`-mappe var tom. Kopiaret fra
+  flatpakken til `~/.local/share/vice/DRIVES/` (brugersti er først i VICE's
+  søgesti): nu indlæses `dos1541*.bin`. Uden dem: "Hardware-level 1541
+  emulation is not available".
+* Selvom drive-ROM'erne er indlæst: `Unit 8: RESET` i loggen viser at KERNAL
+  talks med disken, men **kanal 15 giver aldrig data**: CHRIN efter
+  `SETLFS(15,8,15)` returnerer kun 0x08/0x00 - baade med vor c1541-d64 og
+  med en hel **rigtig** d64 (Guldkorn Expressen). Altsaa er det ikke
+  diskafbildet eller c1541's skriver, der er galt.
+* LOAD med korrekte vektorer giver carry men **0 byte** overført (testet med
+  load-maal $9000, som ikke er skærmen, saaledes dumpet er entydigt).
+* `$FFC2` er IKKE en vektor (vektorer gaar i 3-byte-skridt: BA, BD, C0, C3,
+  C6 ...): et "CHKIN"- kald ind i midten af en vektor crashede proten (kun
+  READY. paaskærmen). C64-KERNAL har ingen CHKIN-vektor; indkanalen sættes
+  paa anden maade - uforklaret - næste skridt.
+* Flatpak-VICE's egen x64sc segfaulter under xvfb;可以使用 system-VICE.
+* "Filesystem Image Probe / Import GCR: Unknown GCR image version 48" i
+  loggene drejer sig om PRG-autostart-proben, ikke om d64'en - støj.
+
+Konklusion: transporten skal finde en ny vej. Kandidater:
+1. Rigtig KERNAL-indkanalsekvens (CLRCHN/GETIN/LOAD-med-sekundaer 15) afproeves.
+2. Alternativt: undgaa drev hele vejen - f.eks. data som separat PRG der
+   autostartes, eller kompression saaledes at det passer i RAM.
