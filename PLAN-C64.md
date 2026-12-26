@@ -1570,3 +1570,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Naeste skridt: (1) regenerate reu0.reu (fiks c64-reu-panic),
   (2) spejl 16 byte af $0400 og $D800 til REU for at bevaere at
   char_view's writes lander, (3) spejl et solid_at-udbytte.
+
+## Runde 229b: GIFten fundet: $01 bit 2-3 (RAM-bank) i g_vic
+
+- Stage-markoer (4=top, 5=efter case, 6=efter flip, 7/8 i flip)
+  viste hænget praecist paa $01-skrivningen i flip(): naar bit
+  2-3 i $01 sættes til ≠00 (g_vic = 0x35 gav 01) remapper VICE
+  hukommelsen og loopet dør. g_vic = 0x30 (bank-bits 00, HIRAM,
+  CHAROM, video 00) løser det: loop kører nu (hist fyldes, stage
+  4=cycling).
+- Skærmen er fortsat ensfarvet lysblå (KERNAL-default): title/
+  char_view's writes til $0400/$D800 vises endnu ikke - næste
+  skridt: verificér at $D018's screen-bits og SCREEN_A-vejen
+  faktisk rammer VIC's skerm-RAM (spejl $0400-RAM via REU er
+  allerede indbygget i dbg4).
+- REU-billedet regenereret med L2_DATA (c64-reu-panic var manglende
+  env-var).

@@ -233,7 +233,7 @@ u8 vic11, vic16, vic18;
 u8 g_state_dbg;
 u8 g_probe;
 u8 g_probe_a;
-static u8 dbg4[4];
+static u8 dbg4[44];
 
 static void flip(void)
 {
@@ -250,20 +250,21 @@ static void flip(void)
        Titel/menu tegner i charset; spillet i bitmap $2000/$4000. */
     /* Enkelt skærmbuffer (kriterie 63): bitmap i HIRAM $8000-$9FFF,
        bank 10 + video 11; char (titel/menu) med bank 00. */
-    {
-        static u8 dbg6[4];
-        dbg6[0] = 0x80 | 0x50; dbg6[1] = 5; dbg6[2] = 0; dbg6[3] = 0;
-        reu(STASH, dbg6, 0x7e600, 4);
-    }
-    {
-        static u8 dbg7[4];
-        dbg7[0] = 0x80 | 0x70; dbg7[1] = gstate; dbg7[2] = P8(0x01); dbg7[3] = 0;
-        reu(STASH, dbg7, 0x7e700, 4);
-    }
     /* RMW paa $0001 haengte CPU'en (runde 224/225): hold en software-
        kopi i g_vic i stedet for at laese registeret. */
     /* Char-mode kun indtil videre (runde 228): video-bits 00. */
+    {
+        static u8 sb[4];
+        sb[0] = 7; reu(STASH, sb, 0x7e100, 4);
+    }
+#ifdef NO_FLIP01
+#else
     P8(0x01) = (u8)((g_vic & 0xFC) | 0x00);
+#endif
+    {
+        static u8 sb[4];
+        sb[0] = 8; reu(STASH, sb, 0x7e100, 4);
+    }
     buf = (u8 *)BITMAP_A;
 }
 
@@ -431,7 +432,7 @@ int main(void)
     c = P8(0x02A6);                      /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
     __asm__ volatile("sei");
     vic11 = P8(0xD011); vic16 = P8(0xD016); vic18 = P8(0xD018);
-    g_vic = 0x35 | 0x20;                 /* I/O, HIRAM til bitmap */
+    g_vic = 0x30;                         /* I/O, HIRAM, CHAROM; bank-bits 00 */
     P8(0x01) = g_vic;
     if (!c) note_len = 11;
     video_init();
@@ -446,12 +447,8 @@ int main(void)
         g_stage = 4;
         g_state_dbg = gstate;
         {
-            u8 v;
-            P8(0x0400) = 0x5A;
-            g_probe_a = P8(0x0400);
-            P8(0x80C8) = 0x5A;
-            v = P8(0x80C8);
-            g_probe = v;
+            static u8 sb[4];
+            sb[0] = 4; reu(STASH, sb, 0x7e100, 4);
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
@@ -640,12 +637,18 @@ int main(void)
                 hi++;
                 reu(STASH, hist, 0x7e000, hi * 1);
                 {
+                    int q;
                     dbg4[0] = (u8)(0x80 | (tick & 0x7F));
-                    dbg4[1] = g_probe_a;
-                    dbg4[2] = g_probe;
-                    dbg4[3] = g_state_dbg;
+                    dbg4[1] = g_state_dbg;
+                    dbg4[2] = g_dbg;
+                    dbg4[3] = P8(0x0400 + 498 + 18);
+                    for (q = 0; q < 16; ++q) dbg4[4 + q] = P8(0x0400 + q);
+                    for (q = 0; q < 16; ++q) dbg4[20 + q] = P8(0xD800 + q);
+                    for (q = 0; q < 8; ++q) dbg4[36 + q] = P8(0x0400 + 960 + q);
                     g_stage = 2;
-                reu(STASH, dbg4, 0x7e400, 4);
+#ifdef KEEP_DB4
+                reu(STASH, dbg4, 0x7e400, 44);
+#endif
                 {
                     static u8 dbg8[4];
                     dbg8[0] = 0x80 | 0x60; dbg8[1] = 0xA1; dbg8[2] = 0xA2; dbg8[3] = 0xA3;
@@ -654,17 +657,17 @@ int main(void)
                 }
             }
         }
+        {
+            static u8 sb[4];
+            sb[0] = 5; reu(STASH, sb, 0x7e100, 4);
+        }
         flip();
         g_stage = 3;
         reu(STASH, dbg4, 0x7e500, 4);
-        wait_frames(4);
-#ifdef AUTOTEST
-        /* Lang soevn pr. iteration, saa VICE-snapshot rammer et
-           faerdigt billede (runde 229). */
         {
-            unsigned int d;
-            for (d = 0; d < 60000; ++d) __asm__ volatile("" ::: "memory");
+            static u8 sb[4];
+            sb[0] = 6; reu(STASH, sb, 0x7e100, 4);
         }
-#endif
+        wait_frames(4);
     }
 }
