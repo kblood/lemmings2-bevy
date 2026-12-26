@@ -18,6 +18,10 @@ step:
     bne dispatch
     jmp step_walk
 dispatch:
+    cmp #0x33
+    bne check_burst
+    jmp block
+check_burst:
     cmp #0x18
     bne check_float
     jmp explode
@@ -340,11 +344,15 @@ dig_hi: .byte 0,0,0,255,255
 .equ counter, current + 15
 .globl assign_skill
 assign_skill:
+    ldx gone
+    bne rejected
+    ldx state
+    cpx #0x5e
+    beq rejected
+    cmp state
+    beq rejected
     cmp #0x18
     bne assign_float
-    lda state
-    cmp #0x18
-    beq rejected
     ldx tick_index
     lda fuses,x
     bne rejected
@@ -366,7 +374,20 @@ grant:
     rts
 assign_ground:
     ldx state
-    bne rejected
+    beq on_ground
+    cpx #0x7b
+    beq on_ground
+    cpx #0x11
+    beq on_ground
+    cpx #0x13
+    bcc rejected
+    cpx #0x16
+    bcs rejected
+on_ground:
+    cmp #0x33
+    bne check_builder
+    jmp mark_blocker
+check_builder:
     cmp #0x13
     bne other_ground
     ldx #12
@@ -672,6 +693,11 @@ burn:
     dec fuses,x
     bne burn_done
     lda state
+    cmp #0x33
+    bne burst_state
+    jsr unmark
+    lda state
+burst_state:
     cmp #0x40
     beq air_burst
     cmp #0x16
@@ -711,4 +737,141 @@ burst_pixel:
     jsr down
     dec tries
     bne burst_pixel
+    rts
+
+/* Hver blokering dækker 3 gange 3 felter på 4 pixel.
+ * Gem øverste venstre hjørne i stedet for hele styretabellen. */
+.section ".bss", "aw", @nobits
+.globl blocker_count
+blocker_count: .space 1
+block_x: .space 60
+block_page: .space 60
+block_y: .space 60
+block_id: .space 60
+.section ".text", "ax", @progbits
+block:
+    inc frame
+    lda frame
+    and #15
+    sta frame
+    jsr probe
+    bne block_done
+    jsr unmark
+    jmp enter_walk
+unmark:
+    ldx blocker_count
+find_block:
+    dex
+    bmi block_done
+    lda block_id,x
+    cmp tick_index
+    bne find_block
+    dec blocker_count
+    ldy blocker_count
+    lda block_id,y
+    sta block_id,x
+    lda block_x,y
+    sta block_x,x
+    lda block_page,y
+    sta block_page,x
+    lda block_y,y
+    sta block_y,x
+block_done:
+    rts
+mark_blocker:
+    sec
+    lda px
+    sbc #4
+    and #0xfc
+    sta t_x
+    lda px+1
+    sbc #0
+    sta t_x+1
+    sec
+    lda py
+    sbc #6
+    and #0xfc
+    sta t_y
+    ldx blocker_count
+overlap:
+    dex
+    bmi mark
+    sec
+    lda t_y
+    sbc block_y,x
+    clc
+    adc #8
+    cmp #20
+    bcs overlap
+    sec
+    lda t_x
+    sbc block_x,x
+    tay
+    lda t_x+1
+    sbc block_page,x
+    sta t_y+1
+    tya
+    clc
+    adc #8
+    tay
+    lda t_y+1
+    adc #0
+    bne overlap
+    cpy #20
+    bcs overlap
+    rts
+mark:
+    ldx blocker_count
+    lda t_x
+    sta block_x,x
+    lda t_x+1
+    sta block_page,x
+    lda t_y
+    sta block_y,x
+    lda tick_index
+    sta block_id,x
+    inc blocker_count
+    lda #0x33
+    jmp load_anim
+
+.globl steer
+steer:
+    ldx blocker_count
+    beq steer_done
+    lda state
+    cmp #0x42
+    beq steer_done
+    cmp #0x5e
+    beq steer_done
+steer_next:
+    dex
+    bmi steer_done
+    lda py
+    sec
+    sbc block_y,x
+    cmp #12
+    bcs steer_next
+    lda px
+    sec
+    sbc block_x,x
+    tay
+    lda px+1
+    sbc block_page,x
+    bne steer_next
+    cpy #12
+    bcs steer_next
+    cpy #8
+    bcs steer_right
+    cpy #4
+    bcs steer_done
+    lda #0xff
+    sta dir
+    sta dir+1
+    rts
+steer_right:
+    lda #1
+    sta dir
+    lda #0
+    sta dir+1
+steer_done:
     rts

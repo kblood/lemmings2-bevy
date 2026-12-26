@@ -21,7 +21,7 @@
 .equ ST_SIZE,      19
 
 /* Lemming-record: 16 byte: x(i16) y(i16) dir(i16) state(i16) frame(i16)
- * + fall(i16), turned, gone, 2 reserved bytes. */
+ * + fald(i16), vendt, væk, evner og tæller. */
 .equ LEM_SIZE, 16
 .equ LEM_X, 0
 .equ LEM_Y, 2
@@ -34,6 +34,7 @@
 .globl core_init
 core_init:
     lda #0
+    sta blocker_count
     ldx #ST_SIZE
 clear_state:
     dex
@@ -288,6 +289,7 @@ load_byte:
     bne hash_record
     inc changed
     jsr step
+    jsr steer
     jsr burn
     lda current + LEM_Y
     cmp #184

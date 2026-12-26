@@ -3,6 +3,9 @@
 //! og M2-kernen kan faa sine data uden host-parsee i C64.
 //! Specifikt spejler layout.inc's REU-kort: plane-ord i bulk,
 //! entrances pakket efter OBJECTS, statiske ANIMS i reserve.
+#[path = "common/skills.rs"]
+mod skills;
+
 use l2_data::{level::Level, program::Program, source::find_folder};
 use l2_sim::{Assets, Sim, mem::ENTRANCES, terrain::PLANE};
 use std::sync::Arc;
@@ -22,11 +25,12 @@ fn main() {
             reu[i * 2..i * 2 + 2].copy_from_slice(&s.planes.read(i as u32).to_le_bytes());
         }
         // layout.inc: packed entrances after OBJECTS, static ANIMS in reserve.
-        for (src, dst, len) in [(ENTRANCES, 0x41204, 32), (0xb54c, 0x7a600, 108 * 20)] {
+        for (src, dst, len) in [(ENTRANCES, 0x41204, 32), (0xb54c, 0x7a600, 126 * 20)] {
             for j in (0..len).step_by(2) {
                 reu[dst + j..dst + j + 2].copy_from_slice(&s.m.w(src + j as u32).to_le_bytes());
             }
         }
+        skills::write(&s, &mut reu);
         reu[0x7f000] = s.minutes as u8;
         let path = format!("c64/build/reu{n}.reu");
         std::fs::write(&path, reu).unwrap();
