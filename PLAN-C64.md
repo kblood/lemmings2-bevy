@@ -132,3 +132,19 @@ Loopet stopper først, når alle er testet og afkrydset:
   Konklusion: kriteriet "SID testet som signal i optagelse" testes på C64 Ultimate
   (brugerens maskine) når spillet er klar; i VICE verificeres lyden ved at SID-registeret
   faktisk skrives (kan afkodes fra programmet) plus at musik-koden_kører i IRQ.
+- Runde 7 (grafik, farvemodellen låst): VIC-artiklens afsnit 3.7.3.4 (Christian Bauer) giver den
+ den authoritative tabel for multicolour-bitmap: c-access' 12 bit er tre farvenibbler — bit 8-11
+  (farve-RAM, $D800) er farven for værdi 11, bit 4-7 (screen-RAM, øvre nibble) for værdi 01 og
+  bit 0-3 (screen-RAM, nedre nibble) for værdi 10; værdi 00 er $D021. Det forklarer mosefolket's
+  `colour_cells(col,row,width,rows,screen,third)`: `screen` skrives til screen-RAM (to farver) og
+  `third` til farve-RAM (én farve). Tjekket mod mosefolket's `all.png` (screen 0x9D: 9=mørkebrun
+  -> værdi 1, 13=lysegrøn -> værdi 2; third 15=lysgrå -> værdi 3) og mod vores egen `figurer.png`.
+  mc3-testets "umulige" farver (15/0) kom af at screen-RAM aldrig blev skrevet i testprogrammet —
+  værdi 01/10 læste der tilfældige bytes. Modellen er låst; ingen flere VIC-gætterier.
+- Runde 8 (grafik, 16-farvers reduction): `c64/gen.py` læser nu #PAL-linjerne og reducerer Amiga-
+  farverne til tre C64-farver (plus $D021=som baggrund) med OKLab-kvadratafstand og frequency-
+  vægtning over alle 3133 tegninger (port af bevy-retro/c64/picture/src/colours.rs: lab(), far(),
+  COLOURS/VICE-gennemsnit). Valgt: hvid(1)/grøn(5)/blå(6) -> screen 0x15, third 0x06; ansigt->hvid,
+  hue->grøn, tunika->blå,arme->grøn (4 amigafarver mod 3 pladser — de to største farvegrupper
+  bevares eksakte). `main.c` bruger C64_SCREEN/C64_THIRD fra assets.h. Verificeret i VICE med REU
+  (`test/run.sh`, 30 mio. cyklus): `build/reduktion.png` viser figurene i hvid/grøn/blå på sort.

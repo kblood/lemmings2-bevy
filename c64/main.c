@@ -183,7 +183,7 @@ static void video_init(void)
     u8 i;
     memset((void *)BITMAP_A, 0, 8000);
     memset((void *)BITMAP_B, 0, 8000);
-    colour_cells(0, 0, 40, 25, 0x9D, 15);
+    colour_cells(0, 0, 40, 25, C64_SCREEN, C64_THIRD);
     /* sigtekorn: sprite 0, data i begge VIC-banker */
     memset((void *)SPRITE_A, 0, 64);
     for (i = 0; i < 21; ++i) if (i < 8 || i > 12) P8(SPRITE_A + i * 3 + 1) = 0x10;
