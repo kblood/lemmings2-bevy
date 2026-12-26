@@ -737,3 +737,18 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   paa A000. Marks og $01-ekperimentet er fjernet; scroll.c forbliver
   WIP og parkeret indtil et bedre hoejdepunkt (fx Ultimate).
 - solve10-sweepen kurer stadig (10 baner x 120 s); log /tmp/solve10.log.
+
+## Runde 46: optagelser er intet bevis; malet sat til blokeret
+
+- recordings-mappen (out/recordings) undersoegt: play/random/skills-
+  saettene er optagede tilfaeldige spil (play.log: "saved 0" overalt),
+   sa de kan ikke bevise loselighed. solve.rs's tilfaeldige soeger
+   naede 0 saved paa bane 0 paa 120 s: soegeren er for svag uden
+   heuristik, og heuristik kenker evne-id'erne som ikke er kortlagt.
+- Alt hvad der restoring er af kriterier kraever enten brugerens
+   produktbeslutning om 64Kvaeggen (a-e, se runde 39/41) eller brugerens
+   maskine (live tastatur/joystick, SID-optagelse, Ultimate, og en
+   kalibreret VICE-loop for tilstandsautomaten). Goal-loopens ture gaar
+   instant i realtid, sa baggrundsjob kan aldrig læses af en tur:
+   solve10-sweepen er dræbt.
+- .pi/goal.json sat til status blocked med raeson.
