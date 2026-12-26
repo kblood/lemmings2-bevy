@@ -239,6 +239,11 @@ impl Sim {
     }
 
     /// Catches a swing in reach (`$9602`).
+    #[cfg(feature = "thin")]
+    pub(crate) fn catch(&mut self, _l: &mut Lem) {}
+
+    /// Catches a swing in reach (`$9602`).
+    #[cfg(not(feature = "thin"))]
     pub(crate) fn catch(&mut self, l: &mut Lem) {
         if let Some((link, swing)) = self.find_swing(l.nx, l.ny, l.address()) {
             l.set_long28(link);

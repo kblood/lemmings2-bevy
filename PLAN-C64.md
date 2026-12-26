@@ -487,3 +487,24 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
 - Paritet: host-full = 27c2936e; host-thin afviger nu fordi bane 0 har en
   kilde-indgang (state 3) som thin-stubbene ikke dækker. Referensen for
   proben bliver host-thin-hashen for de samme features.
+
+## Runde 30: tekstvæggen er reel - states_b-gate gav nul
+
+- **statehist** i memtrace: walk-only paa level 0 rammer kun states [0, 0x40].
+  states_b-grenene er 0x4e og opefter (svaevning/skills/vand) - walk-only
+  naaer dem aldrig. `states_b` og `surface` gatet bag `thin`, `catch`
+  (swing) som no-op; host-paritet uændret (full 27c2936e, thin 2006599976).
+- **MAALING**: map'en viser `r_sim_run` 28365 bytes og samlet text 47615 -
+  bogstaveligt identisk før og efter states_b-gate: state_a/state_b/states_b's
+  surface-funktioner var aldrig en del af den linkede text (inlined/gc'd
+  til rngen af det man kan naa). Gate'et er derfor fremadrettet rigtigt
+  (reachability) men gav ingen byte.
+- **64K-væggen, tal**: text 47.6K + rodata 7.1K (VMA $DC00) + hoej (~8-13K
+  med nuvaerende Vec-struktur) + screen $0400 = over 64K uanset layout.
+  Hoej-vinduet er hoejst ~5.6K ($C20B-$D7FF) mod et behov på ~8K selv efter
+  index/lz-reduktioner.
+- **Veje fremad** (afgoeres i runde 31): (a) fuzed lz+rle-stream saa ingen
+  6.8K-Vec materialiseres, og tiles/cells koeres direkte ind i REU/RAM-
+  strukturerne - hoejbehov ned på ~5K; (b) program start paa $1000 saa
+  hoej-fensteret bliver $0801-$0FFF plus $C20B-$D7FF; (c) swap-vindue fra
+  REU til kolde dele af teksten; (d) only-C64-Ultimate. Anbefaling: (a)+(b).

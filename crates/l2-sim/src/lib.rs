@@ -145,8 +145,20 @@ mod projectile
 }
 pub mod state;
 mod states_a;
+#[cfg(not(feature = "thin"))]
 mod states_b;
+#[cfg(not(feature = "thin"))]
 mod surface;
+
+/// Under thin naaer walk-only aldrig state_b-grenene (0x4e og opefter),
+/// saa hele modulet kan udgaar (PLAN-C64 runde 30: tekstbudget).
+#[cfg(feature = "thin")]
+impl Sim {
+    pub(crate) fn state_b(&mut self, _l: &mut Lem) -> bool
+    {
+        false
+    }
+}
 mod step;
 mod swing;
 pub mod terrain;

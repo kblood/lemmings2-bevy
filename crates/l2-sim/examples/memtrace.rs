@@ -42,6 +42,15 @@ fn run(prog: &Arc<Program>, src: &l2_data::source::Folder, level: &Arc<Level>, a
     let n = mem::trace_stop();
     addrs.extend((0..n).map(|i| mem::trace_addr(i)));
     let ground: u32 = s.planes.owned_slice(SOLID as u32, PLANE as u32).iter().map(|w| w.count_ones()).sum();
+    {
+        let mut seen: Vec<i16> = Vec::new();
+        for l in s.lems.iter() {
+            if !seen.contains(&l.state) {
+                seen.push(l.state);
+            }
+        }
+        eprintln!("statehist: {seen:?}");
+    }
     let poshash = l2_sim::state_hash(&s);
     // lem-dump: de foerste fem, saa thin og fuld kan sammenlignes pr. lem
     for l in s.lems.iter() {
