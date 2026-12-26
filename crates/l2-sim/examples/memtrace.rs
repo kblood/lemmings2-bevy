@@ -21,7 +21,7 @@ fn skill(name: &str) -> u16
 /// Kører bane 60 i 1000 pass med evner givet undervejs; returnerer
 /// (antal læste adresser, lemmer, udskrivne, solid-bit, positions-hash) og
 /// optegner de læste adresser i en Vec som examplet kan gruppere.
-fn run(prog: &Arc<Program>, src: &l2_data::source::Folder, level: &Arc<Level>, addrs: &mut Vec<u32>) -> (usize, usize, i16, u32, u64)
+fn run(prog: &Arc<Program>, src: &l2_data::source::Folder, level: &Arc<Level>, addrs: &mut Vec<u32>) -> (usize, usize, i16, u32, u32)
 {
     let assets = Arc::new(Assets::load(src, prog.clone(), level.style).unwrap());
     let mut s = Sim::new(assets, level.clone(), 60);

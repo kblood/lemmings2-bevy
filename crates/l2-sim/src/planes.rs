@@ -76,7 +76,7 @@ impl Planes
 /* ---- The 6502: every word lives in the REU ---- */
 
 #[cfg(target_pointer_width = "16")]
-mod reu
+pub mod reu
 {
     pub const STASH: u8 = 0x90;
     pub const FETCH: u8 = 0x91;

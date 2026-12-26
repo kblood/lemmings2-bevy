@@ -27,15 +27,121 @@ const REGIONS: [(u32, u32); 5] = [
     (POURS, POURS + 4 * POUR_SIZE),
 ];
 
+/* ---- 6502: dele i REU ---- */
+/*
+ * PLAN-C64 runde 26: de fem regionerne er tilsammen 39256 byte og kan ikke
+ * ligge i RAM. Pa 16-bit ligger de i én REU-blok; hver adgang er en REU-
+ * transfer. Host beholder Vec'ene.
+ */
+#[cfg(target_pointer_width = "16")]
+mod store
+{
+    use crate::planes::reu::{transfer, FETCH, STASH};
+    use super::REGIONS;
+
+    /// REU-blokken: regionerne laegger sammenhaengende fra BASE.
+    pub const BASE: u32 = 0x40000;
+    /// Blokkens stoerrelse: sum af regionernes stoerrelser.
+    pub const TOTAL: u32 = 39256;
+
+    /// Forskydningen af region r i blokken: kumulativ stoerrelse.
+    pub fn off(r: usize) -> u32
+    {
+        let mut o = 0u32;
+        for k in 0..r {
+            o += REGIONS[k].1 - REGIONS[k].0;
+        }
+        o
+    }
+
+    #[derive(Clone)]
+    pub struct Store;
+
+    impl Store
+    {
+        pub fn new() -> Store
+        {
+            // Naelfuldkoer blokken i 256 byte pr. gang.
+            let zeros = [0u8; 256];
+            let mut at = 0u32;
+            while at < TOTAL {
+                let n = if TOTAL - at < 256 { (TOTAL - at) as u16 } else { 256 };
+                unsafe { transfer(STASH, zeros.as_ptr(), BASE + at, n) };
+                at += 256;
+            }
+            Store
+        }
+
+        pub fn read(&self, r: usize, i: usize) -> u8
+        {
+            let mut b = 0u8;
+            unsafe { transfer(FETCH, &b as *const u8, BASE + off(r) + i as u32, 1) };
+            b
+        }
+
+        pub fn write(&mut self, r: usize, i: usize, v: u8)
+        {
+            unsafe { transfer(STASH, &v as *const u8, BASE + off(r) + i as u32, 1) };
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Mem {
     prog: Arc<Program>,
-    parts: [Vec<u8>; 5],
+    parts: Parts,
+}
+
+#[cfg(target_pointer_width = "16")]
+type Parts = store::Store;
+#[cfg(not(target_pointer_width = "16"))]
+type Parts = [Vec<u8>; 5];
+
+/// Faelles adgang til delene: Vec paa host, REU-transfer paa 6502.
+trait PartsStore
+{
+    fn new() -> Self;
+    fn get(&self, r: usize, i: usize) -> u8;
+    fn set(&mut self, r: usize, i: usize, v: u8);
+}
+
+#[cfg(target_pointer_width = "16")]
+impl PartsStore for Parts
+{
+    fn new() -> Self
+    {
+        store::Store::new()
+    }
+    fn get(&self, r: usize, i: usize) -> u8
+    {
+        store::Store::read(self, r, i)
+    }
+    fn set(&mut self, r: usize, i: usize, v: u8)
+    {
+        store::Store::write(self, r, i, v)
+    }
+}
+
+#[cfg(not(target_pointer_width = "16"))]
+impl PartsStore for Parts
+{
+    fn new() -> Self
+    {
+        REGIONS.map(|(a, b)| vec![0; (b - a) as usize])
+    }
+    fn get(&self, r: usize, i: usize) -> u8
+    {
+        self[r][i]
+    }
+    fn set(&mut self, r: usize, i: usize, v: u8)
+    {
+        self[r][i] = v;
+    }
 }
 
 impl Mem {
     pub fn new(prog: Arc<Program>) -> Mem {
-        Mem { prog, parts: REGIONS.map(|(a, b)| vec![0; (b - a) as usize]) }
+        Mem { prog, parts: Parts::new() }
     }
 
     fn find(a: u32) -> Option<(usize, usize)> {
@@ -44,7 +150,7 @@ impl Mem {
 
     pub fn b(&self, a: u32) -> u8 {
         match Mem::find(a) {
-            Some((r, i)) => self.parts[r][i],
+            Some((r, i)) => self.parts.get(r, i),
             None => {
                 trace_add(a);
                 self.prog.u8(a)
@@ -66,7 +172,7 @@ impl Mem {
 
     pub fn setb(&mut self, a: u32, v: u8) {
         if let Some((r, i)) = Mem::find(a) {
-            self.parts[r][i] = v;
+            self.parts.set(r, i, v);
         }
     }
 

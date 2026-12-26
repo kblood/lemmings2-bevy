@@ -61,6 +61,7 @@ static ALLOC: Bump = Bump;
  * (base u16, len u16, bytes)). Se PLAN-C64 runde 23-25.
  */
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use l2_data::level::{Level, Placement};
 use l2_data::program::Program;
@@ -68,6 +69,7 @@ use l2_sim::Input;
 
 const LEVEL0: &[u8] = include_bytes!("data/level0.bin");
 const PROGBIN: &[u8] = include_bytes!("data/prog.bin");
+const STYLEBIN: &[u8] = include_bytes!("data/style.bin");
 
 struct Reader<'a>
 {
@@ -99,6 +101,13 @@ impl<'a> Reader<'a>
         self.u16() as i16
     }
 
+    fn u32(&mut self) -> u32
+    {
+        let lo = self.u16() as u32;
+        let hi = self.u16() as u32;
+        lo | (hi << 16)
+    }
+
     fn bytes(&mut self, n: usize) -> &'a [u8]
     {
         let s = &self.d[self.p..self.p + n];
@@ -108,7 +117,7 @@ impl<'a> Reader<'a>
 }
 
 /// Banens blob, som c64-level skriver den (layout i examplets hovedkommentar).
-fn level_from_blob(d: &[u8]) -> Level
+fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
 {
     let mut r = Reader::new(d);
     let columns = r.u16() as usize;
@@ -130,7 +139,14 @@ fn level_from_blob(d: &[u8]) -> Level
     let start_scroll = (r.i16(), r.i16());
     let min_scroll = (r.i16(), r.i16());
     let max_scroll = (r.i16(), r.i16());
-    let _ = ntile;
+    let mut tiles: Vec<[u16; 32]> = Vec::with_capacity(ntile);
+    for _ in 0..ntile {
+        let mut row = [0u16; 32];
+        for w in row.iter_mut() {
+            *w = r.u16();
+        }
+        tiles.push(row);
+    }
     let ncell = columns * rows;
     let mut idx: Vec<u32> = Vec::with_capacity(ncell);
     for _ in 0..ncell {
@@ -154,7 +170,7 @@ fn level_from_blob(d: &[u8]) -> Level
     }
     let n = r.u8() as usize;
     let title = String::from_utf8_lossy(r.bytes(n)).into_owned();
-    Level {
+    let level = Level {
         title,
         skills,
         counts,
@@ -170,7 +186,9 @@ fn level_from_blob(d: &[u8]) -> Level
         rows,
         cells,
         placements,
-    }
+    };
+    let _ = &tiles;
+    (level, tiles)
 }
 
 fn thin_program(d: &[u8]) -> Program
@@ -188,13 +206,99 @@ fn thin_program(d: &[u8]) -> Program
 
 /// Kør bane 0 walk-only i `passes` pass og returner tilstandshashen, som
 /// memtrace på pc beregner (PLAN-C64 runde 24-25: sammenligneligt resultat).
-#[no_mangle]
-pub extern "C" fn r_sim_run(_passes: u16) -> u64
+/// Stilen fra style.bin: objects, de brugte anims og sprite-tællerne.
+/// Tiles kommer fra level-blobben (kun dem banen bruger).
+fn style_from_bin(d: &[u8], tiles: Vec<[u16; 32]>) -> l2_data::style::Style
 {
-    // PLAN-C64 runde 25: astyle.dat (37 KB udpakket) kan ikke ligge i RAM
-    // ved siden af kode og skarme, saaledes at C64'ens Style skal bygges af
-    // level-blobben og en genereret anims-tabel. Indtil da: sonde.
-    let _lv = level_from_blob(LEVEL0);
-    let _pr = thin_program(PROGBIN);
-    u64::MAX
+    use l2_data::gfx::{Frame, SpriteBank};
+    use l2_data::style::{CellAnim, ObjectType, Part, Style};
+
+    let mut r = Reader::new(d);
+    let nobj = r.u16() as usize;
+    let mut objects: Vec<ObjectType> = Vec::with_capacity(nobj);
+    for _ in 0..nobj {
+        let kind = r.u16();
+        let mut data = [0i16; 8];
+        for v in data.iter_mut() {
+            *v = r.i16();
+        }
+        let nparts = r.u16() as usize;
+        let mut parts: Vec<Part> = Vec::with_capacity(nparts);
+        for _ in 0..nparts {
+            parts.push(Part {
+                dx: r.i16(),
+                dy: r.i16(),
+                flags: r.u16(),
+                graphic: r.u16(),
+                bits: r.u32(),
+            });
+        }
+        objects.push(ObjectType { kind, data, parts });
+    }
+    let nused = r.u16() as usize;
+    let mut ids: Vec<u16> = Vec::with_capacity(nused);
+    for _ in 0..nused {
+        ids.push(r.u16());
+    }
+    let mut max = 0usize;
+    for g in ids.iter() {
+        if *g as usize >= max {
+            max = *g as usize + 1;
+        }
+    }
+    let mut anims: Vec<CellAnim> = Vec::with_capacity(max);
+    for _ in 0..max {
+        anims.push(CellAnim::default());
+    }
+    for (k, g) in ids.iter().enumerate() {
+        let _ = k;
+        let w = r.u16() as usize;
+        let h = r.u16() as usize;
+        let nf = r.u16() as usize;
+        let mut frames: Vec<Vec<u16>> = Vec::with_capacity(nf);
+        for _ in 0..nf {
+            let mut row: Vec<u16> = Vec::with_capacity(w * h);
+            for _ in 0..(w * h) {
+                row.push(r.u16());
+            }
+            frames.push(row);
+        }
+        anims[*g as usize] = CellAnim { w, h, frames };
+    }
+    let nspr = r.u16() as usize;
+    let mut banks: Vec<Vec<Frame>> = Vec::with_capacity(nspr);
+    for _ in 0..nspr {
+        let n = r.u16() as usize;
+        banks.push(vec![Frame::default(); n]);
+    }
+    Style {
+        name: "c64",
+        tiles,
+        objects,
+        anims,
+        sprites: SpriteBank { anims: banks },
+        colours: [0; 16],
+    }
+}
+
+/// Kør bane 0 walk-only i `passes` pass og returner tilstandshashen, som
+/// memtrace på pc beregner (PLAN-C64 runde 24-26: sammenligneligt resultat).
+#[no_mangle]
+pub extern "C" fn r_sim_run(passes: u16, out: *mut u32)
+{
+    let (level, tiles) = level_from_blob(LEVEL0);
+    let style = style_from_bin(STYLEBIN, tiles);
+    let prog = thin_program(PROGBIN);
+    let assets = l2_sim::Assets {
+        prog: l2_sim::prelude::Arc::new(prog),
+        style: l2_sim::prelude::Arc::new(style),
+        index: 0,
+        common: l2_data::gfx::SpriteBank::default(),
+        masks: l2_data::gfx::SpriteBank::default(),
+    };
+    let mut sim = l2_sim::Sim::new(l2_sim::prelude::Arc::new(assets), l2_sim::prelude::Arc::new(level), 60);
+    for _ in 0..passes {
+        sim.pass(&Input::default());
+    }
+    unsafe { *out = l2_sim::state_hash(&sim) };
 }

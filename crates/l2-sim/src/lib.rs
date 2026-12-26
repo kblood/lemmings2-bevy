@@ -328,10 +328,17 @@ impl Sim {
 /// Sammenlignelig tilstand: en hash over alle lemmingers position, tilstand
 /// og billede. Bruges af memtrace og af 6502-proben, saa pc og C64 kan
 /// sammenligne resultatet (PLAN-C64 runde 24 og 25).
-pub fn state_hash(s: &Sim) -> u64
+pub fn state_hash(s: &Sim) -> u32
 {
+    // u32-fold: 64-bit-talsaritmetikk ville dra compiler_builtins' u128-
+    // goer med ind i 6502-programmet (PLAN-C64 runde 26, 40 KB kode).
     s.lems
         .iter()
-        .map(|l| (l.x as u64) ^ ((l.y as u64) << 16) ^ ((l.state as u64) << 32) ^ ((l.frame as u64) << 48))
-        .fold(0, |a, b| a.wrapping_mul(1099511628211).wrapping_add(b))
+        .map(|l| {
+            (l.x as u32)
+                ^ ((l.y as u32) << 16)
+                ^ ((l.state as u32) << 8)
+                ^ ((l.frame as u32) << 24)
+        })
+        .fold(2166136261u32, |a, b| a.wrapping_mul(16777619) ^ b)
 }
