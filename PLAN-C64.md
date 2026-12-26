@@ -546,3 +546,22 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
   (b) C128-tilstand/128K, (c) Magic Desk-banket RAM, (d) swap-vindue fra REU.
   Indtil da: parity kan demonstreres i env uden 64K-tag, og skae rm/scroll/
   lyd kan bygges uafhaengigt.
+
+## Runde 33-34: 64K vaeggen er universel - produkt-valg noedvendigt
+
+- **Tællende allocator i memtrace** (peak-hoej): host-memtrace peak 2530962
+  byte = fuld asset-indlaesning, ikke C64-stien; men C64-stiens analyse
+  (lz-vec 8K + tiles 4.8K + idx 7.9K + cells 7.9K + style/sim ~2.5K) giver
+  byg-peak ~31K - mod et hoej-vindu paa hoejst ~5.6K (64K) eller ~4.7K
+  (C128 med rodata i $CD20).
+- **mos-sim har praecist 64K RAM** ($8000/$F000/$9000 virker, $10000
+  ikke): parity kan ikke demonstreres i sim engang; vaeggen gælder overalt.
+  mos-sim har dog libc + stdout ($FFF9) + exit-kode ($FFF8) og
+  sim/lib/link.ld - brugbart hvis kernen en dag bliver smaller.
+- **Konklusion**: den delte rules-kerne som skrevet (run_ticks alene 27-28K)
+  kan ikke rundes paa en 6502 med en fungerende hoej i 64K. Valg:
+  (a) egen slank C64-regels-implementering (bryder delings-princippet),
+  (b) C128/128K eller Magic Desk-banket RAM (ikke standard-C64),
+  (c) REU-swap af koden (kompliceret, langsom),
+  (d) C64-udgaven uden live-sim (forudsat data) - bryder maalede maal.
+  Bruger-valg noedvendigt; goal sat til blocked indtil svar.

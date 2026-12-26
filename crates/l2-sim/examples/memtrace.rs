@@ -10,6 +10,28 @@
 use l2_data::{SKILLS, level::Level, program::Program, source::find_folder};
 use l2_sim::{Assets, Input, Sim, mem, terrain::{PLANE, SOLID}};
 use std::sync::Arc;
+/// Tællende allocator: hoejforbrug (peak) til 6502-budgettet (PLAN-C64 runde 34).
+struct CountAlloc;
+static CUR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static PEAK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+unsafe impl std::alloc::GlobalAlloc for CountAlloc {
+    unsafe fn alloc(&self, l: std::alloc::Layout) -> *mut u8 {
+        let p = std::alloc::System.alloc(l);
+        let c = CUR.fetch_add(l.size(), std::sync::atomic::Ordering::Relaxed);
+        let c = c + l.size();
+        if c > PEAK.load(std::sync::atomic::Ordering::Relaxed) {
+            PEAK.store(c, std::sync::atomic::Ordering::Relaxed);
+        }
+        p
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: std::alloc::Layout) {
+        CUR.fetch_sub(l.size(), std::sync::atomic::Ordering::Relaxed);
+        std::alloc::System.dealloc(p, l);
+    }
+}
+#[global_allocator]
+static COUNTER: CountAlloc = CountAlloc;
+
 
 type R = (u32, usize);
 
@@ -127,4 +149,5 @@ fn main()
     let total: usize = cur.iter().map(|(_, n)| n).sum();
     println!("slutliste: {} intervaller, {} byte", cur.len(), total);
     println!("intervaller: {cur:?}");
+    println!("peak-hoej: {} byte", PEAK.load(std::sync::atomic::Ordering::Relaxed));
 }
