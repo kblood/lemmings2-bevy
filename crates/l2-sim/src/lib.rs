@@ -30,8 +30,119 @@ pub mod cells;
 pub mod planes;
 
 use crate::cells::Cells;
+#[cfg(not(feature = "thin"))]
 mod pour;
+#[cfg(not(feature = "thin"))]
 mod projectile;
+#[cfg(feature = "thin")]
+mod pour
+{
+    use crate::Sim;
+
+    /// Tom stub: vandkoerslen finder aldrig sted i en walk-only-proeve.
+    impl Sim
+    {
+        pub(crate) fn pour_blocked(&self, _x: i16, _y: i16) -> bool
+        {
+            false
+        }
+        pub(crate) fn put_drop(&mut self, _at: u32, _x: i16, _y: i16, _dir: i16)
+        {
+        }
+        pub(crate) fn new_source(&mut self, _dir: i16, _rules: u32) -> Option<u32>
+        {
+            None
+        }
+        pub(crate) fn run_pours(&mut self)
+        {
+        }
+        pub(crate) fn set_pixel(&mut self, _x: i16, _y: i16)
+        {
+        }
+    }
+}
+#[cfg(feature = "thin")]
+mod projectile
+{
+    use crate::{Sim, lem::Lem};
+
+    /// Samme adresse som originalen; goererne naas aldrig i walk-only.
+    pub(crate) const SHOTS: u32 = 0xce160;
+
+    /// Tom stub: kanoner, katapulter og bomber finder aldrig sted.
+    impl Sim
+    {
+        pub(crate) fn free_shot(&self) -> Option<i16>
+        {
+            None
+        }
+        pub(crate) fn drop_shot(&mut self, _i: i16)
+        {
+        }
+        pub(crate) fn special_shot(&self) -> bool
+        {
+            false
+        }
+        pub(crate) fn angle(&self, _vx: i16, _vy: i16, _table: u32) -> i16
+        {
+            0
+        }
+        pub(crate) fn around(&self, _x: i16, _y: i16, _dir: i16, _table: u32) -> (i16, i16)
+        {
+            (0, 0)
+        }
+        pub(crate) fn sweep(&mut self, _x: i16, _y: i16) -> (i16, i16, bool)
+        {
+            (0, 0, false)
+        }
+        pub(crate) fn launch(&mut self, _p: u32, _x: i16, _y: i16, _tx: i16, _ty: i16) -> bool
+        {
+            false
+        }
+        pub(crate) fn launch_spear(&mut self, _x: i16, _y: i16) -> bool
+        {
+            false
+        }
+        pub(crate) fn launch_rope(&mut self, _l: &mut Lem, _x: i16, _y: i16) -> bool
+        {
+            false
+        }
+        pub(crate) fn throw_ball(&mut self, _i: i16, _x: i16, _y: i16, _vx: i16, _vy: i16) -> bool
+        {
+            false
+        }
+        pub(crate) fn throw_spinner(&mut self, _i: i16, _x: i16, _y: i16, _vx: i16, _vy: i16) -> bool
+        {
+            false
+        }
+        pub(crate) fn throw_bomb(&mut self, _x: i16, _y: i16, _vx: i16, _vy: i16) -> bool
+        {
+            false
+        }
+        pub(crate) fn run_shots(&mut self)
+        {
+        }
+        pub(crate) fn plant(&mut self, _x: i16, _y: i16, _anim: i16, _frame: i16)
+        {
+        }
+        pub(crate) fn fly_owned(&mut self, _i: i16) -> (i16, i16)
+        {
+            (0, 0)
+        }
+        pub(crate) fn blast(&mut self, _x: i16, _y: i16)
+        {
+        }
+        pub(crate) fn splash(&mut self, _x: i16, _y: i16)
+        {
+        }
+        pub(crate) fn run_splashes(&mut self)
+        {
+        }
+        pub(crate) fn show_shots(&mut self)
+        {
+        }
+    }
+}
 pub mod state;
 mod states_a;
 mod states_b;

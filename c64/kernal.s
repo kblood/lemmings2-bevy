@@ -3,6 +3,9 @@
 ; C-koden skriver til. Navnet skal være sat op med SETLFS (logisk 1, device 8,
 ; sekundær 1 = PRG loades til den adresse der står i filhovedet).
         .global k_namload, k_chrv
+        ; k_chrv er et nulside-celle-symbol, saa lda k_chrv bliver lda $80,
+        ; og C-koden skriver til cellen via en peger (PLAN-C64 runde 28).
+        k_chrv = $0080
         .section .text.k_namload,"ax",@progbits
 k_namload:
         lda     #1                ; logisk fil 1

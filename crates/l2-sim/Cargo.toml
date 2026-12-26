@@ -16,3 +16,6 @@ serde_json = "1"
 [features]
 default = ["std"]
 std = ["l2-data/std"]
+# thin: tommere stumper for pour og projectile, saaledes at walk-only-proeven
+# paa 6502 kan linkes (PLAN-C64 runde 28). Goer ikke ved spillet eller testene.
+thin = []
