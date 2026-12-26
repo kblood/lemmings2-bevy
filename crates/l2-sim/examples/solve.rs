@@ -8,16 +8,44 @@ use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
 type Plan = Vec<(usize, usize, usize)>;
 
 /// Saved lemmings, and how near any lemming came to an exit.
-fn play(start: &Sim, exits: &[(i32, i32)], plan: &Plan) -> (usize, i32) {
+fn play(start: &Sim, exits: &[(i32, i32)], plan: &Plan, heur: bool) -> (usize, i32) {
     let mut near = i32::MAX;
     let mut s = start.clone();
     let mut pass = 0;
+    // Stuck-heuristik (PLAN-C64 runde 57): en lem der staar stille i 10
+    // pass proever at bruge et af de tilgaengelige skills.
+    let mut lastx = vec![i16::MAX; 64];
+    let mut lasty = vec![i16::MAX; 64];
+    let mut stuck = vec![0u16; 64];
     while !s.over && pass < 2500 {
         for &(_, id, slot) in plan.iter().filter(|p| p.0 == pass) {
             s.assign(id, slot);
         }
         s.pass(&Input::default());
         pass += 1;
+        if heur {
+            for id in 0..64 {
+                let Some(l) = s.lems.get(id) else { continue };
+                if l.gone() {
+                    continue;
+                }
+                if l.x == lastx[id] && l.y == lasty[id] {
+                    stuck[id] += 1;
+                } else {
+                    stuck[id] = 0;
+                    lastx[id] = l.x;
+                    lasty[id] = l.y;
+                }
+                if stuck[id] == 10 {
+                    for slot in 0..8 {
+                        if s.counts[slot] > 0 && s.assign(id, slot) {
+                            break;
+                        }
+                    }
+                    stuck[id] = 0;
+                }
+            }
+        }
         for l in s.lems.iter().filter(|l| !l.gone() && pass % 4 == 0) {
             for e in exits {
                 near = near.min((l.x as i32 - e.0).abs() + (l.y as i32 - e.1).abs());
@@ -39,6 +67,8 @@ fn main() {
         .map(|i| ((i % start.cols * 16 + 8) as i32, (i / start.cols * 8 + 4) as i32))
         .collect();
     let until = Instant::now() + Duration::from_secs(args[1] as u64);
+    // Tredje argument: 0 = ren tilfældig sögning, 1 (default) = stuck-heuristik.
+    let heur = args.get(2).copied().unwrap_or(1) == 1;
     let best: Mutex<((usize, i32), usize, Plan)> = Mutex::new(((0, i32::MIN), 0, Vec::new()));
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).max(1));
     std::thread::scope(|scope| {
@@ -69,7 +99,7 @@ fn main() {
                         plan.push((50 + random(1800), id, random(8)));
                     }
                     plan.sort();
-                    let score = play(start, exits, &plan);
+                    let score = play(start, exits, &plan, heur);
                     let mut b = best.lock().unwrap();
                     b.1 += 1;
                     if score > b.0 || score == b.0 && plan.len() <= b.2.len() + 1 && plan.len() < 12 {
