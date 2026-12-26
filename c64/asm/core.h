@@ -1,0 +1,17 @@
+/* PLAN-C64 runde 66: C-graensefladen for den haandskrevne 6502
+ * walk-core (Astra design-spec, milepael M1). C'et ejer hoejloekke,
+ * input, VIC-II og lyd; kernen ejer kun reglerne. */
+#ifndef L2CORE_H
+#define L2CORE_H
+
+/* Initialiser kerne-tilstand (zero-page, pegere, Mem-pek i REU).
+ * out: modtages 2 u32: [0] = REU-offset for Mem-blokken, [1] = 0. */
+void core_init(unsigned long *out);
+
+/* Koer eet logisk pass. out[0] = aendrede lemminger, out[1] = status. */
+void core_pass(unsigned long *out);
+
+/* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
+unsigned long *core_status(void);
+
+#endif

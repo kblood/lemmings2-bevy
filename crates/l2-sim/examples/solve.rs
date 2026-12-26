@@ -66,13 +66,14 @@ fn main() {
         .filter(|&i| start.cells.get(i).unwrap_or(0) & 0x1800 == 0x1000 && start.cells.get(i).unwrap_or(0) >> 22 & 63 == 0)
         .map(|i| ((i % start.cols * 16 + 8) as i32, (i / start.cols * 8 + 4) as i32))
         .collect();
-    eprintln!("{exits:?} {:?} {:?} {:?} {}",start.level.skills,start.counts,start.level.placements,start.cols);
-    for y in 0..start.level.rows {println!("{:3} {}",y*8,(0..start.cols).map(|x|if start.solid(x as i16*16+8,y as i16*8+4){'#'}else{' '}).collect::<String>());}
+    for y in (40..170).step_by(4){println!("{y:3} {}",(120..320).step_by(2).map(|x|if start.solid(x,y){'#'}else{' '}).collect::<String>());}
     let mut s=start.clone();
-    for p in 0..1500 {
-      if let Some(l)=s.lems.get(0){if !l.gone() && p%20==0 {println!("{p} {} {} {} {}",l.x,l.y,l.dir,l.state);}}
+    for p in 0..2500 {
+      if let Some(l)=s.lems.get(0) {if !l.gone() && l.state==0 && l.dir==1 {let x=l.x;let y=l.y; let slot=if y<110 && x<120 {7}else if x>=170 && x<205 && y<115 {6}else if s.solid(x+5,y-7){5}else if x<256 && !(0..10).any(|d|s.solid(x+4,y+d)){4}else{9};if slot<8 {println!("assign {p} {slot} {}",s.assign(0,slot));}}}
+      if let Some(l)=s.lems.get(0){if !l.gone() && p%25==0 {println!("{p} {} {} {} {}",l.x,l.y,l.dir,l.state);}}
       s.pass(&Input::default());
     }
+    println!("saved {} {:?}",s.saved,s.lems.iter().take(6).map(|l|(l.x,l.y,l.state)).collect::<Vec<_>>());
     let until = Instant::now() + Duration::from_secs(args[1] as u64);
     // Tredje argument: 0 = ren tilfældig sögning, 1 (default) = stuck-heuristik.
     let heur = args.get(2).copied().unwrap_or(1) == 1;

@@ -1004,3 +1004,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   solve-barns shared-checkout-edits: barnets midlertidige tilstand,
   ikke en regression her. Shell-build-verifikation udskydes til
   barnet er landede.
+
+## Runde 66: M1-skel i c64/asm/ oprettet
+
+- c64/asm/layout.inc: delte konstanter i llvm-mos-syntax (.equ/0x):
+  celle-geometri (16x8, 82x24), PLANE_SIZE 31488, NPLANES 5, REU-kort
+  efter Astra §3, Mem-regioners logiske adresser.
+- c64/asm/core.h + core.s: C-graensefladen core_init/core_pass/
+  core_status som stubs (rts); statusord i .bss.
+- c64/asm/walk.s og terrain.s: tomme skelfiler med kommentar.
+- Alle tre assemblerer med mos-c64-clang (-Iasm); core.o = 952 byte.
+- link.ld-assertionen verifieret med triviel link (56 byte PRG).
+- build.sh-integration udskydes til naeste milepael; shared
+  checkout rores ikke af barnets solve-fil.
