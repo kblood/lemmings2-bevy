@@ -1067,3 +1067,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   cache paa sidste at, masktab (0x8000 >> (x&15)), bit-test i A/so_res.
 - terrain.o = 2504 byte, ren assembler.
 - Naeste M1-step: walk-armen (state 0) i core.s der kalder solid_at.
+
+## Runde 72: kriterie 71 delvist bevist; sweep 1-9 i gang
+
+- Solve-barnet landede (85151a1): terræn-bevidst policy (terrain_plan/
+  next_skill: gruer gennem tynde gulve, bryder vaegge, bygger broer;
+  overtagelse ved broens ende). Classic 0: reddet 32/60, Soelv,
+  1 foersoeg, verificeret ved genafspilning uden auto-tildelinger.
+- Kriterie 71 dækker imidlertid ALLE baner i udgaven: sweep over
+  bane 1-9 sat i baggrunden (/tmp/solve9.log, 150 s pr. bane);
+  afkrydsning skeer naar alle ti er Soelv eller bedre.
+- Arbejdstoen ren; core.s/terrain.s (runde 70/71) uberorte.
