@@ -83,7 +83,7 @@ impl Sim {
             }
             2 => {
                 // $4424
-                if std::mem::take(&mut self.basher) {
+                if core::mem::take(&mut self.basher) {
                     return;
                 }
                 if (0..34).any(|i| self.m.w(ICE_IMMUNE + i * 2) == l.state) {

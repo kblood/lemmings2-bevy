@@ -198,11 +198,11 @@ impl Sim {
             let goal = if vx < 0 { -goal } else { goal };
             // Towards the cruising speed; the kinds differ in how fast they speed up.
             vx += match (vx.cmp(&goal), vx < 0) {
-                (std::cmp::Ordering::Equal, _) => 0,
-                (std::cmp::Ordering::Less, true) => 1,
-                (std::cmp::Ordering::Greater, true) => -by,
-                (std::cmp::Ordering::Less, false) => by,
-                (std::cmp::Ordering::Greater, false) => -1,
+                (core::cmp::Ordering::Equal, _) => 0,
+                (core::cmp::Ordering::Less, true) => 1,
+                (core::cmp::Ordering::Greater, true) => -by,
+                (core::cmp::Ordering::Less, false) => by,
+                (core::cmp::Ordering::Greater, false) => -1,
             };
         } else {
             let d = if dy < 0 { dy + if skis { 1 } else { 2 } } else { dy };

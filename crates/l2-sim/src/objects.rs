@@ -3,6 +3,7 @@
 //! Record: part count, size, kind, eight data words, then parts of x, y, graphic, frame.
 
 use crate::{Bank, Bob, Mode, Sim, Sprite, mem::*, terrain::REDRAW};
+use crate::prelude::*;
 
 const PARTS: u32 = 0x16;
 /// Graphic word: draw the animation frame again although it does not run by itself.

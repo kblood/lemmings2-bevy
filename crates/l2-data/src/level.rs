@@ -1,6 +1,7 @@
 //! Level records (`FORM L2LV`, 8648 bytes). See `LEVEL-FORMAT.md` section 3.
 
 use crate::{Result, be32, bytes, err, iff::Form, le16, program::Program, u8_at};
+use crate::prelude::*;
 
 pub const RECORD: usize = 8648;
 /// Cells in the map chunk. The map itself is columns x rows of them.

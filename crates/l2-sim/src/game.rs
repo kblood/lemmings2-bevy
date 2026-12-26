@@ -522,7 +522,7 @@ impl Sim {
             }
             0x2c => self.music = true,
             _ => {
-                if std::mem::take(&mut self.last_seconds) && self.seconds <= 10 && self.minutes == 0 {
+                if core::mem::take(&mut self.last_seconds) && self.seconds <= 10 && self.minutes == 0 {
                     self.sound(7);
                 }
             }

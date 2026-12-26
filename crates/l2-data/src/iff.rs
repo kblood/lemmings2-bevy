@@ -1,6 +1,7 @@
 //! `FORM` containers as the game uses them: big-endian sizes and no pad bytes.
 
 use crate::{Result, be32, bytes, err};
+use crate::prelude::*;
 
 pub struct Chunk<'a> {
     pub tag: [u8; 4],

@@ -1,9 +1,11 @@
 //! Rob Northen ProPack, method 1. Written from the public format description.
 
 use crate::{Result, be16, be32, bytes, err};
+use crate::prelude::*;
 
 /// Largest unpacked size accepted; the biggest file of the game is far below it.
-const MAX_UNPACKED: usize = 8 << 20;
+/// 8 MiB on machines with 32-bit pointers; on the 6502 (16-bit `usize`) the largest it can hold.
+const MAX_UNPACKED: usize = if cfg!(target_pointer_width = "16") { usize::MAX } else { 8 << 20 };
 
 pub fn crc16(data: &[u8]) -> u16 {
     let mut c = 0u16;

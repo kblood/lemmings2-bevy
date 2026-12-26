@@ -2,9 +2,22 @@
 //!
 //! Ported from the program's code; `$` numbers are offsets in the loaded program, as in
 //! `MECHANICS.md`. Coordinates are map pixels as the program counts them (16 more than the view's).
+#![cfg_attr(not(feature = "std"), no_std)]
 
+extern crate alloc;
+
+#[doc(hidden)]
+pub mod prelude {
+#[cfg(feature = "std")]
+pub use std::{collections::BTreeSet, format, string::{String, ToString}, sync::Arc, vec, vec::Vec};
+#[cfg(not(feature = "std"))]
+pub use alloc::{collections::BTreeSet, format, rc::Rc as Arc, string::{String, ToString}, vec, vec::Vec};
+}
+
+
+use crate::prelude::*;
 use l2_data::{gfx, level::{CELLS, Level}, program::Program, source::Source, style::Style};
-use std::sync::Arc;
+use crate::prelude::Arc;
 
 mod contact;
 mod enter;

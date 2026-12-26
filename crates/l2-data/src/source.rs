@@ -1,7 +1,14 @@
 //! Where the files come from: a folder, or a set of buffers (a web page that fetched them, or tests).
 
+#[cfg(feature = "std")]
 use crate::{Error, Result, err, rnc};
+#[cfg(not(feature = "std"))]
+use crate::{Error, Result, rnc};
+#[cfg(feature = "std")]
 use std::{collections::HashMap, path::PathBuf};
+#[cfg(not(feature = "std"))]
+use alloc::{collections::BTreeMap, string::String};
+use crate::prelude::*;
 
 pub trait Source: Send + Sync {
     /// Raw bytes of a file, `name` relative to the game folder with `/` separators.
@@ -13,8 +20,10 @@ pub trait Source: Send + Sync {
     }
 }
 
+#[cfg(feature = "std")]
 pub struct Folder(pub PathBuf);
 
+#[cfg(feature = "std")]
 impl Source for Folder {
     fn read(&self, name: &str) -> Result<Vec<u8>> {
         // Walk part by part and ignore case, because the Amiga did.
@@ -39,7 +48,11 @@ impl Source for Folder {
 }
 
 #[derive(Default)]
+#[cfg(feature = "std")]
 pub struct Memory(pub HashMap<String, Vec<u8>>);
+#[cfg(not(feature = "std"))]
+#[derive(Default)]
+pub struct Memory(pub BTreeMap<String, Vec<u8>>);
 
 impl Source for Memory {
     fn read(&self, name: &str) -> Result<Vec<u8>> {
@@ -61,7 +74,9 @@ pub fn file_list() -> Vec<String> {
     v
 }
 
+#[cfg(feature = "std")]
 /// The folder of the user's copy: `L2_DATA`, else the places this project uses. Tests skip without it.
+#[cfg(feature = "std")]
 pub fn find_folder() -> Option<Folder> {
     let candidates = std::env::var("L2_DATA").into_iter().map(PathBuf::from).chain(
         ["local-data/game", "../local-data/game", "D:/Games/Emulator/Amiga/Non-ADF/HD/Lemmings2"].map(PathBuf::from),

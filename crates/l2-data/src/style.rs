@@ -1,6 +1,7 @@
 //! `astyle.dat`: tiles, objects, cell animations, sprites and colours of one tribe.
 
 use crate::{Result, STYLES, be16, be32, bes16, bytes, err, gfx::SpriteBank, iff::Form, source::Source};
+use crate::prelude::*;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Part {

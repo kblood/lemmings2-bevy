@@ -5,7 +5,8 @@
 //! See `FORMATS-AUDIO.md` section 2. Port of `tools/audio_mmd.py`.
 
 use crate::{Result, be16, be32, bytes, err, sfx::PAULA_CLOCK, u8_at};
-use std::sync::Arc;
+use crate::prelude::Arc;
+use crate::prelude::*;
 
 const CIA_CLOCK: f64 = 709_379.0;
 const TEMPO_DIVIDEND: u32 = 470_000;
@@ -219,7 +220,7 @@ impl Player {
             let block = &m.blocks[m.seq[self.seq] as usize];
             for i in 0..4 {
                 let n = block[self.line][i];
-                let mut c = std::mem::take(&mut self.ch[i]);
+                let mut c = core::mem::take(&mut self.ch[i]);
                 (c.cmd, c.data) = (n.cmd, n.data);
                 let data = n.data as i32;
                 if n.ins != 0 {

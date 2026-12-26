@@ -4,7 +4,8 @@
 //! other records. Reads elsewhere fall through to the program's own tables; other writes are dropped.
 
 use l2_data::program::Program;
-use std::sync::Arc;
+use crate::prelude::Arc;
+use crate::prelude::*;
 
 pub const OBJECTS: u32 = 0x1a8fc;
 pub const LINKS: u32 = 0x1b8fc;

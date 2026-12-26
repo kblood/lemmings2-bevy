@@ -2,6 +2,7 @@
 //! order and the layout are those of `tools/record/recorder.mjs`.
 
 use crate::{Bank, Lem, Mode, Sim, mem::*, terrain::PLANE};
+use crate::prelude::*;
 
 /// Fields of a lemming in the order of its record.
 pub const LEMMING: [&str; 23] = [
@@ -107,7 +108,7 @@ impl Sim {
         let words = |w: &[u16]| w.iter().flat_map(|w| w.to_be_bytes()).collect();
         // Sorted by x and y, each point once.
         let points = |list: &[(i16, i16)]| {
-            let set: std::collections::BTreeSet<_> = list.iter().copied().collect();
+            let set: crate::prelude::BTreeSet<_> = list.iter().copied().collect();
             set.into_iter().flat_map(|(x, y)| [x, y]).flat_map(i16::to_be_bytes).collect()
         };
         let (_, at, size) = REGIONS[i];

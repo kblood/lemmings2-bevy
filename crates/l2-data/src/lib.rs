@@ -3,6 +3,18 @@
 //! Everything is read at run time from the user's own folder; the crate holds format knowledge only.
 //! The files are treated as untrusted: every access is checked and a bad file gives an [`Error`].
 //! Formats: `LEVEL-FORMAT.md`, `FORMATS-GRAPHICS.md` and `FORMATS-AUDIO.md` in the parent folder.
+#![cfg_attr(not(feature = "std"), no_std)]
+
+extern crate alloc;
+
+#[doc(hidden)]
+pub mod prelude {
+#[cfg(feature = "std")]
+pub use std::{collections::BTreeSet, format, string::{String, ToString}, sync::Arc, vec, vec::Vec};
+#[cfg(not(feature = "std"))]
+pub use alloc::{collections::BTreeSet, format, rc::Rc as Arc, string::{String, ToString}, vec, vec::Vec};
+}
+
 
 pub mod gfx;
 pub mod iff;
@@ -14,7 +26,8 @@ pub mod sfx;
 pub mod source;
 pub mod style;
 
-use std::fmt;
+use core::fmt;
+use crate::prelude::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error(pub String);
@@ -24,9 +37,10 @@ impl fmt::Display for Error {
         f.write_str(&self.0)
     }
 }
+#[cfg(feature = "std")]
 impl std::error::Error for Error {}
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = core::result::Result<T, Error>;
 
 pub(crate) fn err<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error(msg.into()))

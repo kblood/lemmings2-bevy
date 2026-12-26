@@ -4,6 +4,7 @@
 //! inside the program from here instead of holding copies. Offsets are those of `MECHANICS.md`.
 
 use crate::{Result, be32, bytes, err, gfx, rnc, source::Source};
+use crate::prelude::*;
 
 pub struct Program {
     img: Vec<u8>,
@@ -68,7 +69,7 @@ impl Program {
         for _ in first..=last {
             bases.push(total);
             total += (next(d)? & 0x3fff_ffff) * 4;
-            if total > 16 << 20 {
+            if total > limit() {
                 return err("hunks too large");
             }
         }
@@ -142,4 +143,10 @@ impl Program {
         }
         rnc::unpack(self.tail(self.u32(0x37d98 + bank * 4) as usize))
     }
+}
+
+
+/// The unpacked program may not grow past this; 16 MiB where `usize` is wide enough.
+fn limit() -> usize {
+    if cfg!(target_pointer_width = "16") { usize::MAX } else { 16 << 20 }
 }

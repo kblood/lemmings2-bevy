@@ -9,7 +9,7 @@ rust-version = "1.97"
 publish = false
 
 [workspace.dependencies]
-l2-data = { path = "crates/l2-data" }
+l2-data = { path = "crates/l2-data", default-features = false }
 l2-sim = { path = "crates/l2-sim" }
 
 # The simulation tests replay long traces: keep them fast in the normal test profile.

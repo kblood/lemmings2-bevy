@@ -1,6 +1,7 @@
 //! Pictures: sprite banks, lemming animations, fonts, panel and full screens. See `FORMATS-GRAPHICS.md`.
 
 use crate::{Error, Result, STYLES, be16, be32, bes16, bytes, err, iff::Form, program::Program, rnc, source::Source, u8_at};
+use crate::prelude::*;
 
 /// Marks a transparent pixel in an [`Image`].
 pub const CLEAR: u8 = 0xff;
@@ -173,7 +174,7 @@ pub fn lemmings(d: &[u8]) -> Result<Vec<LemmingAnim>> {
     }
     let mut out = vec![LemmingAnim::default(); 256];
     for c in &form.chunks {
-        let id = std::str::from_utf8(&c.tag[2..])
+        let id = core::str::from_utf8(&c.tag[2..])
             .ok()
             .and_then(|t| usize::from_str_radix(t, 16).ok())
             .ok_or_else(|| Error("odd lemming chunk".into()))?;

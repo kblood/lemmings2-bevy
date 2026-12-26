@@ -5,6 +5,7 @@
 
 use crate::Sim;
 use l2_data::level::CELLS;
+use crate::prelude::*;
 
 /// Words of one bitplane; the solid bitmap is the fifth plane (`$7e848`, `$9d448`).
 pub const PLANE: usize = 0x3d80;
@@ -128,7 +129,7 @@ impl Sim {
             }
         }
         behind.into_iter().for_each(|i| self.draw_behind(i));
-        if std::mem::take(&mut self.steel_hit) {
+        if core::mem::take(&mut self.steel_hit) {
             for i in 0..self.cols * self.rows {
                 if self.cells[i] & (REDRAW | NOT_SOLID) == REDRAW {
                     self.cells[i] &= !REDRAW;
@@ -140,7 +141,7 @@ impl Sim {
 
     /// Applies the tick's drawing into the terrain (`$394`).
     pub(crate) fn flush_stamps(&mut self) {
-        for s in std::mem::take(&mut self.stamps) {
+        for s in core::mem::take(&mut self.stamps) {
             self.stamp(s);
         }
     }

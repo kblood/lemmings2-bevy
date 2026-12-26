@@ -1,6 +1,7 @@
 //! Sound effects: three files of concatenated `FORM 8SVX`. See `FORMATS-AUDIO.md` section 1.
 
 use crate::{Result, be32, iff::Form, program::Program, source::Source};
+use crate::prelude::*;
 
 /// PAL colour clock; Paula plays at clock / period.
 pub const PAULA_CLOCK: f64 = 3_546_895.0;
@@ -25,7 +26,7 @@ pub fn load(src: &dyn Source, prog: &Program) -> Result<Vec<Effect>> {
             let body = Form::parse(&d[p..])?.chunk(b"BODY")?.data.iter().map(|&b| b as i8).collect();
             let note = prog.u8(NOTES + id).max(1) as usize;
             let period = prog.u16(PERIODS + 2 * (note - 1)).max(113);
-            out[id] = Effect { rate: (PAULA_CLOCK / period as f64).round() as u32, samples: body };
+            out[id] = Effect { rate: ((PAULA_CLOCK / period as f64) + 0.5) as u32, samples: body };
             p += 8 + be32(&d, p + 4)? as usize;
             id += 1;
         }

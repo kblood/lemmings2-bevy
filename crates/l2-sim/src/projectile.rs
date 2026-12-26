@@ -5,6 +5,7 @@
 //! 1c state shown, 1e type (0 spinning, 1 thrown, 2 bomb, 3 spear or arrow, 4 roped, 5 other).
 
 use crate::{Bob, Sim, lem::*, motion::divu, terrain::{DRAW, ERASE}};
+use crate::prelude::*;
 
 pub(crate) const SHOTS: u32 = 0xce160;
 const SPLASHES: u32 = 0xce220;
