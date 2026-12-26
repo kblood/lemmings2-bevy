@@ -22,3 +22,7 @@
 *.rmeta
 *.wasm
 *.log
+*.prg
+*.elf
+*.map
+/.pi/
