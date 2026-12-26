@@ -279,6 +279,7 @@ static u8 glevel;
 static u16 ganim;
 /* M2: M1-kernen koeres i stoel 2; out-spejlet som i test/m1.c. */
 unsigned char g_minutes;
+unsigned char g_dbg;
 static unsigned long m1out[2];
 static unsigned char gcore;
 static unsigned char g_gen;
@@ -459,12 +460,11 @@ int main(void)
             {
                 extern unsigned char lems[];
                 int i, lx, ly;
-                unsigned char dbg = 0;
                 for (i = 0; i < 60; ++i) {
                     lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8));
                     ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8));
                     if (!lx && !ly) continue;
-                    ++dbg;
+                    ++g_dbg;
                     lx >>= 3; ly >>= 3;
                     if (lx < 0 || lx > 157 || ly < 0 || ly > 173) continue;
                     pset(lx, ly, 3); pset(lx + 1, ly, 3); pset(lx + 2, ly, 3);
@@ -507,7 +507,7 @@ int main(void)
                     mir[25] = (u8)(pcount >> 8);
                     mir[26] = frames;
                     mir[27] = 0x55;
-                    mir[29] = dbg;
+                    mir[29] = g_dbg;
                     reu(STASH, mir, 0x7c000, 32);
                 }
                 text(0, 24, "SAV ");
