@@ -92,14 +92,16 @@ mod reu
     #[inline]
     pub unsafe fn transfer(cmd: u8, c64: *const u8, addr: u32, len: u16)
     {
-        core::ptr::write_volatile(0xDF02 as *mut u16, c64 as u16);
-        core::ptr::write_volatile(0xDF04 as *mut u16, addr as u16);
-        core::ptr::write_volatile(0xDF06 as *mut u8, (addr >> 16) as u8);
-        core::ptr::write_volatile(0xDF07 as *mut u16, len);
-        core::ptr::write_volatile(0xDF0A as *mut u8, 0);
-        fence();
-        core::ptr::write_volatile(0xDF01 as *mut u8, cmd);
-        fence();
+        unsafe {
+            core::ptr::write_volatile(0xDF02 as *mut u16, c64 as u16);
+            core::ptr::write_volatile(0xDF04 as *mut u16, addr as u16);
+            core::ptr::write_volatile(0xDF06 as *mut u8, (addr >> 16) as u8);
+            core::ptr::write_volatile(0xDF07 as *mut u16, len);
+            core::ptr::write_volatile(0xDF0A as *mut u8, 0);
+            fence();
+            core::ptr::write_volatile(0xDF01 as *mut u8, cmd);
+            fence();
+        }
     }
 }
 

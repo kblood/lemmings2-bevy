@@ -99,15 +99,21 @@ impl Mem {
  *gren på 6502 når TRACE_ON er falsk.
  */
 static mut TRACE_ON: bool = false;
+#[cfg(not(target_pointer_width = "16"))]
 static mut TRACE_ADDRS: [u32; 16384] = [0; 16384];
+#[cfg(target_pointer_width = "16")]
+static mut TRACE_ADDRS: [u32; 4096] = [0; 4096];
 static mut TRACE_N: usize = 0;
+
+/// Hvor mange adresser der kan optegnes; 16-bit-targeten tåler ikke 64 KB.
+const TRACE_CAP: usize = if cfg!(target_pointer_width = "16") { 4096 } else { 16384 };
 
 fn trace_add(a: u32)
 {
     unsafe {
         if TRACE_ON {
             let n = TRACE_N;
-            if n < 16384 {
+            if n < TRACE_CAP {
                 TRACE_ADDRS[n] = a;
                 TRACE_N = n + 1;
             }

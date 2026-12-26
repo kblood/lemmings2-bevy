@@ -42,9 +42,7 @@ fn run(prog: &Arc<Program>, src: &l2_data::source::Folder, level: &Arc<Level>, a
     let n = mem::trace_stop();
     addrs.extend((0..n).map(|i| mem::trace_addr(i)));
     let ground: u32 = s.planes.owned_slice(SOLID as u32, PLANE as u32).iter().map(|w| w.count_ones()).sum();
-    let poshash: u64 = s.lems.iter()
-        .map(|l| (l.x as u64) ^ ((l.y as u64) << 16) ^ ((l.state as u64) << 32) ^ ((l.frame as u64) << 48))
-        .fold(0, |a, b| a.wrapping_mul(1099511628211).wrapping_add(b));
+    let poshash = l2_sim::state_hash(&s);
     (n, s.lems.len(), s.counts[0], ground, poshash)
 }
 
@@ -76,7 +74,9 @@ fn main()
         return;
     };
     let full = Arc::new(Program::load(&src).unwrap());
-    let level = Arc::new(Level::load(&full, 60).unwrap());
+    eprintln!("baner: 0={:?} 1={:?}", Level::load(&full, 0).unwrap().title, Level::load(&full, 1).unwrap().title);
+    let which: usize = std::env::var("LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+    let level = Arc::new(Level::load(&full, which).unwrap());
 
     let mut addrs = Vec::new();
     let f = run(&full, &src, &level, &mut addrs);
@@ -104,4 +104,5 @@ fn main()
     }
     let total: usize = cur.iter().map(|(_, n)| n).sum();
     println!("slutliste: {} intervaller, {} byte", cur.len(), total);
+    println!("intervaller: {cur:?}");
 }

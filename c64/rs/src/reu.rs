@@ -39,14 +39,16 @@ unsafe fn p16(a: u16, v: u16)
 /// compiler-fence imellem så skrivningerne ikke flyttes.
 pub unsafe fn transfer(cmd: u8, c64: *const u8, addr: u32, len: u16)
 {
-    p16(0xDF02, c64 as u16);
-    p16(0xDF04, addr as u16);
-    p8(0xDF06, (addr >> 16) as u8);
-    p16(0xDF07, len);
-    p8(0xDF0A, 0);
-    fence();
-    p8(0xDF01, cmd);
-    fence();
+    unsafe {
+        p16(0xDF02, c64 as u16);
+        p16(0xDF04, addr as u16);
+        p8(0xDF06, (addr >> 16) as u8);
+        p16(0xDF07, len);
+        p8(0xDF0A, 0);
+        fence();
+        p8(0xDF01, cmd);
+        fence();
+    }
 }
 
 #[inline]

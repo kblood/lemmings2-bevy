@@ -6,6 +6,7 @@
 //! (ntile x 32 u16); cellerne som flisindeks (cols*rows u16); flag pr. celle (u8: 1=ikke-fast,
 //! 2=musik, 4=stål; REDRAW droppes because ved nulstilling tegnes alle celler igen);
 //! placeringerne (nplace x 5 i16: kind, x, y, across, down); titlen (u8-længde + tekst).
+use l2_data::source::Source;
 use l2_data::{level::Level, program::Program, source::find_folder, style::Style};
 
 const NOT_SOLID: u32 = 1 << 30;
@@ -18,11 +19,13 @@ fn main() {
     let style = Style::load(&src, 0).unwrap();
     let dst = std::env::args().nth(1).unwrap_or_else(|| "build/levels.bin".into());
     let mut out: Vec<u8> = Vec::new();
+    let mut level0: Vec<u8> = Vec::new();
     let mut levels: Vec<Level> = (0..120).map(|i| Level::load(&p, i).unwrap()).collect();
     levels.retain(|l| l.style == 0);
     out.extend_from_slice(&b"L2".to_vec()); // magic, til checksum senere
     out.extend_from_slice(&(levels.len() as u16).to_le_bytes());
     for (n, lv) in levels.iter().enumerate() {
+        let rec_start = out.len();
         // de fliser banen bruger, med numre
         let mut seen: Vec<u16> = Vec::new();
         for &c in &lv.cells {
@@ -80,6 +83,9 @@ fn main() {
         }
         out.push(lv.title.len().min(255) as u8);
         out.extend_from_slice(lv.title.as_bytes());
+        if n == 0 {
+            level0 = out[rec_start..].to_vec();
+        }
         println!(
             "bane {n}: {}x{} celler, {} fliser, {} placeringer, titel {:?}",
             lv.columns,
@@ -92,4 +98,20 @@ fn main() {
     let size = out.len();
     std::fs::write(&dst, out).unwrap();
     println!("{dst}: {} baner, {} bytes", levels.len(), size);
+
+    // Filer til 6502-craten (gitignoreret: ingen spildata i git):
+    // astyle.dat, bane 0 som blob, og de 32 programbyte walk-only koerslen
+    // laaser (PLAN-C64 runde 23-25).
+    let dir = "c64/rs/src/data";
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(format!("{dir}/astyle.dat"), src.load("classic/astyle.dat").unwrap()).unwrap();
+    std::fs::write(format!("{dir}/level0.bin"), &level0).unwrap();
+    let mut prog = Vec::new();
+    for (base, len) in [(0xB54Cu32, 16usize), (0xBA4Cu32, 16)] {
+        prog.extend_from_slice(&(base as u16).to_le_bytes());
+        prog.extend_from_slice(&(len as u16).to_le_bytes());
+        prog.extend_from_slice(&p.bytes(base, len).unwrap());
+    }
+    std::fs::write(format!("{dir}/prog.bin"), &prog).unwrap();
+    println!("{dir}: astyle.dat, level0.bin ({} byte), prog.bin ({} byte)", level0.len(), prog.len());
 }

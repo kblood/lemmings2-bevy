@@ -305,7 +305,7 @@ impl Sim {
         s.draw_all();
         s.redraw();
         s.shown = vec![0; 4 * PLANE];
-        s.planes.copy_to(&mut s.shown, 0, 4 * PLANE);
+        s.planes.copy_to(&mut s.shown, 0, (4 * PLANE) as u32);
         s
     }
 
@@ -323,4 +323,15 @@ impl Sim {
         self.seed ^= self.seed << 5;
         self.seed as u16
     }
+}
+
+/// Sammenlignelig tilstand: en hash over alle lemmingers position, tilstand
+/// og billede. Bruges af memtrace og af 6502-proben, saa pc og C64 kan
+/// sammenligne resultatet (PLAN-C64 runde 24 og 25).
+pub fn state_hash(s: &Sim) -> u64
+{
+    s.lems
+        .iter()
+        .map(|l| (l.x as u64) ^ ((l.y as u64) << 16) ^ ((l.state as u64) << 32) ^ ((l.frame as u64) << 48))
+        .fold(0, |a, b| a.wrapping_mul(1099511628211).wrapping_add(b))
 }
