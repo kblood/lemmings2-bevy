@@ -13,6 +13,9 @@ INCLUDE commodore.ld
 INPUT(unmap-basic.o)
 
 __stack = 0x8BC0;
+/* Astra-runde 55 §2: stakgrænsen eksplicit fastlagt; assertion fanger
+   senere layout-arbejde der skyder stakken op over grænsen. */
+ASSERT(__stack <= 0x8BC0, "stack top exceeds 0x8BC0");
 
 OUTPUT_FORMAT {
     SHORT(ORIGIN(ram))

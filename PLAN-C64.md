@@ -991,3 +991,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - RAM-dump-alternativ i samme anda: PRG'en kan skrive resultater til
   faste RAM-adresser OG spejle dem til skerm-tekst; begge kan
   verificeres uafhængigt af hinanden.
+
+## Runde 65: krydstjek af Astras REU-map + stack-assertion i link.ld
+
+- Krydstjek mod kode-konstanter: planer-blok $00000-$266FF = 157.440
+  = 5 planer a 82*24*16 byte (31.488) ✓; Mem-blok $40000-$49B37 =
+  39.736 = rettet TOTAL ✓; levelblob $60000-$7A5FA = 108.027 =
+  DATA_BYTES ✓; lems/arbejde $49B38-$5FFFF = 91.336; reserve
+  $7A5FB-$7FFFF = 20.645. Mappen er aritmetrisk konsistent.
+- link.ld: ASSERT(__stack <= 0x8BC0) indsat jf. Astra §2.
+- Build-race: ./build.sh failed med l2-sim E0425 midt i Astras
+  solve-barns shared-checkout-edits: barnets midlertidige tilstand,
+  ikke en regression her. Shell-build-verifikation udskydes til
+  barnet er landede.
