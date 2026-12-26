@@ -29,7 +29,7 @@ const REGIONS: [(u32, u32); 5] = [
 
 /* ---- 6502: dele i REU ---- */
 /*
- * PLAN-C64 runde 26: de fem regionerne er tilsammen 39256 byte og kan ikke
+ * PLAN-C64 runde 26: de fem regionerne er tilsammen 39736 byte (Astra-runde 55: det gamle tal var forkert) og kan ikke
  * ligge i RAM. Pa 16-bit ligger de i én REU-blok; hver adgang er en REU-
  * transfer. Host beholder Vec'ene.
  */
@@ -42,7 +42,11 @@ mod store
     /// REU-blokken: regionerne laegger sammenhaengende fra BASE.
     pub const BASE: u32 = 0x40000;
     /// Blokkens stoerrelse: sum af regionernes stoerrelser.
-    pub const TOTAL: u32 = 39256;
+    pub const TOTAL: u32 = 39736;
+    /// Compile-time kontrol (PLAN-C64 runde 55/Astra-fundet): den gamle
+    /// literal 39256 udelod de sidste 480 byte af POURS-regionen.
+    const REGION_SUM: u32 = (OBJECTS_END - OBJECTS) + 0x20 + 0x3d80 + (0xd1704 - SWINGS) + 4 * POUR_SIZE;
+    const _: () = assert!(TOTAL == REGION_SUM);
 
     /// Forskydningen af region r i blokken: kumulativ stoerrelse.
     pub fn off(r: usize) -> u32
