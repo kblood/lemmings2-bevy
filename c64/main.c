@@ -235,6 +235,9 @@ static void flip(void)
 
 static void wait_frames(u8 n)
 {
+#ifdef AUTOTEST
+    (void)n; return; /* pacing parkeret: testloop koer frit */
+#endif
     u8 f;
     for (; n; --n) { f = frames; while (frames == f) ; }
 }
@@ -278,6 +281,7 @@ static u16 ganim;
 unsigned char g_minutes;
 static unsigned long m1out[2];
 static unsigned char gcore;
+static unsigned char g_gen;
 
 /* AUTOTEST: skript der styrer automaten saa build.sh test kan verificeres
    udenoenet i VICE: valg bane, spil, pause, genoptag, start forfra. */
@@ -292,6 +296,12 @@ static u8 auto_key(u16 f)
     if (f == 40) return AC_PAUSE;
     if (f == 45) return AC_PAUSE;
     if (f == 50) return AC_REST;
+    if (f == 60) return AC_REST;   /* genstart banen */
+    if (f == 70) return AC_LEFT;   /* tilbage til banevalg */
+    if (f == 80) return AC_START;  /* ind i banen igen */
+    if (f == 90) return AC_PAUSE;
+    if (f == 95) return AC_REST;   /* genstart fra pause */
+    if (f == 100) return AC_LEFT;
 #endif
     (void)f;
     return 0;
@@ -448,6 +458,7 @@ int main(void)
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
+                g_gen++;
                 reu(FETCH, &mbuf, 0x7f000, 1);
                 g_minutes = mbuf;
                 core_init(m1out);
@@ -491,7 +502,8 @@ int main(void)
             num(13, 23, (u8)(ganim / 8), 3);
             ganim++;
             if (code == AC_PAUSE) gstate = 3;
-            if (code == AC_REST) ganim = 0;
+            if (code == AC_REST) { gstate = 2; gcore = 1; } /* start forfra */
+            if (code == AC_LEFT) gstate = 1; /* tilbage til banevalg */
             break;
         }
 
@@ -506,9 +518,18 @@ int main(void)
             centred(10, "PAUSE");
             centred(12, "P VAERER  R FORFRA");
             if (code == AC_PAUSE) gstate = 2;
-            if (code == AC_REST) { gstate = 2; ganim = 0; }
+            if (code == AC_REST) { gstate = 2; ganim = 0; gcore = 1; } /* start forfra */
             break;
         }
+        }
+        {
+            static u8 hist[256];
+            static u16 hi;
+            if (hi < 256) {
+                hist[hi] = (u8)(0x80 | (gstate & 15) | ((g_gen << 4) & 0x70));
+                hi++;
+                reu(STASH, hist, 0x7e000, hi * 1);
+            }
         }
         flip();
         wait_frames(4);

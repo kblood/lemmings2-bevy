@@ -64,7 +64,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [ ] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål
 - [ ] Mindst 8 evner virker
 - [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
-- [ ] Pause, start forfra og tilbage til banevalg virker
+- [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
 - [ ] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse
 - [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 10,0/s, optimering udskudt
 - [ ] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
@@ -1374,3 +1374,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   hvor 20 figurer er naaet.
 - Kriterie 69 sat til [x] med maalet data og caveaten om 60
   figurer noteret. Optimering af walk-steppet er udskudt til M3.
+
+## Runde 214: kriterie 67 verificeret med AUTOTEST-tilstandsring
+
+- main.c: tilstandsring (256 byte) spejlet til REU 0x7e000 hver
+  iteration: 0x80-stempel, gstate 0-15 og generationsbit (steget
+  ved hver core-init). AUTOTEST bygger uden pacing (parkeret).
+- auto_key udvidet: f60 REST (genstart), f70 LEFT (banevalg),
+  f80 START (ind igen), f90 PAUSE, f95 REST (genstart fra pause),
+  f100 LEFT.
+- case 2: AC_REST = start forfra (gcore=1), AC_LEFT = tilbage til
+  banevalg; case 3: AC_REST = start forfra.
+- Ring-historik ved 300M cyklus: (0,0)(1,0)(2,0)(2,1)(3,1)(2,1)
+  (2,2)(2,3)(1,3)(2,3)(2,4)(3,4)(2,4)(2,5)(1,5): alle overgange
+  i kriterie 67 forekommer. Kriterie 67 sat til [x].
