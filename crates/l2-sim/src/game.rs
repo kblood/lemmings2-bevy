@@ -90,7 +90,7 @@ impl Sim {
         }
         self.move_view(input);
         self.mouse = (self.scroll.0 + input.mouse.0 + 16, self.scroll.1 + input.mouse.1 + 16);
-        self.planes.copy_to(&mut self.shown, 0, 4 * PLANE);
+        self.planes.copy_to(&mut self.shown, 0, (4 * PLANE) as u32);
         self.release();
         if !self.paused {
             self.run_ticks();
@@ -209,7 +209,7 @@ impl Sim {
             for x in x..x + w {
                 let bit = 0x8000 >> (x % 16);
                 for plane in [0, SOLID] {
-                    self.planes.update(plane + y * self.cols + x / 16, |w| w | bit);
+                    self.planes.update((plane + y * self.cols + x / 16) as u32, |w| w | bit);
                 }
             }
         }

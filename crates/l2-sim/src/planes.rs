@@ -5,13 +5,14 @@
 //! 157 KB), so every word access goes through the REU instead; see PLAN-C64
 //! rounds 10, 17, 19 and 20 for the memory map.
 
+use crate::prelude::*;
 use crate::terrain::PLANE;
 
 /// Word offset of plane `p` at pixel-word `at`.
 #[inline]
-pub fn word_at(p: usize, at: usize) -> usize
+pub fn word_at(p: usize, at: usize) -> u32
 {
-    p * PLANE + at
+    (p * PLANE + at) as u32
 }
 
 #[cfg(not(target_pointer_width = "16"))]
@@ -34,23 +35,23 @@ impl Planes
     }
 
     #[inline]
-    pub fn read(&self, i: usize) -> u16
+    pub fn read(&self, i: u32) -> u16
     {
-        self.words.get(i).copied().unwrap_or(0)
+        self.words.get(i as usize).copied().unwrap_or(0)
     }
 
     #[inline]
-    pub fn write(&mut self, i: usize, v: u16)
+    pub fn write(&mut self, i: u32, v: u16)
     {
-        if let Some(w) = self.words.get_mut(i) {
+        if let Some(w) = self.words.get_mut(i as usize) {
             *w = v;
         }
     }
 
     #[inline]
-    pub fn update(&mut self, i: usize, f: impl FnOnce(u16) -> u16)
+    pub fn update(&mut self, i: u32, f: impl FnOnce(u16) -> u16)
     {
-        if let Some(w) = self.words.get_mut(i) {
+        if let Some(w) = self.words.get_mut(i as usize) {
             *w = f(*w);
         }
     }
@@ -60,15 +61,15 @@ impl Planes
         self.words.iter_mut().for_each(|w| *w = v);
     }
 
-    pub fn copy_to(&self, dst: &mut [u16], from: usize, n: usize)
+    pub fn copy_to(&self, dst: &mut [u16], from: u32, n: u32)
     {
-        let src = &self.words[from..from + n];
-        dst[..n].copy_from_slice(src);
+        let src = &self.words[from as usize..from as usize + n as usize];
+        dst[..n as usize].copy_from_slice(src);
     }
 
-    pub fn owned_slice(&self, from: usize, n: usize) -> Vec<u16>
+    pub fn owned_slice(&self, from: u32, n: u32) -> Vec<u16>
     {
-        self.words[from..from + n].to_vec()
+        self.words[from as usize..from as usize + n as usize].to_vec()
     }
 }
 
@@ -83,9 +84,9 @@ mod reu
     static BARRIER: u8 = 0;
 
     #[inline]
-    pub unsafe fn fence()
+    pub fn fence()
     {
-        core::ptr::read_volatile(&BARRIER);
+        unsafe { core::ptr::read_volatile(&BARRIER); }
     }
 
     #[inline]
@@ -112,12 +113,12 @@ impl Planes
 
     /// REU byte address of word `i` (the planes start at 0 of the REU).
     #[inline]
-    fn addr(i: usize) -> u32
+    fn addr(i: u32) -> u32
     {
-        (i as u32) * 2
+        i * 2
     }
 
-    pub fn read(&self, i: usize) -> u16
+    pub fn read(&self, i: u32) -> u16
     {
         unsafe {
             let mut w = 0u16;
@@ -126,14 +127,14 @@ impl Planes
         }
     }
 
-    pub fn write(&mut self, i: usize, v: u16)
+    pub fn write(&mut self, i: u32, v: u16)
     {
         unsafe {
             reu::transfer(reu::STASH, &v as *const u16 as *const u8, Self::addr(i), 2);
         }
     }
 
-    pub fn update(&mut self, i: usize, f: impl FnOnce(u16) -> u16)
+    pub fn update(&mut self, i: u32, f: impl FnOnce(u16) -> u16)
     {
         let v = self.read(i);
         self.write(i, f(v));
@@ -141,21 +142,21 @@ impl Planes
 
     pub fn fill(&mut self, v: u16)
     {
-        for i in 0..5 * PLANE {
+        for i in 0..5u32 * PLANE as u32 {
             self.write(i, v);
         }
     }
 
-    pub fn copy_to(&self, dst: &mut [u16], from: usize, n: usize)
+    pub fn copy_to(&self, dst: &mut [u16], from: u32, n: u32)
     {
         unsafe {
             reu::transfer(reu::FETCH, dst.as_mut_ptr() as *const u8, Self::addr(from), (n as u16) * 2);
         }
     }
 
-    pub fn owned_slice(&self, from: usize, n: usize) -> Vec<u16>
+    pub fn owned_slice(&self, from: u32, n: u32) -> Vec<u16>
     {
-        let mut v = vec![0u16; n];
+        let mut v = vec![0u16; n as usize];
         self.copy_to(&mut v, from, n);
         v
     }

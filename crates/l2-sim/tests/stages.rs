@@ -50,7 +50,7 @@ fn give(s: &mut Sim, id: usize, name: &str) -> bool {
 }
 
 fn ground(s: &Sim) -> u32 {
-    s.planes.owned_slice(SOLID, PLANE).iter().map(|w| w.count_ones()).sum()
+    s.planes.owned_slice(SOLID as u32, PLANE as u32).iter().map(|w| w.count_ones()).sum()
 }
 
 /// A lemming that walks right on level ground.

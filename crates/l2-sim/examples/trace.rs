@@ -23,7 +23,7 @@ fn main() {
     }
     for pass in 0..n(2) {
         let l = s.lems[id];
-        let ground: u32 = s.planes.owned_slice(SOLID, PLANE).iter().map(|w| w.count_ones()).sum();
+        let ground: u32 = s.planes.owned_slice(SOLID as u32, PLANE as u32).iter().map(|w| w.count_ones()).sum();
         println!("{pass:4} state {:02x} at {},{} dir {} count {} ground {ground}", l.state, l.x, l.y, l.dir, s.counts[0]);
         s.pass(&Input::default());
     }

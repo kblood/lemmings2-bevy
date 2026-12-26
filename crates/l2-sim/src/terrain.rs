@@ -49,7 +49,7 @@ impl Sim {
     }
 
     pub fn word(&self, at: i32) -> u16 {
-        match usize::try_from(SOLID as i32 + at) {
+        match u32::try_from(SOLID as i32 + at) {
             Ok(i) => self.planes.read(i),
             // Below the picture lies the program.
             Err(_) => self.m.u((SOLID_AT as i32).wrapping_add(at.wrapping_mul(2)) as u32),
@@ -93,7 +93,7 @@ impl Sim {
                 solid |= w;
                 self.planes.write(planes::word_at(p, at + y * self.cols), w);
             }
-            self.planes.write(SOLID + at + y * self.cols, if c & NOT_SOLID != 0 || self.hollow { 0 } else { solid });
+            self.planes.write((SOLID + at + y * self.cols) as u32, if c & NOT_SOLID != 0 || self.hollow { 0 } else { solid });
         }
         self.changed = true;
     }
@@ -103,7 +103,7 @@ impl Sim {
         let tile = self.a.style.tiles.get((self.cells[i] & 0x3ff) as usize).copied().unwrap_or([0; 32]);
         let at = i / self.cols * 8 * self.cols + i % self.cols;
         for y in 0..8 {
-            let solid = self.planes.read(SOLID + at + y * self.cols);
+            let solid = self.planes.read((SOLID + at + y * self.cols) as u32);
             for p in 0..4 {
                 let i = planes::word_at(p, at + y * self.cols);
                 let w = self.planes.read(i);
