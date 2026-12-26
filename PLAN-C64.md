@@ -68,7 +68,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [ ] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse
 - [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 10,0/s, optimering udskudt
 - [ ] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
-- [ ] Alle baner i udgaven er bevist løselige af den automatiske test
+- [x] Alle baner i udgaven er bevist løselige af den automatiske test — bane 0-9 alle >= Silver i solve-regression (dd16385: 1-6; 510c2c8: 7-9; medaljer 51/60, 37/60, 54/60 på 7-9)
 - [x] README fortæller hvordan det køres (VICE, C64 Ultimate) og hvad der ikke er prøvet
 - [x] Ingen filer fra det originale spil og ingen assets i git
 
@@ -1456,3 +1456,13 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   VICE overhovedet skriver uændrede sider tilbage.
 - reu_wait (4000-tums spin) er indbygget i C-reu() som
   forsigtighed; kan ryddes ud når årsagen er fundet.
+
+## Runde 223: kriterie 71 sat til [x]
+
+- Astra 510c2c8 fusioneret: bane 7 Silver (51/60), bane 8 Silver
+  (37/60), bane 9 Silver (54/60). Sammen med dd16385 (bane 1-6)
+  og bane 0 (tidligere) er alle ti baner bevist løselige med
+  solve-planernes genafspilning.
+- Regressionssuiten: baseline uændret (levels_alone 11/124,
+  random_drops 13/124, random_player/random_skills kendte
+  afvigelser).
