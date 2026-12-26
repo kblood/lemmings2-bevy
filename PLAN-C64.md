@@ -61,7 +61,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [x] Programmet fortæller tydeligt, hvis de forudsatte maskineressourcer mangler
 - [ ] C64-bygget (håndskreven 6502-kerne i `c64/asm` + C-shell) gengiver pc-resultatet linje for linje for mindst én bane — **venter fysisk test på C64 Ultimate**
 - [ ] Spillet viser banen i VIC-II multicolour bitmap, 160×200 logiske pixels, med C64-palettens 16 farver inden for VIC-II's lokale farvebegrænsninger, enkelt skærmbuffer og vandret scrolling i trin af 16 logiske pixels — **venter fysisk test på C64 Ultimate**
-- [ ] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål
+- [x] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål (runde 235: grafisk kanal for alle ti via reu<N>.reu; løselighed Silver bevist runde 223; in-game autoplay/win-report = kriterie 70)
 - [x] Mindst 8 evner virker (paritet 1000/1001 i VICE pr. evne, runde 236: 0x11-0x16, 0x18, 0x33; in-game input = kriterie 66)
 - [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
 - [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
