@@ -224,6 +224,8 @@ static void colour_cells(u8 col, u8 row, u8 width, u8 rows, u8 screen, u8 third)
 }
 
 
+static u8 gstate;
+
 static void flip(void)
 {
     u8 f = frames;
@@ -279,7 +281,6 @@ static void video_init(void)
 #define AC_REST   16
 #define AC_PLAY   32
 
-static u8 gstate;
 static u8 glevel;
 static u16 ganim;
 /* M2: M1-kernen koeres i stoel 2; out-spejlet som i test/m1.c. */
@@ -520,8 +521,7 @@ int main(void)
                     mir[26] = frames;
                     mir[27] = 0x55;
                     mir[29] = g_dbg;
-                    mir[30] = P8(0x01);
-                    mir[31] = back;
+                    mir[28] = 0; mir[30] = P8(0x01); mir[31] = back;
                     reu(STASH, mir, 0x7c000, 32);
             cli();
                 }

@@ -1429,3 +1429,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   spejllaesningen og se om mir[30] bliver 0x57.
 - Blobs/lem-positioner: g_dbg taelles, men intet ciyan i
   skærmbillede forend bitmap-mode virker bevisligt.
+
+## Runde 221: solve 7-9: Bronze/None/Silver; 7-9 delegeret; $01 uafklaaret
+
+- /tmp/solve79.log: bane 7 Bronze (1/60), bane 8 None (0/60),
+  bane 9 Silver (33/60). Delegation: Silver-bevis for bane 7-9.
+- Korte AUTOTEST-loeb naar ikke forbi f30 (iterationer er dyere
+  end antaget: ~4.7M cyklus/iteration): spejlvaelgelsen skal
+  planlaegges derefter.
+- $01-laesning i spejl giver 0 og flip()'s mode-write ser ikke
+  ud til at slaegennem: naeste skridt er fuldscreen-blob i stoel
+  2 for at skelne buf/blit-problem fra mode-bit-problem.
