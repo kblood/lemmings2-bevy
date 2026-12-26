@@ -1682,3 +1682,9 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   andet terræn (8671 hvide px mod 12428 for bane 0) og cyan-
   lemminger => M2 "baner via reu<N>.reu" verificeret grafisk for
   bane 0 og 1; resten (2-9) koeres som batch naeste runde.
+- Batch baner 2-9 (build168, 120M cycles, -reuimage reu<N>.reu):
+  hvide terræn-pixels 6496/12641/7232/9920/10143/10240/10656/
+  13568 + 64 cyan lemming-pixels i hver => alle ti baner tegner
+  eget terræn og levende lemminger => M2 grafikanal kriterie 64
+  (grafisk del) verificeret for samtlige baner; løselighed allerede
+  bevist i runde 223 (Silver på alle ti).
