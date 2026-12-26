@@ -1163,3 +1163,15 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 -solveB.log blev "(deleted)" under koersel (uklart hvilket kald der
  aflinkede den); grent output were tabt. Gren B genstartt med
  /tmp/solveB2.log (bane 5-9); gren A uendret (/tmp/solveA.log).
+
+## Runde 92: scroll82-tolket: sei-fix virker, stage 2 naet
+
+- /tmp/scroll82.png: to farver: skaermflade VICE-blaa 0x2C3DEC =
+  index 6 = C64_THIRD (video_init koert) og border VICE-roed
+  0xAF3C58 = index 2 = stage 2: altsaa reu_ok() OK og video_init()
+  fuldfort - haenget er laast op af sei-fixen (runde 79).
+- Stage 3 (terrain) ikke naaet ved exit: genkoersel med timeout 30
+  /tmp/scroll87.png afgoer om make_terrain haenger eller om exit
+  ramte det korte vindue.
+- Paaminde: VICE-screenshot 384x272 = raster 320x200 + border;
+  farverne i pngs er VICE-maalte (gen.py VICE-liste).
