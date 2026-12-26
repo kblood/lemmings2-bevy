@@ -217,6 +217,8 @@ queue_dig:
     inc t_x+1
 steel_at:
     lda current+2
+.globl steel_row
+steel_row:
     lsr
     lsr
     lsr
@@ -269,6 +271,11 @@ stamp:
     sta t_y+1
     lda dig_kind,x
     sta paint
+    cmp #2
+    bcc rectangle
+    jmp mask_stamp
+rectangle:
+    cmp #0
     beq dig_height
     lda #1
     bne height
@@ -290,16 +297,19 @@ width:
     sta pixels_left
 dig_pixel:
     jsr erase_pixel
-    inc t_x
-    bne pixel_next
-    inc t_x+1
-pixel_next:
+    jsr next_pixel
     dec pixels_left
     bne dig_pixel
     inc t_y
     dec rows_left
     bne dig_row
     jmp flush_digs
+next_pixel:
+    inc t_x
+    bne advanced
+    inc t_x+1
+advanced:
+    rts
 
 erase_pixel:
     lda t_y
@@ -391,3 +401,85 @@ brick_store:
     sta dig_page,x
     inc dig_count
     rts
+
+/* Køen gemmer maskens nummer og føddernes position. */
+.globl queue_mask
+queue_mask:
+    ldx dig_count
+    sta dig_kind,x
+    lda current
+    sta dig_x,x
+    lda current+1
+    sta dig_page,x
+    lda current+2
+    sta dig_y,x
+    inc dig_count
+    rts
+
+mask_stamp:
+    lsr
+    lsr
+    clc
+    adc #0xd0
+    sta reu_addr+1
+    lda paint
+    ror
+    ror
+    ror
+    and #0xc0
+    sta reu_addr
+    lda #7
+    sta reu_addr+2
+    lda #<mask_buf
+    sta reu_c64
+    lda #>mask_buf
+    sta reu_c64+1
+    lda #64
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    sta paint
+    sta mask_index
+    lda #0x91
+    sta reu_cmd
+    jsr reu_transfer
+    clc
+    lda t_y
+    adc mask_buf+1
+    sta t_y
+mask_row:
+    ldx dig_count
+    clc
+    lda dig_x,x
+    adc mask_buf
+    sta t_x
+    lda dig_page,x
+    ldy mask_buf
+    bpl positive_dx
+    adc #0xff
+    jmp set_page
+positive_dx:
+    adc #0
+set_page:
+    sta t_x+1
+    lda #16
+    sta pixels_left
+mask_pixel:
+    ldx mask_index
+    asl mask_buf+3,x
+    rol mask_buf+4,x
+    bcc transparent
+    jsr erase_pixel
+transparent:
+    jsr next_pixel
+    dec pixels_left
+    bne mask_pixel
+    inc mask_index
+    inc mask_index
+    inc t_y
+    dec mask_buf+2
+    bne mask_row
+    jmp flush_digs
+.section ".bss", "aw", @nobits
+mask_buf: .space 64
+mask_index: .space 1

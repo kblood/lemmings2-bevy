@@ -18,6 +18,10 @@ step:
     bne dispatch
     jmp step_walk
 dispatch:
+    cmp #0x14
+    bne check_climb
+    jmp bash
+check_climb:
     cmp #0x12
     bne check_once
     jmp climb
@@ -329,6 +333,8 @@ assign_ground:
     stx counter
     jmp load_anim
 other_ground:
+    cmp #0x14
+    beq accept
     cmp #0x11
     beq accept
 rejected:
@@ -448,4 +454,84 @@ shrug:
     lda #0x7b
     jmp load_anim
 build_done:
+    rts
+
+/* Vandret gravning. Kun første halvdel af cyklussen tester væggen. */
+bash:
+    inc frame
+    lda frame
+    and #31
+    sta frame
+    and #15
+    cmp #11
+    bcs bash_move
+    cmp #2
+    bcc bash_done
+    cmp #6
+    bcs bash_done
+    ldx dir
+    bpl bash_queue
+    clc
+    adc #4
+bash_queue:
+    jsr queue_mask
+    jsr probe_coords
+    lda py
+    sec
+    sbc #1
+    jsr steel_row
+    bne stop_bash
+    lda py
+    sec
+    sbc #9
+    jsr steel_row
+    bne stop_bash
+    jsr forward_seven
+    lda py
+    sec
+    sbc #6
+    sta t_y
+    jsr steel_row
+    bne stop_bash
+    lda frame
+    cmp #5
+    bne bash_done
+    lda #3
+    sta tries
+bash_check:
+    jsr forward_pixel
+    jsr solid_at
+    bne bash_done
+    dec tries
+    bne bash_check
+stop_bash:
+    jmp enter_walk
+bash_move:
+    jsr beside
+    lda #3
+    sta tries
+bash_drop:
+    jsr probe
+    bne bash_done
+    jsr down
+    dec tries
+    bne bash_drop
+    jmp enter_fall
+bash_done:
+    rts
+forward_seven:
+    ldx #7
+forward_loop:
+    jsr forward_pixel
+    dex
+    bne forward_loop
+    rts
+forward_pixel:
+    clc
+    lda t_x
+    adc dir
+    sta t_x
+    lda t_x+1
+    adc dir+1
+    sta t_x+1
     rts
