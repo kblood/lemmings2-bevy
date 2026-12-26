@@ -80,5 +80,9 @@ fn main() {
         }
     });
     let ((saved, near), tries, plan) = best.into_inner().unwrap();
-    println!("level {}: {saved} saved, nearest {near}, {tries} tries, plan {plan:?}", args[0]);
+    // Medalmaerket-goer resultatet laeseligt som vundet/tabt (PLAN-C64
+    // kriterie 71): guld/soelv er bevist loeseligt, bronze/ingen er det ikke.
+    let m = l2_sim::medal(start.total, saved, start.level.gold_loss);
+    println!("level {}: {saved}/{total} saved, medal {m:?}, nearest {near}, {tries} tries, plan {plan:?}",
+        args[0], total = start.total);
 }

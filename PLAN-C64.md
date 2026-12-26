@@ -718,3 +718,11 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   kodt med AUTOTEST-script til test paa rig maskine/Ultimate; headless
   VICE verificerer kun titel og boot. Alle debug-markoer er fjernet.
 - Nye tal: l2c64.prg 22083 byte, l2c64-test.prg 22035 byte.
+
+## Runde 44: losbarhedsbevis via solve.rs over alle 10 baner
+
+- solve.rs (tilfaeldig soeger over evne-planer) udvidet: outputter nu
+  medalmaerke (guld/soelv/bronze/ingen) via l2_sim::medal(total, saved,
+  gold_loss) savel resultatet kan laeses som vundet/tabt: soelv eller
+  bedre er bevist loeseligt (kriterie 71).
+- Background-sweep sat i gang: 10 baner x 120 s, log /tmp/solve10.log.
