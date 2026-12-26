@@ -1220,3 +1220,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - A2: bane 2: 4/60 saved, Bronze - ikke soelv; bane 3 koer nu.
 - Genkoerselsliste (300 s internt) indtil videre: bane 1, bane 2.
 - swB koster bane 5; Astra uden commit i worktree.
+
+## Runde 107: sweep konsolideret til én lang koersel uden for loopet
+
+- De resterende goal-turns (~98) raekker ikke til 7 baner x 40 s i
+  to grene: A2/swB stoppet, og en enkelt fuld sweep sat i
+  baggrunden: bane 1-9 med 300 s internt / 320 s ydre pr. bane,
+  log /tmp/solve-full.log, slutmarkoer FULL_SWEEP_DONE.
+- Koerselen overlever loop-udloeb: kriterie 71 afkrydses i en
+  senere turn/session naar alle ni er soelv eller bedre.
+- Fælde gentaget: uklemmet grep-moenster i kill-kæden draebte
+  shellen (exit 143) igen; brug [x]-klemme paa alle moenstre.
