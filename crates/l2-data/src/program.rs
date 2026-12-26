@@ -53,10 +53,10 @@ impl Program {
     /// Flattens an Amiga hunk file and relocates it to address 0.
     pub fn from_hunks(d: &[u8]) -> Result<Program> {
         let mut p = 0;
-        let mut next = |d: &[u8]| -> Result<usize> {
+        let mut next = |d: &[u8]| -> Result<u32> {
             let v = be32(d, p)?;
             p += 4;
-            Ok(v as usize)
+            Ok(v)
         };
         if next(d)? != 0x3f3 || next(d)? != 0 {
             return err("not a plain hunk executable");
@@ -69,7 +69,7 @@ impl Program {
         let (mut bases, mut total) = (Vec::new(), 0);
         for _ in first..=last {
             bases.push(total);
-            total += (next(d)? & 0x3fff_ffff) * 4;
+            total += ((next(d)? & 0x3fff_ffff) * 4) as usize;
             if total > limit() {
                 return err("hunks too large");
             }
@@ -78,14 +78,14 @@ impl Program {
         let mut img = vec![0; total];
         let mut i = 0;
         while p < d.len() && i + 1 < bases.len() {
-            let mut next = || -> Result<usize> {
+            let mut next = || -> Result<u32> {
                 let v = be32(d, p)?;
                 p += 4;
-                Ok(v as usize)
+                Ok(v)
             };
             match next()? & 0x3fff_ffff {
                 0x3e9 | 0x3ea => {
-                    let n = next()? * 4;
+                    let n = next()? as usize * 4;
                     let code = bytes(d, p, n)?;
                     if bases[i] + n > bases[i + 1] {
                         return err("hunk longer than its size");
@@ -101,9 +101,9 @@ impl Program {
                     if n == 0 {
                         break;
                     }
-                    let target = next()?;
+                    let target = next()? as usize;
                     for _ in 0..n {
-                        let a = bases[i] + next()?;
+                        let a = bases[i] + next()? as usize;
                         let Some(base) = bases.get(target) else { return err("bad relocation") };
                         let v = be32(&img, a)?.wrapping_add(*base as u32);
                         img[a..a + 4].copy_from_slice(&v.to_be_bytes());
