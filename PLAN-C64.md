@@ -1322,3 +1322,15 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   og markeret som ventende fysisk test paega C64 Ultimate.
 - Kriterie 62 er bevisst i VICE (m1: 1000/1000 pass, runde 205/206);
   den fysiske test paega ultimate64 afventer maskine.
+
+## Runde 208: REU-image-emitter pr. bane (c64-reu-eksemplet)
+
+- Nyt eksempel crates/l2-sim/examples/c64-reu.rs: skriver faerdige
+  REU-afgoerelser (plane-ord, entrances, ANIMS) pr. bane til
+  c64/build/reu<N>.reu (512 KB) - spejler layout.inc's kort og
+  m1reu.logikken. 10 filer skrevet (build/ er gitignored).
+- Fund: bane 1 har minutes=4 (de oevrige 5): M1-kernens
+  core_init hardcoder MINUTES=5 og skal i M2 modtage minutes pr.
+  bane som parameter.
+- Brug i M2: VICE koeres med -reuimage c64/build/reu<N>.reu;
+  d64/LZ-transport for produktion udskydes.
