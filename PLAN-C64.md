@@ -606,7 +606,7 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
   skrev $DC02/$DC03 ind i nul-siden $02/$03 og skae rmte hele programmet
   (tomt billede). Rettet til 0xDC00-forsinkelsen; titlen tegnes igen.
 - **VICE-verifikation**: skae rm-billedet viser "KEY 0 191 / JOY 31":
-  laesningsveien koerer og bliver tegnet. Vaerdierne er浮garbage fordi
+  laesningsveien koerer og bliver tegnet. Vaerdierne er floating garbage fordi
   VICE ikke emulerer tastaturets pull-ups (kolonnerne svae ver), saavel
   som fordi injicering er umulig headless: SDL/VICE ignorerer syntetiske
   X-events (xdotool keydown/--window giver ingen effekt).
