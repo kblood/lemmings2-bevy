@@ -15,4 +15,7 @@ void core_pass(unsigned long *out);
 unsigned long *core_status(void);
 
 extern unsigned char core_active;
+
+/* Lem-record: 60 poster a 16 byte: X(i16), Y(i16), dir, state, frame. */
+extern unsigned char lems[];
 #endif

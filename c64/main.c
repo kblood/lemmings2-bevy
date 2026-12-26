@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include "core.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -273,6 +274,9 @@ static void video_init(void)
 static u8 gstate;
 static u8 glevel;
 static u16 ganim;
+/* M2: M1-kernen koeres i stoel 2; out-spejlet som i test/m1.c. */
+static unsigned long m1out[2];
+static unsigned char gcore;
 
 /* AUTOTEST: skript der styrer automaten saa build.sh test kan verificeres
    udenoenet i VICE: valg bane, spil, pause, genoptag, start forfra. */
@@ -411,7 +415,7 @@ int main(void)
             sfx = 4;
         }
         if (code == AC_START) gstate = 1;
-        if (code == AC_PLAY) gstate = 2;
+        if (code == AC_PLAY) { gstate = 2; gcore = 1; }
         break;
 
         case 1: {
@@ -426,7 +430,7 @@ int main(void)
             }
             if (code == AC_LEFT) glevel = glevel ? (u8)(glevel - 1) : 9;
             if (code == AC_RIGHT) glevel = (u8)((glevel + 1) % 10);
-            if (code == AC_START || code == AC_PLAY) { gstate = 2; ganim = 0; }
+            if (code == AC_START || code == AC_PLAY) { gstate = 2; ganim = 0; gcore = 1; }
             break;
         }
 
@@ -439,13 +443,22 @@ int main(void)
                 u8 h = (u8)(8 + ((x / 16) * 7) % 9);
                 for (y = h * 8; y < 176; ++y) pset(x, y, 1);
             }
+            if (gcore) { gcore = 0; core_init(m1out); }
+            core_pass(m1out);
+            {
+                unsigned long *st = core_status();
+                P8(0xD020) = st[2] ? 6 : 2;
+                text(0, 24, "SAV ");
+                num(4, 24, (u8)st[1], 2);
+                text(7, 24, "AKT ");
+                num(11, 24, core_active, 2);
+            }
             draw_pic(A_1.frames[0], (u16)(20 + (ganim % 60)), 40);
             centred(0, "LEMMINGS 2 PA C64");
             text(0, 23, "BANE ");
             num(5, 23, (u8)(glevel + 1), 2);
             text(8, 23, "TRIN ");
             num(13, 23, (u8)(ganim / 8), 3);
-            text(0, 24, "EVNER 8  FIGURER 20");
             ganim++;
             if (code == AC_PAUSE) gstate = 3;
             if (code == AC_REST) ganim = 0;
