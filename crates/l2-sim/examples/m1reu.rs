@@ -17,7 +17,7 @@ fn main() {
         reu[i * 2..i * 2 + 2].copy_from_slice(&s.planes.read(i as u32).to_le_bytes());
     }
     // layout.inc: packed entrances after OBJECTS, static ANIMS in reserve.
-    for (src, dst, len) in [(ENTRANCES, 0x41204, 32), (0xb54c, 0x7a600, 108 * 20)] {
+    for (src, dst, len) in [(ENTRANCES, 0x41204, 32), (0xb54c, 0x7a600, 126 * 20)] {
         for j in (0..len).step_by(2) {
             reu[dst + j..dst + j + 2].copy_from_slice(&s.m.w(src + j as u32).to_le_bytes());
         }

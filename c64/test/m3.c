@@ -6,11 +6,11 @@ static unsigned char row[7];
 
 int main(void) {
     core_init(out);
-    for (unsigned i = 0; i < 1000; ++i) {
+    for (unsigned i = 0; i < PASSES; ++i) {
         if (i % 100 == 50 && core_active) {
             for (unsigned char k = 0; k < 60; ++k) {
                 if (!lems[16u * k + 13]) {
-                    core_give(k, 0x11);
+                    core_give(k, ONLY_SKILL);
                     break;
                 }
             }

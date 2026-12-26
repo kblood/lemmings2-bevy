@@ -15,7 +15,17 @@
 .globl step
 step:
     lda state
-    beq step_walk
+    bne dispatch
+    jmp step_walk
+dispatch:
+    cmp #0x12
+    bne check_once
+    jmp climb
+check_once:
+    cmp #0x7d
+    bne check_dig
+    jmp once
+check_dig:
     cmp #0x11
     bne check_fall
     jmp dig
@@ -91,21 +101,30 @@ higher:
     sta py
     lda old_y + 1
     sta py + 1
+    lda abilities
+    and #8
+    beq no_climb
+    lda #0x12
+    jmp load_anim
+no_climb:
     lda turned
     beq turn
     jsr beside
     lda #0x6b
     jmp load_anim
 turn:
+    jsr reverse
+    lda #0xff
+    sta turned
+    jmp beside
+reverse:
     lda dir
     eor #0xfe
     sta dir
     lda dir + 1
     eor #0xff
     sta dir + 1
-    lda #0xff
-    sta turned
-    jmp beside
+    rts
 crest:
     jsr down
 ground:
@@ -138,6 +157,9 @@ down:
 down_done:
     rts
 probe:
+    jsr probe_coords
+    jmp solid_at
+probe_coords:
     lda px
     sta t_x
     lda px + 1
@@ -146,7 +168,7 @@ probe:
     sta t_y
     lda py + 1
     sta t_y + 1
-    jmp solid_at
+    rts
 
 fall_step:
     inc frame
@@ -279,3 +301,91 @@ dig_done:
     rts
 dig_dx: .byte 0,1,2,254,255
 dig_hi: .byte 0,0,0,255,255
+
+.equ abilities, current + 14
+.equ counter, current + 15
+.globl assign_skill
+assign_skill:
+    cmp #0x12
+    bne assign_ground
+    lda #8
+grant:
+    ora abilities
+    sta abilities
+    rts
+assign_ground:
+    ldx state
+    bne rejected
+    cmp #0x11
+    beq accept
+rejected:
+    rts
+accept:
+    jmp load_anim
+
+/* Klatreren løfter sig på de sidste fire billeder. */
+climb:
+    jsr advance_frame
+    cmp #4
+    bcc edge
+    jsr up
+    jsr reverse
+    jsr beside
+    lda #8
+    jsr above
+    bne ceiling
+    jsr reverse
+    jmp beside
+ceiling:
+    jsr beside
+    jmp enter_fall
+edge:
+    clc
+    adc #7
+    jsr above
+    bne stay
+    lda frame
+    clc
+    adc #6
+    sta tries
+lift:
+    jsr up
+    dec tries
+    bne lift
+    lda #4
+    sta tries
+seek_top:
+    jsr probe
+    bne top
+    jsr down
+    dec tries
+    bne seek_top
+    lda #0x40
+    jmp load_anim
+top:
+    lda #0x7d
+    jmp load_anim
+once:
+    jsr probe
+    bne standing
+    jmp enter_fall
+standing:
+    inc frame
+    lda frame
+    cmp #8
+    bcc stay
+    jmp enter_walk
+stay:
+    rts
+/* Test A pixel over fødderne uden at flytte figuren. */
+above:
+    sta tries
+    jsr probe_coords
+    sec
+    lda py
+    sbc tries
+    sta t_y
+    lda py+1
+    sbc #0
+    sta t_y+1
+    jmp solid_at

@@ -66,7 +66,8 @@ clear_status:
 .globl core_give
 core_give:
     cpx #0x11
-    bne give_done
+    bcc give_done
+    stx requested_skill
     cmp core_state + ST_COUNT
     bcs give_done
     clc
@@ -297,10 +298,8 @@ try_give:
     adc remaining
     cmp core_state + ST_COUNT
     bne save_tick
-    lda current + LEM_STATE
-    bne save_tick
-    lda #0x11
-    jsr load_anim
+    lda requested_skill
+    jsr assign_skill
 save_tick:
     jsr store_record
     lda current + 13
@@ -402,3 +401,6 @@ remaining: .space 1
 status: .space 12
 product: .space 4
 factor: .space 1
+
+.section ".bss", "aw", @nobits
+requested_skill: .space 1
