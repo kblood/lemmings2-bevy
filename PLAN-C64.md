@@ -1135,3 +1135,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   used-anim-listen pr. bane.
 - draw_pic() i main.c kan allerede tegne en Picture ind i bitmap;
   sprite-positioner fra lem-posternes x/y naar M1-coersten korer.
+
+## Runde 84: bane 1 = bronze; definition af loeselighed noteret
+
+- Sweep: bane 1: 1/60 saved, Bronze, 15688 tries - ikke tilstraekkeligt.
+- l2-sim har intet krav-felt: medal() er den eneste metrik (saved>0:
+  guld hvis lost <= gold_loss, soelv ellers, bronze naar lost >
+  total/2). Definition vedtaget for kriterie 71: loeselig = soelv
+  eller bedre (flertallet reddet), i traaed med solve-barnets
+  soegestop.
+- Plan: sweep 2-9 koer faerdig; baner under soelv genkoeres med
+  hoeere intern budget (300 s) eller steeret policy.
