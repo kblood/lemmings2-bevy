@@ -1596,3 +1596,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Naeste skridt: spejl $0400 lige efter video_init (foer loop) og
   sammenlik med efterFoerste case 0; samt spejl en kendt konstant
   skrivning til $0400 og laes den igen i samme iteration.
+
+## Runde 230: load_data (1541-transport) fjernet af boot
+
+- Binærsøg: NO_BOOT/NO_LOAD-varianter viste at load_data()'s
+  KERNAL LOAD (død 1541-transport) var med til at smure $0400 og
+  ægge boot-forløbet; load_data er nu fjernet af boot - REU-
+  billede bringes af host-værktøjet (c64-reu).
+- Direct-TITEL-test (P8-write til $0400/$D800 i case 0) viste
+  kun delvis reaktion; dbg4-spejlet afslører nu underlige ting:
+  P8-laesninger af $D011/$0001/$D016/$D018 i fill-blokken giver
+  alle 0x15, og vic11/16/18 spejler 0x15 - P8-laeseveien i
+  dbg4-fill blokken er mistænkt (pointer/zero-page-issue).
+- Naeste skridt: spejl vic-vardierne et andet sted (fx top af
+  loop) og om-verificer P8-laesning uden for fill-blokken.

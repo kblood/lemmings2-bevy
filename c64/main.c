@@ -291,7 +291,8 @@ static void video_init(void)
     P8(SCREEN_A + 0x3F8) = (SPRITE_A & 0x3FFF) >> 6;
     P8(SCREEN_B + 0x3F8) = (SPRITE_B & 0x3FFF) >> 6;
     P8(0xD025) = 3; P8(0xD026) = 6; P8(0xD027) = 1; P8(0xD015) = 1; P8(0xD017) = 0; P8(0xD01D) = 0; P8(0xD01C) = 0;
-    P8(0xD020) = 0; P8(0xD021) = 0;
+    P8(0xD020) = 2; P8(0xD021) = 6;
+    P8(0xD011) = vic11 | 0x10;
     P8(0xDD02) |= 3;
     P8(0xDD00) = (P8(0xDD00) & 0xFC) | 0x00;   /* vis A (bank 3) */
     P8(0xD011) = vic11; P8(0xD016) = vic16; P8(0xD018) = vic18;
@@ -413,12 +414,14 @@ int main(void)
 {
     u16 i;
     u8 c;
+    /* 1541-transporten er død og begravet (PLAN runde ~100): REU-
+       billedet bringes ind af host-værktøjet (c64-reu), ikke via
+       disketten. load_data()'s KERNAL LOAD smurte desuden $0400. */
     if (!reu_ok()) {
         puts("LEMMINGS 2 KRAEVER EN REU\nPAA MINDST 512 KB.");
         for (;;) ;
     }
-    puts("LOADER BANEDATA ...");
-    data_err = load_data();
+    data_err = 0;
     for (i = 0; i < 200; ++i) rowofs[i] = (i >> 3) * 320 + (i & 7);
     i = 0;
     do {
@@ -466,6 +469,14 @@ int main(void)
 #endif
         switch (gstate) {
         case 0:
+#ifdef DIRECT_TITEL
+        {
+            static const char dt[] = "TITEL";
+            int q;
+            for (q = 0; q < 5; ++q) P8(0x0400 + 498 + q) = dt[q];
+            for (q = 0; q < 5; ++q) P8(0xD800 + 498 + q) = 6;
+        }
+#endif
         memset(buf, 0, 8000);
 #ifdef NO_TITLE_DRAW
         if (code == AC_START) gstate = 1;
@@ -641,7 +652,8 @@ int main(void)
                     dbg4[0] = (u8)(0x80 | (tick & 0x7F));
                     dbg4[1] = g_state_dbg;
                     dbg4[2] = g_dbg;
-                    dbg4[3] = P8(0x0400 + 498 + 18);
+                    dbg4[3] = vic18;
+                    dbg4[36] = vic11; dbg4[37] = vic16; dbg4[38] = P8(0x0001); dbg4[39] = P8(0xD011);
                     for (q = 0; q < 16; ++q) dbg4[4 + q] = P8(0x0400 + q);
                     for (q = 0; q < 16; ++q) dbg4[20 + q] = P8(0xD800 + q);
                     for (q = 0; q < 8; ++q) dbg4[36 + q] = P8(0x0400 + 960 + q);

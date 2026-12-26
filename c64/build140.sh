@@ -1,0 +1,44 @@
+#!/bin/sh
+# Bygger Lemmings 2 til C64: build/l2c64.prg. ./build.sh test bygger udgaven, der selv spiller alle baner.
+# Kræver llvm-mos (MOS=mappen), docker med rust-mos og bevy-retro ved siden af dette repo (mus og joystick).
+set -e
+cd "$(dirname "$0")"
+MOS=${MOS:-$HOME/tools/llvm-mos}
+RETRO=${BEVY_RETRO:-../../bevy-retro}
+IMG=mrkits/rust-mos:13f2838f9-334fc98-8f3a80f8
+mkdir -p build
+out=build/l2c64.prg
+flags=""
+if [ "$1" = test ]; then out=build/l2c64-test.prg; flags="-DAUTOTEST -DKEEP_DB4 -DDIRECT_TITEL -DNO_LOAD"; fi
+
+# reglerne: Rust til 6502. Kernebibliotekets kilder er hentet af trial/rust6502/run.sh.
+if [ ! -f trial/rust6502/build/cargo/fetched ]; then echo "kør først trial/rust6502/run.sh" >&2; exit 1; fi
+docker run --rm --network none -u "$(id -u):$(id -g)" -v "$PWD/..:/w" -w /w/c64/rs -e HOME=/tmp \
+    -e CARGO_HOME=/w/c64/trial/rust6502/build/cargo -e CARGO_NET_OFFLINE=true "$IMG" sh -ec '
+    export PATH=/usr/local/rust-mos/bin:$PATH
+    cargo build -q --release --ignore-rust-version --target mos-c64-none -Z build-std=core,alloc -Z build-std-features=panic_immediate_abort \
+        --target-dir ../trial/rust6502/build/rust'
+
+# tegningerne: fra spillets filer (kræver L2_DATA) via c64-art og gen.py
+if [ ! -f build/assets.h ]; then
+    echo "mangler build/assets.h: kør cargo run -p l2-data --example c64-art og python3 gen.py" >&2
+    exit 1
+fi
+
+# M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
+# kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
+mkdir -p build/asm
+for f in asm/core.s asm/walk.s asm/terrain.s asm/reu.s; do
+    "$MOS/bin/mos-c64-clang" -c "$f" -Iasm -o "build/asm/$(basename "$f" .s).o"
+done
+
+"$MOS/bin/mos-c64-clang" -Oz -mlto-zp=96 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wa,-I"$RETRO/c64/run" -T link.ld -Wl,-Map="${out%.prg}.map" \
+    -o "$out" main.c irq.s kernal.s sound.s build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/reu.o trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
+sz=$(stat -c %s "$out")
+echo "$out: $sz byte"
+# Budget: PRG kan loedes paa $1001 og holde sig under $F800: 57344 byte
+# (PLAN-C64 kriterie 1 og runde 37). Overskrides budgettet, goer bygget fejl.
+if [ "$sz" -gt 57344 ]; then
+    echo "PRG paa $sz byte overskrider budgettet paa 57344 byte" >&2
+    exit 1
+fi
