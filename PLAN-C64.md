@@ -297,3 +297,45 @@ Dermed er den laengste bro over REU bygget fra Rust-siden. Naeste skridt:
 REU-planlaegget selv - Sim's plane-adgang omskrevet til stash/fetch, og
 RAM-budgettet fordelt (program ~20 KB, skærme+bitmaps ~12 KB, ground ~7 KB
 i $9000/$C000-rationen).
+
+### Runde 19 - REU-planlaegget designet med rigtige tal (turn 22)
+
+Laest i `crates/l2-sim/src/terrain.rs`: en celle er 16x8 pixler; hvert
+bitplane er `cols` ord pr. raekke-raekke, og stride er PLANE = 0x3d80 ord
+pr. plane. For classic (82x24 celler): 8*24 = 192 pixelraekker * 82 =
+15744 ord pr. plane - praecist PLANE. Fem planer (fire bitplaner + solid)
+= 78720 ord = 157440 byte. Det kan aldrig boe i RAM; det er REU-territor.
+
+**REU-kort (512 KB, bank 0):**
+| indhold | adresse | stoerrelse |
+|---|---|---|
+| 5 bitplaner (stride PLANE ord) | 0x00000 | 157440 B |
+| tiles (102 * 32 ord) | 0x26700 | ~6.5 KB |
+| kunst til level (filteret) | 0x28000 | ~100-300 KB |
+| levels.bin-blob (alle 10) | 0x60000 | 108027 B |
+
+**RAM-budget (64 KB):**
+- program+data: $0801-$57FF (~20 KB)
+- skerm B $8C00 (1 KB), bitmap B $A000 (8 KB), skerm A $CC00 (1 KB),
+  bitmap A $E000 (8 KB) = 18 KB
+- frit: $5800-$8BFF = 13312 byte, plus $9000/$C000-rationen er inde i det
+  tal (skermene ligger hoejt); konkret frit = $5800-$8BFF = 13 KB.
+- cells: i dag `Vec<u32>` med flag i de hoeje fire bit (1<<31..1<<28) og
+  tile-index i de lave 10. Paa 6502 gemmes cells som **u16**: tile-index
+  (10 bit) i bit 0-9, flag i bit 12-15 (REDRAW, NOT_SOLID, MUSIC, STEEL
+  omnummereret). 1968 * 2 = 3936 byte. Omnummereringen goeres i l2-sim's
+  kerne, saaledes at Bevy-udgaven deler de samme bit (Bevy-tabet kan leve
+  med det; flag bruges kun internt).
+- solid-vindue i RAM (mosefolket's Ground-moenster): solid-bitplane for
+  16 celjekolonner * 24 celler = 16*192 = 3072 ord = 6144 byte, synkroniseret
+  fra REU ved scroll i cellesteg (16 px). 3936 + 6144 = 10080 byte < 13312 ✓
+  med ~3 KB til sim-tilstand, stempelloege og stak.
+
+**Tilgang til planer:** `word(at)` laeses ikke mere fra en Vec: solid-bit
+laeses fra RAM-vinduet; de fire male-planer laeses kun ved redraw/stamp,
+naar de haentes i bidder fra REU (heel window ad gangen, ikke pr. ord -
+REU-overfoersel er noedvendigvis bulk).
+
+**Avventende beslutning:** scroll i cellesteg (16 px) i C64-udgaven; det
+holder vinduet simpelt og ser retro-aeligt ud. Skærmens 20 kolonner viser
+16+2 celler med 16 px margin.
