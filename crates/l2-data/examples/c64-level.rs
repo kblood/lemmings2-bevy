@@ -125,7 +125,6 @@ fn main() {
             }
             rle.extend_from_slice(&level0[cs + cols * rows * 3..]);
             std::fs::create_dir_all("c64/rs/src/data").unwrap();
-            std::fs::write("/tmp/l2rle.rle", &rle).unwrap();
             std::fs::write("c64/rs/src/data/level0.lz", &l2_data::lz::lz_pack(&rle)).unwrap();
             println!("level0.lz: {} byte (rle {} mod blob {})", std::fs::metadata("c64/rs/src/data/level0.lz").unwrap().len(), rle.len(), level0.len());
         }
