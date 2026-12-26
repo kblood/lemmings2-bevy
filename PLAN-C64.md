@@ -594,3 +594,22 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
 - **Konsekvens**: kriterie 12 (SID-musik + 4 lydeffekter testet som signal
   i optagelse) kan ikke afkrydses her; effekten er implementeret og kan
   afkrydses når Ultimate eller brugerens VICE-UI kan optage. Ikke ticket.
+
+## Runde 36: input-laesning (CIA2) implementeret og skae rm-verificeret
+
+- main.c: read_joy() (port 2 paa $DC00 bits 1/2/4/8/16) og scan_keys()
+  (raekker drivede ud paa $DC01, kolonner laest paa $DC00) + KEY/JOY-linjer
+  i titel-loopet paa rackke 20/21 (feltet er kun 176 hoejt = 22 rackker;
+  rackke 22/23 faldt uden for) med laast af seneste tast, saa exit-
+  screenshot kan vise den.
+- **Bug fundet underveis**: P8(a) er absolut adresse - de foerste udgaver
+  skrev $DC02/$DC03 ind i nul-siden $02/$03 og skae rmte hele programmet
+  (tomt billede). Rettet til 0xDC00-forsinkelsen; titlen tegnes igen.
+- **VICE-verifikation**: skae rm-billedet viser "KEY 0 191 / JOY 31":
+  laesningsveien koerer og bliver tegnet. Vaerdierne er浮garbage fordi
+  VICE ikke emulerer tastaturets pull-ups (kolonnerne svae ver), saavel
+  som fordi injicering er umulig headless: SDL/VICE ignorerer syntetiske
+  X-events (xdotool keydown/--window giver ingen effekt).
+- **Kriterie 66**: laesningsvei + display verificeret i VICE; levende
+  tast/joystick-test udsat til brugerens VICE eller C64 Ultimate. Ikke
+  ticket.

@@ -168,6 +168,32 @@ static void num(u8 col, u8 row, u16 n, u8 digits)
     while (digits) { --digits; chr((u8)(col + digits), row, (char)('0' + n % 10)); n /= 10; }
 }
 
+/* ---------- Input: joystick port 2 og tastatur-matricen (PLAN-C64 runde 36)
+ * Rækker drives ud på $DC01 og kolonner læses på $DC00; joystick port 2
+ * ligger på $DC00 bits 1/2/4/8/16 (1 op, 2 ned, 4 venstre, 8 højre, 16 fire). */
+static u8 read_joy(void)
+{
+    P8(0xDC02) = 0xFF;
+    P8(0xDC03) = 0x00;
+    return (u8)(~P8(0xDC00) & 0x1F);
+}
+
+static u8 scan_keys(u8 *row, u8 *col)
+{
+    u8 r;
+    for (r = 0; r < 8; ++r) {
+        P8(0xDC01) = (u8)(255 - (1 << r));
+        u8 c = (u8)(~P8(0xDC00) & 0xFF);
+        if (c) {
+            *row = r;
+            *col = c;
+            return 1;
+        }
+    }
+    P8(0xDC01) = 0xFF;
+    return 0;
+}
+
 /* en tegning fra assets.h: fire pixel pr. byte, to bit pr. pixel */
 static void draw_pic(const Picture *p, u16 x, u8 y)
 {
@@ -290,6 +316,27 @@ int main(void)
             draw_pic(a->frames[s == 0 ? k : 0], (u16)(8 + s * 20), 40);
         }
         num(16, 60, k, 2);
+        {
+            u8 jr = 0, jc = 0;
+            u8 jv = read_joy();
+            /* Laast: skae rm-billedet tages foerst ved exit, saa seneste
+               tast skal blive hængende imens (PLAN-C64 runde 36). */
+            static u8 lkr, lkc, seen;
+            if (scan_keys(&jr, &jc)) {
+                lkr = jr;
+                lkc = jc;
+                seen = 1;
+            }
+            if (seen) {
+                text(1, 20, "KEY");
+                num(5, 20, lkr, 1);
+                num(7, 20, lkc, 3);
+            } else {
+                text(1, 20, "KEY -");
+            }
+            text(1, 21, "JOY");
+            num(5, 21, jv, 2);
+        }
         /* Fire lydeffekter i raekkefoelge, saa optagelsen kan vise signal
            (PLAN-C64 acceptkriterie 12: musik og fire lydeffekter). */
         if (frames == 40) {
