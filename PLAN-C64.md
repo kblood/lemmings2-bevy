@@ -1184,3 +1184,10 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   (/tmp/solveA2.log), B = bane 5-9 (/tmp/solveB3.log).
 - afgoerelse: baner der ikke naar soelv paa 40 s genkoeres senere
   med hoeere budget; 71 afkrydses kun naar alle ti er soelv+.
+
+## Runde 95: B-grenens log aflinkedes igen - ny sti proven
+
+- /tmp/solveB3.log blev (deleted) under koersel praecist som
+  solveB.log: et ukendt kaldrudsaeldt aflinker bestemte filer i /tmp
+  kort efter oprettelse (A2-loggen overlever). Gren B genstartt med
+  log /tmp/swB.log; hold oje med med om den overlever naeste turn.
