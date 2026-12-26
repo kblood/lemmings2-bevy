@@ -1738,3 +1738,11 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   seks STASH'er til seks adresser, med og uden busy-vent) og derefter
   eventuel batch-fetch af terræn-vindue for at sænke iterations-
   kost.
+- Isolerede STASH-forsøg: hello4 (kun reu.o, 1 eller 6 STASH'er)
+  lander INTET; hello4c (+irq_install) lander heller ikke; hello3b
+  (uendelig STASH-loop) landede frames=128 => hypotese: REU-DMA
+  kræver gentagne/affistede overførsler (kolisionsvindue), og
+  engangstransfers i main-loopet falder fra hinanden. Naeste
+  runde: afstanden mellem STASH'er testes (hello4d medCIA-læse-
+  spin mellem overførslerne); hvis det virker, indsættes kort
+  peripheral-read-affsætning i main.c's reu-kald.
