@@ -377,6 +377,17 @@ static void char_view(void)
         ++g_dbg;
         colour_cells(lx, ly, 1, 1, 0xA0, 3);
     }
+#ifdef LIVE_PROBE
+    {
+        volatile unsigned char *sp;
+        volatile unsigned char *cp;
+        static const char lv[] = "LIVE";
+        int q;
+        sp = (volatile unsigned char *)0x0400 + 12 * 40 + 18;
+        cp = (volatile unsigned char *)0xD800 + 12 * 40 + 18;
+        for (q = 0; q < 4; ++q) { sp[q] = (unsigned char)lv[q]; cp[q] = 6; }
+    }
+#endif
 }
 
 

@@ -1628,3 +1628,20 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   og build155 (doed) og om-kor af build148 med hoeere cycle-taetning.
 - hello3/hb1-hb6: alle link-varianter af hello viser blaat =>
   kernal.s/sound.s/irq.s/rust/asm-objekter er ikke giftet.
+
+## Runde 232: hello2 + REU/skaerm-proever; vic18 = 0x15 mistaenkt
+
+- hello2.c (test/hello2.c): laeser $D018/$D011/$D016/$01/$0418/
+  $0411/$D012/$DC01 og skriver som bogstaver + farve 6 til
+  $0400/$D800 raekke 0; REU-STASH-udgaven skrev null (uw),
+  skaerm-udgaven viser farvebaand men ingen laesbare bogstaver i
+  crop - decode af glyph-kræl kræver mere arbejde end værdien.
+- Nøglemistanke: dbg4[3] (vic18-spejl) = 0x15 = $0418-indhold:
+  P8-laesninger af enhedsregistre kan returnere skaerm-RAM-data
+  (0x15 = char). Da video_init skriver de spejlede (gaarlige)
+  vaerdier tilbage til $D011/$D016/$D018, kan den laese displayet
+  itu. build148 (NO_VIDEO_INIT) viser char-view => stoette for
+  hypotesen: video_init's restore af gale vic-vardier er giftet.
+- Fix-idé (naeste runde): formater vic-vardier med KERNAL puts()
+  (bevist synlig kanal via boot-tekst) istedenfor VIC-spejl, eller
+  harmontér: laes aldrig $D0xx via P8, hold konstanter i stedet.
