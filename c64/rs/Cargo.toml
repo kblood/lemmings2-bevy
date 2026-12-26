@@ -1,0 +1,19 @@
+[package]
+name = "l2-c64"
+description = "Reglerne fra l2-sim set fra C-programmet. Bygges til mos-c64-none."
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+l2-sim = { path = "../../crates/l2-sim", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+opt-level = "z"
+
+[workspace]
