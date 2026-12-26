@@ -7,6 +7,7 @@
 
 typedef uint8_t u8;
 typedef uint16_t u16;
+typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
 #define P16(a) (*(volatile u16 *)(a))
@@ -39,11 +40,11 @@ static u8 *buf;            /* bitmappen der tegnes i (skjult) */
 static u8 back;            /* 0 = A skjult, 1 = B skjult */
 static u16 rowofs[200];
 
-static void reu(u8 cmd, const u8 *c64, u16 addr, u16 len)
+static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
 {
     P16(0xDF02) = (u16)c64;
-    P16(0xDF04) = addr;
-    P8(0xDF06) = 0;
+    P16(0xDF04) = (u16)addr;
+    P8(0xDF06) = (u8)(addr >> 16);
     P16(0xDF07) = len;
     P8(0xDF0A) = 0;
     __asm__ volatile("" ::: "memory");   /* oversætteren må ikke flytte skrivninger forbi overførslen */
@@ -70,6 +71,38 @@ static u8 reu_ok(void)
         if (v != bank + 0x11) return 0;
     }
     return 1;
+}
+
+/* ---------- banedata fra disk til REU ---------- */
+/* levels.bin (c64-level-eksemplet) er delt i chunk-PRG'er af gen-chunks.py: hver fil
+   loades til $0400 og stases i REU'en. Tallene svarer til det nuværende build; kør
+   gen-chunks.py igen hvis dataen ændrer størrelse. */
+#define DATA_BYTES 108027u
+#define DATA_CHUNKS 106
+unsigned char k_fname[8];
+unsigned char k_flen;
+extern unsigned char k_namload(void);
+static u8 data_err;
+
+static u8 load_data(void)
+{
+    u8 i;
+    for (i = 0; i < DATA_CHUNKS; ++i) {
+        u32 off = (u32)i * 1024;
+        u32 rem = DATA_BYTES - off;
+        k_fname[0] = 'L';
+        k_fname[1] = '2';
+        k_fname[2] = 'D';
+        k_fname[3] = (u8)('0' + i / 100);
+        k_fname[4] = (u8)('0' + i / 10 % 10);
+        k_fname[5] = (u8)('0' + i % 10);
+        k_flen = 6;
+        if (k_namload()) return (u8)(i + 1);
+        reu(STASH, (const u8 *)0x0400, off, (u16)(rem > 1024 ? 1024 : rem));
+    }
+    reu(FETCH, (u8 *)0x0400, 0, 2); /* magien skal komme tilbage fra REU'en */
+    if (P8(0x400) != 'L' || P8(0x401) != '2') return 200;
+    return 0;
 }
 
 static void pset(u16 x, u8 y, u8 c)
@@ -208,6 +241,8 @@ int main(void)
         puts("LEMMINGS 2 KRAEVER EN REU\nPAA MINDST 512 KB.");
         for (;;) ;
     }
+    puts("LOADER BANEDATA ...");
+    data_err = load_data();
     for (i = 0; i < 200; ++i) rowofs[i] = (i >> 3) * 320 + (i & 7);
     i = 0;
     do {
@@ -232,6 +267,13 @@ int main(void)
         memset(buf, 0, 8000);
         centred(2, "LEMMINGS 2");
         centred(4, "PA C64");
+        text(10, 6, "DATA");
+        if (data_err) {
+            text(15, 6, "MGL");
+            num(19, 6, data_err, 3);
+        } else {
+            text(15, 6, "OK");
+        }
         k = (u8)(frames / 8 % A_1.n);
         for (s = 0; s < 8; ++s) {
             const Anim *a;

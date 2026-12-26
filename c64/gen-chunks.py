@@ -8,6 +8,7 @@ filhovedet), og staser hver chunk i REU'en. Her: levels.bin -> chunks/L2D000.prg
 Hver fil er 2 bytes little-endian adresse ($0400) fulgt af chunken.
 """
 import pathlib
+import subprocess
 import sys
 
 ADDR = 0x0400
@@ -29,6 +30,18 @@ def main() -> int:
         (dst / f"L2D{n:03d}.prg").write_bytes(body)
         n += 1
     print(f"{src}: {len(data)} bytes -> {n} chunks i {dst}")
+    # En rigtig d64: VICE kan ikke montere en mappe som drev (VICE 3.9), så chunk-filerne
+    # skrives ind i et billigt d64-billed med c1541.
+    img = dst.parent / (dst.name + ".d64")
+    if img.exists():
+        img.unlink()
+    subprocess.run(["c1541", "-format", "l2data,00", "d64", str(img)], check=True,
+                   capture_output=True)
+    cmd = ["c1541", "-attach", str(img)]
+    for k in range(n):
+        cmd += ["-write", str(dst / f"L2D{k:03d}.prg"), f"L2D{k:03d}"]
+    subprocess.run(cmd, check=True, capture_output=True)
+    print(f"{img}: {n} filer")
     return 0
 
 

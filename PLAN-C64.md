@@ -172,3 +172,12 @@ Loopet stopper først, når alle er testet og afkrydset:
   alle 10 baner (108 KB) og kun de figurer den enkelte bane bruger. Alternativerne (komprimeret
   blob i PRG'en) passer ikke: 33 KB ledig RAM-række fra $0801. Næste skridt: C-loaderen i
   main.c + test i VICE med mappe som device 8.
+- Runde 12 (chunk-load testes i VICE — ikke gennemført endnu): gen-chunks.py laver nu også en
+  rigtig d64 via c1541 (VICE 3.9 nægter at montere en mappe som drev), og run.sh har fået et
+  femte argument til drev. Loaderen i main.c (106 LOAD + REU-stash) og kernal.s (SETLFS/SETNAM/
+  LOAD-wrapper) er bygget; programmet viser "DATA MGL 001" = første LOAD fejlede. Fejlen er
+  indsnævret med probes: KERNAL lever (CHROUT kører), d64'en og filerne er fine (BASIC's egen
+  LOAD"L2D000",8,1 lykkedes uden fejlbesked), men seks asm-varianter (X/Y-bytte, sekundær 0/1,
+  logisk 0/1, uden SETLFS, ombyttet rækkefølge) fejler alle. Næste skridt: finde den forskel
+  mellem BASIC's LOAD-kald og wrapperens — måske KERNAL-indledt tilstand efter VICE's
+  "direct RAM injection"-autostart uden reset.

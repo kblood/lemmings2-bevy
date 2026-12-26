@@ -26,5 +26,5 @@ if [ ! -f build/assets.h ]; then
 fi
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=96 -Wall -Wno-char-subscripts $flags -Ibuild -Wa,-I"$RETRO/c64/run" -T link.ld -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s sound.s trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
+    -o "$out" main.c irq.s kernal.s sound.s trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
 echo "$out: $(stat -c %s "$out") bytes"
