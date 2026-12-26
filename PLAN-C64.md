@@ -702,3 +702,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   raster-taelleren paa ukendt vis).
 - Autotest-scriptets begivenheder er usikre i cyklusser indtil
   kalibrering: f-taelleren skal kalibreres mod rasterloeber.
+
+## Runde 43: AUTOTEST-validering droppet i headless VICE; fund logget
+
+- Kalibrering afsoerte: boot koster ca. 4,2-4,4M cyklusser (den doede
+  1541-transport giver vaeltende timeouts pr. koersel), sa frames-
+  baserede script-begivenheder landt paaskrifligt forskellige cyklus-
+  punkter pr. koersel. Script er nu tick-baseret (loop-iterationer).
+  Men loopet pacerer kun ca. 2 iterationer pr. 1,65M cyklusser i
+  VICE (ca. 40 raster/iteration mod ventede 4) - aarsagen er ikke
+  fundet; muligheder: IRQ-cost, wait_frames-semantik eller VICE-warp.
+  Histories-trip (strip) og T-markor afsoerte at loopet koerer men
+  at tilstandsskift ikke kan verificeres paalideligt her.
+- Konklusion: tilstandsautomaten (titel/banevalg/spil/pause) forbliver
+  kodt med AUTOTEST-script til test paa rig maskine/Ultimate; headless
+  VICE verificerer kun titel og boot. Alle debug-markoer er fjernet.
+- Nye tal: l2c64.prg 22083 byte, l2c64-test.prg 22035 byte.

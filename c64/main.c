@@ -222,6 +222,7 @@ static void colour_cells(u8 col, u8 row, u8 width, u8 rows, u8 screen, u8 third)
         }
 }
 
+
 static void flip(void)
 {
     u8 f = frames;
@@ -278,12 +279,14 @@ static u16 ganim;
 static u8 auto_key(u16 f)
 {
 #ifdef AUTOTEST
-    if (f == 80) return AC_START;
-    if (f == 120) return AC_RIGHT;
-    if (f == 160) return AC_START;
-    if (f == 220) return AC_PAUSE;
-    if (f == 260) return AC_PAUSE;
-    if (f == 300) return AC_REST;
+    /* tick = loop-iterationer, determinisk pr. koersel: boot-tiden
+       vaeltter af den doede 1541-transport og kan ikke bruges */
+    if (f == 10) return AC_START;
+    if (f == 20) return AC_RIGHT;
+    if (f == 30) return AC_START;
+    if (f == 40) return AC_PAUSE;
+    if (f == 45) return AC_PAUSE;
+    if (f == 50) return AC_REST;
 #endif
     (void)f;
     return 0;
@@ -331,7 +334,8 @@ int main(void)
     static const u8 shown[8] = { 1, 2, 3, 4, 5, 7, 8, 11 };
     u8 s, k;
     for (;;) {
-        u8 code = auto_key(frames);
+        static u16 tick;
+        u8 code = auto_key(tick++);
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
            joydev) giver tilfaeldige bit, saa kraev fire ens laesninger. */
@@ -437,12 +441,11 @@ int main(void)
             }
             draw_pic(A_1.frames[0], (u16)(20 + (ganim % 60)), 40);
             centred(0, "LEMMINGS 2 PA C64");
-            text(0, 22, "BANE ");
-            num(5, 22, (u8)(glevel + 1), 2);
-            text(8, 22, "TRIN ");
-            num(13, 22, (u8)(ganim / 8), 3);
-            text(0, 23, "EVNER 8  FIGURER 20");
-            text(0, 24, "P PAUSE  R FORFRA");
+            text(0, 23, "BANE ");
+            num(5, 23, (u8)(glevel + 1), 2);
+            text(8, 23, "TRIN ");
+            num(13, 23, (u8)(ganim / 8), 3);
+            text(0, 24, "EVNER 8  FIGURER 20");
             ganim++;
             if (code == AC_PAUSE) gstate = 3;
             if (code == AC_REST) ganim = 0;
