@@ -1231,3 +1231,11 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   senere turn/session naar alle ni er soelv eller bedre.
 - Fælde gentaget: uklemmet grep-moenster i kill-kæden draebte
   shellen (exit 143) igen; brug [x]-klemme paa alle moenstre.
+
+## Runde 119: level-piben verificeret igen
+
+- c64-level eksemplet koert fra c64/: build/levels.bin = 10 baner,
+  108027 byte (DATA_BYTES) - pipeline intakt; chunks-mappen findes.
+- Faldgrube noteret: eksemplet default'er dst til build/levels.bin
+  relativt CWD - skal koeres fra c64/ (rodets build/ findes ikke).
+- Astra worktree: 504 insatser uændret; fuld sweep: bane 1 koer.
