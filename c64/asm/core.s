@@ -17,7 +17,8 @@
 .equ ST_RATE,      12     /* u16 release_rate */
 .equ ST_ENTRANCES, 14     /* u16 antal indgange */
 .equ ST_STATE,     16     /* 0 = koerer, 1 = over */
-.equ ST_SIZE,      18
+.equ ST_GIVE,      18     /* one-based index, zero = no request */
+.equ ST_SIZE,      19
 
 /* Lemming-record: 16 byte: x(i16) y(i16) dir(i16) state(i16) frame(i16)
  * + fall(i16), turned, gone, 2 reserved bytes. */
@@ -59,6 +60,19 @@ clear_status:
     ldy #2
     lda #4
     sta (__rc2), y
+    rts
+
+.weak g_minutes
+.globl core_give
+core_give:
+    cpx #0x11
+    bne give_done
+    cmp core_state + ST_COUNT
+    bcs give_done
+    clc
+    adc #1
+    sta core_state + ST_GIVE
+give_done:
     rts
 
 .globl core_set_minutes
@@ -269,6 +283,25 @@ load_byte:
     bne hash_record
     inc changed
     jsr step
+    lda current + LEM_Y
+    cmp #184
+    bcc try_give
+    inc current + 13
+    bne save_tick
+try_give:
+    lda core_state + ST_GIVE
+    beq save_tick
+    sec
+    sbc #1
+    clc
+    adc remaining
+    cmp core_state + ST_COUNT
+    bne save_tick
+    lda current + LEM_STATE
+    bne save_tick
+    lda #0x11
+    jsr load_anim
+save_tick:
     jsr store_record
     lda current + 13
     bne hash_record
@@ -279,7 +312,9 @@ hash_record:
     dec remaining
     bne tick
 ticks_done:
-    rts
+    lda #0
+    sta core_state + ST_GIVE
+    jmp flush_digs
 
 hash_init:
     ldx #3

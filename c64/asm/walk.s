@@ -1,6 +1,6 @@
 /* Working record: x, y, dir, state, frame, fall (words), turned, gone.
  * For Classic 0 the terrain pointer is reconstructed from x,y at each
- * probe. No abilities, moving objects or catch in the thin walk path. */
+ * probe. No moving objects or catch in the thin walk path. */
 .include "layout.inc"
 .equ px, current
 .equ py, current + 2
@@ -16,6 +16,10 @@
 step:
     lda state
     beq step_walk
+    cmp #0x11
+    bne check_fall
+    jmp dig
+check_fall:
     cmp #0x40
     bne not_falling
     jmp fall_step
@@ -186,6 +190,7 @@ enter_fall:
 enter_walk:
     lda #0
     sta turned
+.globl load_anim
 load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
     sta anim_index
@@ -234,3 +239,43 @@ old_y: .space 2
 tries: .space 1
 anim_index: .space 1
 anim_buf: .space 16
+
+.section ".text", "ax", @progbits
+dig:
+    inc frame
+    lda frame
+    and #15
+    sta frame
+    and #7
+    bne dig_done
+    jsr queue_dig
+    beq dig_down
+    jmp enter_walk
+dig_down:
+    jsr down
+    lda #0
+    sta tries
+dig_probe:
+    ldx tries
+    clc
+    lda px
+    adc dig_dx,x
+    sta t_x
+    lda px+1
+    adc dig_hi,x
+    sta t_x+1
+    lda py
+    sta t_y
+    lda py+1
+    sta t_y+1
+    jsr solid_at
+    bne dig_done
+    inc tries
+    lda tries
+    cmp #5
+    bne dig_probe
+    jmp enter_fall
+dig_done:
+    rts
+dig_dx: .byte 0,1,2,254,255
+dig_hi: .byte 0,0,0,255,255
