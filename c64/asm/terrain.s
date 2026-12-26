@@ -172,3 +172,174 @@ so_word:
 .globl so_cache_at
 so_cache_at:
     .space 2
+/* Mask 8: hot_x=-8, dx=4, three rows of 0xff80. Apply after
+ * all steps so every lemming sees the same surface this tick. */
+dig_count: .space 1
+dig_x: .space 60
+dig_page: .space 60
+dig_y: .space 60
+rows_left: .space 1
+pixels_left: .space 1
+plane: .space 1
+.section ".text", "ax", @progbits
+.globl queue_dig
+queue_dig:
+    ldx dig_count
+    sec
+    lda current
+    sbc #4
+    sta dig_x,x
+    lda current+1
+    sbc #0
+    sta dig_page,x
+    sec
+    lda current+2
+    sbc #2
+    sta dig_y,x
+    inc dig_count
+    /* Steel probes at -4, 0, +4 span at most two 16-pixel cells.
+     * The two endpoints therefore cover the centre as well. */
+    lda dig_x,x
+    sta t_x
+    lda dig_page,x
+    sta t_x+1
+    jsr steel_at
+    bne steel_done
+    clc
+    lda t_x
+    adc #8
+    sta t_x
+    bcc steel_at
+    inc t_x+1
+steel_at:
+    lda current+2
+    lsr
+    lsr
+    lsr
+    tax
+    lda t_x+1
+    asl
+    asl
+    asl
+    asl
+    sta t_rlo
+    lda t_x
+    lsr
+    lsr
+    lsr
+    lsr
+    ora t_rlo
+    clc
+    adc rowlo,x
+    sta reu_addr
+    lda rowhi,x
+    adc #>REU_TILES
+    sta reu_addr+1
+    lda #2
+    sta reu_addr+2
+    lda #<so_res
+    sta reu_c64
+    lda #>so_res
+    sta reu_c64+1
+    lda #1
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    lda #0x91
+    sta reu_cmd
+    jsr reu_transfer
+    lda so_res
+steel_done:
+    rts
+.globl flush_digs
+flush_digs:
+    lda dig_count
+    bne stamp
+    rts
+stamp:
+    dec dig_count
+    ldx dig_count
+    lda dig_y,x
+    sta t_y
+    lda #0
+    sta t_y+1
+    lda #3
+    sta rows_left
+dig_row:
+    ldx dig_count
+    lda dig_x,x
+    sta t_x
+    lda dig_page,x
+    sta t_x+1
+    lda #9
+    sta pixels_left
+dig_pixel:
+    jsr erase_pixel
+    inc t_x
+    bne pixel_next
+    inc t_x+1
+pixel_next:
+    dec pixels_left
+    bne dig_pixel
+    inc t_y
+    dec rows_left
+    bne dig_row
+    jmp flush_digs
+
+erase_pixel:
+    lda t_y
+    cmp #192
+    bcs clipped
+    lda t_x+1
+    cmp #5
+    bcc inside
+    bne clipped
+    lda t_x
+    cmp #32
+    bcc inside
+clipped:
+    rts
+inside:
+    jsr solid_at
+    lda #0xff
+    sta so_cache_at
+    sta so_cache_at+1
+    lda #5
+    sta plane
+    lda #<so_word
+    sta reu_c64
+    lda #>so_word
+    sta reu_c64+1
+    lda #2
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    sta reu_addr+2
+    lda t_at
+    sta reu_addr
+    lda t_at+1
+    sta reu_addr+1
+erase_plane:
+    lda #0x91
+    sta reu_cmd
+    jsr reu_transfer
+    ldx #1
+erase_byte:
+    lda t_mask,x
+    eor #0xff
+    and so_word,x
+    sta so_word,x
+    dex
+    bpl erase_byte
+    dec reu_cmd
+    jsr reu_transfer
+    clc
+    lda reu_addr+1
+    adc #>PLANE_SIZE
+    sta reu_addr+1
+    bcc next_plane
+    inc reu_addr+2
+next_plane:
+    dec plane
+    bne erase_plane
+    rts

@@ -13,6 +13,8 @@ void core_set_minutes(void); /* laesser g_minutes, sat af C i main.c */
 
 /* Koer eet logisk pass. out[0] = aendrede lemminger, out[1] = status. */
 void core_pass(unsigned long *out);
+/* Giv evnen efter næste bevægelse, før hash. */
+void core_give(unsigned char lem_index, unsigned char skill);
 
 /* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
 unsigned long *core_status(void);

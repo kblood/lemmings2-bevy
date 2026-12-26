@@ -22,5 +22,18 @@ fn main() {
             reu[dst + j..dst + j + 2].copy_from_slice(&s.m.w(src + j as u32).to_le_bytes());
         }
     }
-    std::fs::write("c64/build/m1.reu", reu).unwrap();
+    if std::env::args().nth(1).as_deref() == Some("m3") {
+        use l2_sim::terrain::{NOT_SOLID, STEEL};
+        // One steel flag per tile. The 164-byte stride shares the asm row table.
+        for y in 0..24 {
+            for x in 0..82 {
+                let cell = s.cell(x * 16, y * 8);
+                reu[0x26700 + y as usize * 164 + x as usize] =
+                    u8::from(cell & (NOT_SOLID | STEEL) == STEEL);
+            }
+        }
+        std::fs::write("c64/build/m3.reu", reu).unwrap();
+    } else {
+        std::fs::write("c64/build/m1.reu", reu).unwrap();
+    }
 }
