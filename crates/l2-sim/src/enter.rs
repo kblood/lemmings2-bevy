@@ -34,7 +34,7 @@ impl Sim {
                 }
             }
             0x60..=0x6a => {
-                self.cells.iter_mut().for_each(|c| *c &= !MUSIC);
+                self.cells.clear_music();
                 self.clear_steer();
                 for i in 0..self.lems.len() {
                     if (0x60..=0x6a).contains(&self.lems[i].state) {
@@ -86,7 +86,7 @@ impl Sim {
             for i in 0..16 {
                 let (c, r) = (cx + i, cy + j);
                 if row & 0x8000 >> i != 0 && (0..self.cols as i32).contains(&c) && (0..self.rows as i32).contains(&r) {
-                    self.cells[r as usize * self.cols + c as usize] |= MUSIC;
+                    self.cells.or_at(r as usize * self.cols + c as usize, MUSIC);
                 }
             }
         }

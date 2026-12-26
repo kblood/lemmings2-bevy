@@ -115,7 +115,7 @@ impl Sim {
         match i {
             // Set up and read in the Classic tribe only.
             8 if !self.a.classic() => Vec::new(),
-            0 => self.cells[..self.cols * self.rows].iter().flat_map(|c| c.to_be_bytes()).collect(),
+            0 => self.cells.be_bytes(self.cols * self.rows),
             1..=5 => words(&self.planes.owned_slice(((i - 1) * PLANE) as u32, (self.cols * self.rows * 8) as u32)),
             7 => (0..self.entrances as u32 * 8).map(|k| self.m.b(at + k)).collect(),
             17 => self.bobs.iter().flat_map(|b| [b.x, b.y, b.anim, b.frame]).flat_map(i16::to_be_bytes).collect(),

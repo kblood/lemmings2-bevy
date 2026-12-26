@@ -68,8 +68,11 @@ impl Sim {
                             link = last;
                         }
                         let cell = ((y >> 3) as i32 + (k / w) as i32) * self.cols as i32 + (x >> 4) as i32 + (k % w) as i32;
-                        if let Some(c) = usize::try_from(cell).ok().and_then(|i| self.cells.get_mut(i)) {
-                            *c = if q.graphic == BITS_ONLY { *c } else { REDRAW | frame[k] as u32 } | q.bits | link;
+                        if let Ok(i) = usize::try_from(cell) {
+                            self.cells.update(i, |c| {
+                                let v = if q.graphic == BITS_ONLY { c } else { REDRAW | frame[k] as u32 };
+                                v | q.bits | link
+                            });
                         }
                     }
                 }
@@ -251,8 +254,8 @@ impl Sim {
         let Some(cells) = a.frames.get(f as usize) else { return };
         for (k, tile) in cells.iter().enumerate() {
             let at = ((y >> 3) as i32 + (k / a.w) as i32) * self.cols as i32 + (x >> 4) as i32 + (k % a.w) as i32;
-            if let Some(c) = usize::try_from(at).ok().and_then(|i| self.cells.get_mut(i)) {
-                *c = (*c | REDRAW) & 0xffff_fc00 | *tile as u32;
+            if let Ok(i) = usize::try_from(at) {
+                self.cells.update(i, |c| (c | REDRAW) & 0xffff_fc00 | *tile as u32);
             }
         }
     }
@@ -436,7 +439,7 @@ impl Sim {
     /// Holding or clicking the mouse button on a cannon, catapult or switch (`$c05a`).
     pub(crate) fn touch_object(&mut self, clicked: bool) {
         // The cell the mouse was over in the pass before (`$ad8` runs after the clicks).
-        let c = usize::try_from(self.pointed).ok().and_then(|i| self.cells.get(i)).copied().unwrap_or(0);
+        let c = usize::try_from(self.pointed).ok().and_then(|i| self.cells.get(i)).unwrap_or(0);
         if self.paused || self.a.classic() || c & 0x1800 != 0x1800 {
             return;
         }

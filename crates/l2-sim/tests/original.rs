@@ -73,7 +73,7 @@ fn maps_are_built_like_the_original() {
         let sim = Sim::build(a, l, 60);
         let want: Vec<u32> = grid["built"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap() as u32).collect();
         assert!(want.len() >= sim.cols * sim.rows, "level {i}");
-        let bad: Vec<_> = want.iter().zip(&sim.cells).enumerate().filter(|(_, (a, b))| (*a ^ *b) << 1 != 0).take(5).collect();
+        let bad: Vec<_> = want.iter().enumerate().filter(|(i, a)| (**a ^ sim.cells.get(*i).unwrap_or(0)) << 1 != 0).take(5).collect();
         assert!(bad.is_empty(), "level {i}: {bad:x?}");
     }
     eprintln!("124 levels checked");

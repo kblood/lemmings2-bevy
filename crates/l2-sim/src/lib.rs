@@ -26,7 +26,10 @@ pub mod lem;
 pub mod mem;
 mod motion;
 mod objects;
+pub mod cells;
 pub mod planes;
+
+use crate::cells::Cells;
 mod pour;
 mod projectile;
 pub mod state;
@@ -108,7 +111,7 @@ pub struct Sim {
     pub shown: Vec<u16>,
     /// The picture changed since the reader cleared this.
     pub changed: bool,
-    pub cells: Vec<u32>,
+    pub cells: Cells,
     /// Lemmings released so far.
     pub lems: Vec<Lem>,
     pub total: usize,
@@ -218,8 +221,8 @@ impl Sim {
 
     /// The same before the first step of the objects' animation.
     pub fn build(a: Arc<Assets>, level: Arc<Level>, total: usize) -> Sim {
-        let mut cells = level.cells.clone();
-        cells.resize(CELLS, 0);
+        let mut cells = Cells::from_slice(&level.cells);
+        cells.resize(CELLS);
         let (lo, hi) = (level.min_scroll, level.max_scroll);
         let mut s = Sim {
             m: Mem::new(a.prog.clone()),

@@ -85,6 +85,41 @@ fn main() {
         out.extend_from_slice(lv.title.as_bytes());
         if n == 0 {
             level0 = out[rec_start..].to_vec();
+            // RLE-variant til 6502: cellerne som loeb i stedet for raw
+            // (rodata er dyrt paa C64; PLAN-C64 runde 27).
+            let u16at = |b: &[u8], o: usize| u16::from_le_bytes([b[o], b[o + 1]]);
+            let cols = u16at(&level0, 0) as usize;
+            let rows = u16at(&level0, 2) as usize;
+            let ntile = u16at(&level0, 4) as usize;
+            let cs = 49 + ntile * 64;
+            let mut rle: Vec<u8> = Vec::new();
+            rle.extend_from_slice(&level0[..cs]);
+            let idxs: Vec<u16> = (0..cols * rows).map(|k| u16at(&level0, cs + k * 2)).collect();
+            let flgs: Vec<u8> = level0[cs + cols * rows * 2..cs + cols * rows * 3].to_vec();
+            let mut i = 0;
+            while i < idxs.len() {
+                let mut j = i;
+                while j + 1 < idxs.len() && idxs[j + 1] == idxs[i] {
+                    j += 1;
+                }
+                rle.extend_from_slice(&((j - i + 1) as u16).to_le_bytes());
+                rle.extend_from_slice(&idxs[i].to_le_bytes());
+                i = j + 1;
+            }
+            i = 0;
+            while i < flgs.len() {
+                let mut j = i;
+                while j + 1 < flgs.len() && flgs[j + 1] == flgs[i] {
+                    j += 1;
+                }
+                rle.push((j - i + 1) as u8);
+                rle.push(flgs[i]);
+                i = j + 1;
+            }
+            rle.extend_from_slice(&level0[cs + cols * rows * 3..]);
+            std::fs::create_dir_all("c64/rs/src/data").unwrap();
+            std::fs::write("c64/rs/src/data/level0.rle", &rle).unwrap();
+            println!("level0.rle: {} byte mod blob {} byte", rle.len(), level0.len());
         }
         println!(
             "bane {n}: {}x{} celler, {} fliser, {} placeringer, titel {:?}",

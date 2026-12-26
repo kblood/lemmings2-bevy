@@ -67,7 +67,7 @@ use l2_data::level::{Level, Placement};
 use l2_data::program::Program;
 use l2_sim::Input;
 
-const LEVEL0: &[u8] = include_bytes!("data/level0.bin");
+const LEVEL0: &[u8] = include_bytes!("data/level0.rle");
 const PROGBIN: &[u8] = include_bytes!("data/prog.bin");
 const STYLEBIN: &[u8] = include_bytes!("data/style.bin");
 
@@ -148,15 +148,28 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
         tiles.push(row);
     }
     let ncell = columns * rows;
+    // RLE: loeb af (antal u16, vaerdi) for flisindeks og (antal u8, vaerdi)
+    // for flag; se c64-level-eksemplet.
     let mut idx: Vec<u32> = Vec::with_capacity(ncell);
-    for _ in 0..ncell {
-        idx.push(r.u16() as u32);
+    while idx.len() < ncell {
+        let count = r.u16();
+        let v = r.u16() as u32;
+        for _ in 0..count {
+            idx.push(v);
+        }
     }
     let mut cells: Vec<u32> = Vec::with_capacity(ncell);
-    for (i, t) in idx.iter().enumerate() {
+    let mut i = 0;
+    while i < ncell {
+        let count = r.u8();
         let f = r.u8() as u32;
-        cells.push(*t | ((f & 1) << 30) | ((f & 2) << 29) | ((f & 4) << 28));
-        let _ = i;
+        for _ in 0..count {
+            if i < ncell {
+                let t = idx[i];
+                cells.push(t | ((f & 1) << 30) | ((f & 2) << 29) | ((f & 4) << 28));
+                i += 1;
+            }
+        }
     }
     let mut placements: Vec<Placement> = Vec::with_capacity(nplace);
     for _ in 0..nplace {

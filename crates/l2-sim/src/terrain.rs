@@ -75,7 +75,7 @@ impl Sim {
     }
 
     pub fn cell(&self, x: i16, y: i16) -> u32 {
-        usize::try_from(self.cell_at(x, y)).ok().and_then(|i| self.cells.get(i)).copied().unwrap_or(0)
+        usize::try_from(self.cell_at(x, y)).ok().and_then(|i| self.cells.get(i)).unwrap_or(0)
     }
 
     pub(crate) fn draw_all(&mut self) {
@@ -83,7 +83,7 @@ impl Sim {
     }
 
     fn draw_tile(&mut self, i: usize) {
-        let c = self.cells[i];
+        let c = self.cells.get(i).unwrap_or(0);
         let tile = self.a.style.tiles.get((c & 0x3ff) as usize).copied().unwrap_or([0; 32]);
         let at = i / self.cols * 8 * self.cols + i % self.cols;
         for y in 0..8 {
@@ -100,7 +100,7 @@ impl Sim {
 
     /// Background cell: only where nothing solid covers it (`$2004`).
     fn draw_behind(&mut self, i: usize) {
-        let tile = self.a.style.tiles.get((self.cells[i] & 0x3ff) as usize).copied().unwrap_or([0; 32]);
+        let tile = self.a.style.tiles.get((self.cells.get(i).unwrap_or(0) & 0x3ff) as usize).copied().unwrap_or([0; 32]);
         let at = i / self.cols * 8 * self.cols + i % self.cols;
         for y in 0..8 {
             let solid = self.planes.read((SOLID + at + y * self.cols) as u32);
@@ -124,17 +124,17 @@ impl Sim {
                     continue;
                 }
                 let i = i as usize;
-                if self.cells[i] & REDRAW != 0 {
-                    self.cells[i] &= !REDRAW;
-                    if self.cells[i] & NOT_SOLID != 0 { behind.push(i) } else { self.draw_tile(i) }
+                if self.cells.get(i).unwrap_or(0) & REDRAW != 0 {
+                    self.cells.set(i, self.cells.get(i).unwrap_or(0) & !REDRAW);
+                    if self.cells.get(i).unwrap_or(0) & NOT_SOLID != 0 { behind.push(i) } else { self.draw_tile(i) }
                 }
             }
         }
         behind.into_iter().for_each(|i| self.draw_behind(i));
         if core::mem::take(&mut self.steel_hit) {
             for i in 0..self.cols * self.rows {
-                if self.cells[i] & (REDRAW | NOT_SOLID) == REDRAW {
-                    self.cells[i] &= !REDRAW;
+                if self.cells.get(i).unwrap_or(0) & (REDRAW | NOT_SOLID) == REDRAW {
+                    self.cells.set(i, self.cells.get(i).unwrap_or(0) & !REDRAW);
                     self.draw_tile(i);
                 }
             }
@@ -226,9 +226,9 @@ impl Sim {
         for j in 0..rows.max(0) {
             for i in 0..cols.max(0) {
                 let at = ((y >> 3) + j) * self.cols as i32 + (x >> 4) + i;
-                if let Some(c) = usize::try_from(at).ok().and_then(|i| self.cells.get_mut(i)) {
-                    if *c & (NOT_SOLID | STEEL) != 0 {
-                        *c |= REDRAW;
+                if let Ok(i) = usize::try_from(at) {
+                    if self.cells.get(i).unwrap_or(0) & (NOT_SOLID | STEEL) != 0 {
+                        self.cells.or_at(i, REDRAW);
                         self.steel_hit = true;
                     }
                 }
@@ -241,12 +241,12 @@ impl Sim {
         let (c, r) = (self.cols, self.rows);
         for x in 0..c {
             for y in [0, 1, r - 2, r - 1] {
-                self.cells[y * c + x] = 0;
+                self.cells.set(y * c + x, 0);
             }
         }
         for y in 0..r {
-            self.cells[y * c] = 0;
-            self.cells[y * c + c - 1] = 0;
+            self.cells.set(y * c, 0);
+            self.cells.set(y * c + c - 1, 0);
         }
         debug_assert!(self.cells.len() == CELLS);
     }

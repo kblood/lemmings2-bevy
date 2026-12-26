@@ -35,7 +35,7 @@ fn main() {
     let start = Sim::new(Arc::new(Assets::load(&src, prog, level.style).unwrap()), level, 60);
     // Cells of liquid kind 0 are the exits.
     let exits: Vec<_> = (0..start.cells.len())
-        .filter(|&i| start.cells[i] & 0x1800 == 0x1000 && start.cells[i] >> 22 & 63 == 0)
+        .filter(|&i| start.cells.get(i).unwrap_or(0) & 0x1800 == 0x1000 && start.cells.get(i).unwrap_or(0) >> 22 & 63 == 0)
         .map(|i| ((i % start.cols * 16 + 8) as i32, (i / start.cols * 8 + 4) as i32))
         .collect();
     let until = Instant::now() + Duration::from_secs(args[1] as u64);
