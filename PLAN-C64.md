@@ -1250,3 +1250,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   (wrap som i originalen) eller en tabel over 672 pixel-raekker.
 - Notat til merge-tidspunktet: ret solid_at's row-beregning til
   pixel-domænet; paritetskørslen afslører afvigelsen uanset.
+
+## Runde 132: overdragelsesnote til naeste session
+
+1. Læs /tmp/solve-full.log: fuldført sweep = FULL_SWEEP_DONE +
+   medalje pr. bane; kriterie 71 afkrydses kun naar alle ti er
+   soelv eller bedre (definition: runde 84). Genkør baner under
+   soelv med hoeere budget (300 s var insufficient for bane 1/2).
+2. Fusionér Astra-worktree-grenen t3/c64-walk-parity-m1 naar
+   m1.c-pariteten i VICE matcher guldfilen linje for linje; ret
+   solid_at row-domæne til pixel-raekker (runde 122) ved fusion.
+3. Kriteria 62 og 63 ordlyd afventer brugerens bekræftelse
+   (forslag i runde 80).
+4. Scroll.c parkeret med bisect-fund (runde 103); scrolling testes
+   i M2-produktionskoden.
+5. C64U-testsekvenserne ligger i c64/ultimate-test.md (kriteria
+   66/67/68 kræver den fysiske maskine).
