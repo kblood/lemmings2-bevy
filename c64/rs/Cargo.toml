@@ -8,7 +8,6 @@ edition = "2021"
 crate-type = ["staticlib"]
 
 [dependencies]
-l2-sim = { path = "../../crates/l2-sim", default-features = false }
 
 [profile.release]
 lto = true
