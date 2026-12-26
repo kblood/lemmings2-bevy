@@ -181,3 +181,12 @@ Loopet stopper først, når alle er testet og afkrydset:
   logisk 0/1, uden SETLFS, ombyttet rækkefølge) fejler alle. Næste skridt: finde den forskel
   mellem BASIC's LOAD-kald og wrapperens — måske KERNAL-indledt tilstand efter VICE's
   "direct RAM injection"-autostart uden reset.
+- Runde 13 (vector-retten): KERNAL-vektorerne blev taget forkortet: $FFBD er SETMSG og $FFD5
+  er CHRIN — de rigtige er SETNAM = $FFC3 og LOAD = $FFDB (BASIC brugte de rigtige, derfor
+  virkede BASIC's LOAD). Med retten i kernal.s og /tmp-kilderne vender probe 10: A/B/C OK.
+  Hovedprogrammet bygger og loader nu alle 106 chunks uden LOAD-fejl, men REU-magi-tjekket
+  fejler ("DATA MGL 200"): de loadede bytes lander ikke hvor antaget, eller filernes indhold
+  er tomt. warp er ikke skyld (test uden warp), og RAM-scan verifikationen er utroværdig
+  (profilen matcher sin egen kode). Næste skridt: pålidelig verifikation af chunk-filernes
+  indhold/landingssted — fx KERNAL CHROUT-hexdump med cursor, eller udskift c1541 med en
+  egen d64-skriver hvis filerne er tomme.

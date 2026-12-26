@@ -12,8 +12,8 @@ k_namload:
         lda     k_flen
         ldx     k_fname           ; X = lav byte af pointer
         ldy     k_fname+1         ; Y = høj byte
-        jsr     $ffbd             ; SETNAM: A = længde, YX = pointer
-        jsr     $ffd5             ; LOAD; carry sat ved fejl
+        jsr     $ffc3             ; SETNAM: A = længde, YX = pointer
+        jsr     $ffdb             ; LOAD; carry sat ved fejl
         bcc     .lok
         lda     #1
         rts
