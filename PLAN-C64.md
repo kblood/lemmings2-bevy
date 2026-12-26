@@ -1292,3 +1292,13 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Brugerafgoeringer afventer: ordlyd for kriterie 62 og 63
   (forslag i runde 80) samt fysisk C64U til kriterie 66/67/68.
 - Næste session: foelg overdragelsesnoten i runde 132.
+
+## Runde 205: M1 fusioneret (b116e3f); paritet genverificeres
+
+- Astras gren t3/c64-walk-parity-m1 fusioneret: 74d0b54 med 12 filer
+  (core.s, walk.s, terrain.s, reu.s, layout.inc, core.h, reu.h,
+  test/m1.c, test/m1.sh, m1reu.rs, mem.rs): 610 insatser/98 slettet.
+- PLAN-konflikt (sidste sektion) loest ved at beholde begge:
+  Astras runde 73 foerst, derefter vore runder 74-204b.
+- test/m1.sh koeres nu i baggrunden (/tmp/m1verify.log, slutmarkoer
+  M1VERIFY_DONE) som uavhaengig verifikation af 1000/1000 paritet.
