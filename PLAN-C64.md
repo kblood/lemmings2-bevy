@@ -977,3 +977,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   terræn) med krav om saved>0 + medal paa bane 0 i 120 s og lokal
   commit. Barnet arbejder i shared checkout; min heuristics commit
   er basen.
+
+## Runde 63: VICE-monitor-automatisering er ikke mulighed her
+
+- x64sc her (/usr/bin/x64sc, systempackage) har ingen help-tekst og
+  ingen monitor-kommandokanal via stdin pipe (bekraeftet tidligere:
+  -monitor + piped kommandoer giver ingen disassembler-output).
+- Astra-spec paritetsdel 4's monitor-trin (breakpoint ved
+  test_done + RAM-dump via monitor) kan derfor ikke koeres her;
+  erstattes af det provene channel: autoplay-PRG skriver resultatet
+  som skerm-tekst via egen skriver, og VICE -exitscreenshot +
+  PIL-laesning giver vaerdien (probt med title-skerm og simprobe).
+- RAM-dump-alternativ i samme anda: PRG'en kan skrive resultater til
+  faste RAM-adresser OG spejle dem til skerm-tekst; begge kan
+  verificeres uafhængigt af hinanden.
