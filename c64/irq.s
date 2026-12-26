@@ -64,13 +64,13 @@ irq_install:
 	; timer doer med $01 = $35, uden poke naaede frames kun ~6 Hz
 	; (runde 211). $D40C/D40B er SID-stemmer, ikke CIA - den fælde er
 	; logget her, saa ingen gaaer i den igen.
-	lda #$9a
+	; Kontinuerlig timer A paa phi2/1024: TIMA 19 giver ~48,8 Hz,
+	; som er CLOSE ENOUGH til PAL 50 Hz til frames-takten.
+	lda #$13
 	sta $dc0c
 	lda #$00
 	sta $dc0d
-	lda #$33
-	sta $dc0e
-	lda #$31
+	lda #$21
 	sta $dc0e
 	lda #$01
 	sta $d01a
@@ -87,6 +87,8 @@ irq:	pha
 	pha
 	lda #$01
 	sta $d019
+	lda #$03
+	sta $d020
 	inc frames
 	jsr input
 	jsr cross

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "core.h"
+#include "reu.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -29,12 +30,12 @@ void irq_install(void);
 void blit(void);
 
 /* ---------- skærm, som i mosefolket ---------- */
-#define SCREEN_A 0xCC00
-#define BITMAP_A 0x2000
-#define SCREEN_B 0x8C00
-#define BITMAP_B 0x4000
-#define SPRITE_A 0xCBC0
-#define SPRITE_B 0x8BC0
+#define SCREEN_A 0x7C00
+#define BITMAP_A 0x8000
+#define SCREEN_B 0x7C00
+#define BITMAP_B 0x8000
+#define SPRITE_A 0x7E00
+#define SPRITE_B 0x7E00
 #define FIELD_H 176
 
 static u8 *buf;            /* bitmappen der tegnes i (skjult) */
@@ -43,20 +44,15 @@ static u16 rowofs[200];
 
 static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
 {
-    P16(0xDF02) = (u16)c64;
-    P16(0xDF04) = (u16)addr;
-    P8(0xDF06) = (u8)(addr >> 16);
-    P16(0xDF07) = len;
-    P8(0xDF0A) = 0;
-    __asm__ volatile("" ::: "memory");   /* oversætteren må ikke flytte skrivninger forbi overførslen */
-    P8(0xDF01) = cmd;
-    __asm__ volatile("" ::: "memory");
-    /* REU'en er optaget under DMA: en naeste kommando bliver
-       ignoreret. Affvent her, saa loeb af transferlaenkken er færdig. */
-    {
-        volatile int i;
-        for (i = 0; i < 4000; ++i) __asm__ volatile("" ::: "memory");
-    }
+    /* Bruger den asm reu_transfer fra reu.s (samme som m1/speed):
+       C-udgaven af registersekvensen virkede ikke i main (runde 222). */
+    reu_cmd = cmd;
+    reu_c64 = (unsigned)c64;
+    reu_addr[0] = (unsigned char)(addr & 0xFF);
+    reu_addr[1] = (unsigned char)((addr >> 8) & 0xFF);
+    reu_addr[2] = (unsigned char)((addr >> 16) & 0xFF);
+    reu_len = len;
+    reu_transfer();
 }
 #define STASH 0x90 /* C64 -> REU */
 #define FETCH 0x91 /* REU -> C64 */
@@ -234,16 +230,28 @@ static u8 gstate;
 
 static void flip(void)
 {
-    u8 f = frames;
-    while (frames == f) ;
+    /* frames kan doede (runda 224): pacing paa ren cykelspin i
+       stedet; CIA/raster-IRQ skal genoplivees, foer animationstakt
+        kan stoettes paa frames igen. */
+    {
+        unsigned int spin;
+        for (spin = 0; spin < 2400; ++spin) { volatile u8 v = (u8)spin; (void)v; }
+    }
     /* C64: $01 bit 1-0 = video (11 = bitmap), bit 3-2 = RAM-bank.
        Titel/menu tegner i charset; spillet i bitmap $2000/$4000. */
+    /* Enkelt skærmbuffer (kriterie 63): bitmap i HIRAM $8000-$9FFF,
+       bank 10 + video 11; char (titel/menu) med bank 00. */
+    {
+        static u8 dbg6[4];
+        extern unsigned char g_stage;
+        dbg6[0] = 0x80 | 0x50; dbg6[1] = 5; dbg6[2] = 0; dbg6[3] = 0;
+        reu(STASH, dbg6, 0x7e600, 4);
+    }
     if (gstate >= 2)
-        P8(0x01) = (u8)((P8(0x01) & 0xF0) | 0x03 | (back ? 0x04 : 0x00));
+        P8(0x01) = (u8)((P8(0x01) & 0xF0) | 0x0B);
     else
         P8(0x01) = (u8)((P8(0x01) & 0xFC) | 0x00);
-    back ^= 1;
-    buf = (u8 *)(back ? BITMAP_B : BITMAP_A);
+    buf = (u8 *)BITMAP_A;
 }
 
 static void wait_frames(u8 n)
@@ -252,7 +260,7 @@ static void wait_frames(u8 n)
     (void)n; return; /* pacing parkeret: testloop koer frit */
 #endif
     u8 f;
-    for (; n; --n) { f = frames; while (frames == f) ; }
+    for (; n; --n) flip();
 }
 
 static void video_init(void)
@@ -294,6 +302,7 @@ static inline void sei(void) { __asm__ volatile("sei"); }
 static inline void cli(void) { __asm__ volatile("cli"); }
 unsigned char g_minutes;
 unsigned char g_dbg;
+unsigned char g_stage;
 static unsigned long m1out[2];
 static unsigned char gcore;
 static unsigned char g_gen;
@@ -361,7 +370,7 @@ int main(void)
     P8(0x01) = 0x35 | 0x20;              /* I/O, HIRAM til bitmap-B */
     if (!c) note_len = 11;
     video_init();
-    irq_install();
+    /* irq_install(); */
     wait_frames(10);                     /* musens taellere falder til ro, foer de bliver troet */
     /* titelskaerm: foerste billede af otte animationer, og den foerste gaar */
     static const u8 shown[8] = { 1, 2, 3, 4, 5, 7, 8, 11 };
@@ -369,6 +378,7 @@ int main(void)
     for (;;) {
         static u16 tick;
         u8 code = auto_key(tick++);
+        g_stage = 4;
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
            joydev) giver tilfaeldige bit, saa kraev fire ens laesninger. */
@@ -526,6 +536,12 @@ int main(void)
                     mir[27] = 0x55;
                     mir[29] = (u8)(g_dbg ? 0x5A : 0x59);
                     mir[28] = 0; mir[30] = P8(0x01); mir[31] = back;
+                    {
+                        static u8 pat[32];
+                        int z;
+                        for (z = 0; z < 32; ++z) pat[z] = (u8)z;
+                        reu(STASH, pat, 0x7c000, 32);
+                    }
                     reu(STASH, mir, 0x7c000, 32);
                 }
                 text(0, 24, "SAV ");
@@ -564,13 +580,26 @@ int main(void)
         {
             static u8 hist[256];
             static u16 hi;
+            g_stage = 1;
             if (hi < 256) {
                 hist[hi] = (u8)(0x80 | (gstate & 15) | ((g_gen << 4) & 0x70));
                 hi++;
                 reu(STASH, hist, 0x7e000, hi * 1);
+                {
+                    static u8 dbg4[4];
+                    dbg4[0] = (u8)(0x80 | (tick & 0x7F));
+                    
+                    dbg4[1] = g_stage;
+                    dbg4[2] = (u8)hi;
+                    dbg4[3] = frames;
+                    g_stage = 2;
+                reu(STASH, dbg4, 0x7e400, 4);
+                }
             }
         }
         flip();
+        g_stage = 3;
+        reu(STASH, dbg4, 0x7e500, 4);
         wait_frames(4);
     }
 }

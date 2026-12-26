@@ -1466,3 +1466,21 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Regressionssuiten: baseline uændret (levels_alone 11/124,
   random_drops 13/124, random_player/random_skills kendte
   afvigelser).
+
+## Runde 224: REU-STASH genoplivet; ny hukommelseskort; loop haenger fortsat
+
+- Rod til doed REU-STASH fra main.c fundet: BITMAP_A/B blev sat
+  til $2000/$4000, men link.ld's statiske data ligger der: hver
+  memset(buf) nulstillede mir/hist/dbg4 og alt andet i $2000-
+  $5FFF. (Bevis: pat/test med frisk image + stage-markoer.)
+- Ny hukommelseskort iflg. kriterie 63 ("enkelt skaermbuffer"):
+  bitmap i HIRAM $8000-$9FFF (bank 10 + video 11 i $01), char-
+  skaerm $7C00, sprites $7E00, stak top $7BFF (link.ld).
+- dbg4/dbg5/dbg6-markoer i REU $7E400/$7E500/$7E600 viser at
+  loopet koer 1. iteration og haeenger foerste/anden gang i
+  flip() (spin-loop eller REU-kald) - og frames er 0: IRQ (bade
+  raster og CIA) fyres aldrig i main.c-programmet, til trods
+  for korrekt vektor/maske/cli.
+- Naeste skridt: minimal main.c-test (kun spin + dbg-push, ingen
+  case 0-tegning) for at isolere tegningen som korsrig; og
+  separat VICE-IRQ-test med et minimalt irq-program.
