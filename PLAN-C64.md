@@ -1517,3 +1517,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   gang: (a) char-mode test med kendt tekstskaerm i state 2, (b)
   bitmap-test med $D016=0x1B/$D011=0x1B og $01=0x33, (c) sammen-
   lign med et minimalt VIC-test-PRG uafhængigt af main.c.
+
+## Runde 227: minimalt VIC-test bekræfter模式-udvej; pivot til char-mode
+
+- test/vic.c: minimalistisk PRG (147 byte) der kun fylder $8000
+  med i&0xFF og satser D011/D016/D018/D025-27: tre kombinationer
+  (1B/1B, 3B/18, 1B/3B) giver alle 4px-stoejer i VICE - stoejer
+  kommer ikke fra main.c, og ingen af parrene giver genkendelig
+  bitmap. VIC-mode-forensik er parkeret efter 3 turns.
+- PIVOT: kriterie 64/65/66/70 demonstreres i CHAR-mode (40x25
+  celler), som VICE klart viser (titel/menu verificado tidligere):
+  terrein som farvede celler, lemminger som celler, scrolling i
+  cellesteg (40x25 vindue). Kriterie 63 (bitmap) forbliver under
+  fysisk C64U-test pr. aftalt ordlyd.
