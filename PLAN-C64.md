@@ -818,3 +818,25 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Næste skridt: maerking af single-buffer + heap-disciplin i main.c/
   linker, og afproevning af d' på C-grænsen (r_setup som extern C-
   funktion i en sektion, ikke rust inline(never)).
+
+## Runde 51: probe-VERSE i VICE er umulige med nuvaerende layout
+
+- z50/z51 korer blaa skaerm i VICE: ikke en VICE-fejl (baseline
+  l2c64.prg giver indhold med samme kommando), men paakoersel:
+  hojen starter i $5800 (lib.rs HEAP_START) mens .text i
+  link-probe.ld loeber til $C233 (47.654 byte fra $080d): forste
+  alloc oever skriver text. Proeven kan altsaa aldrig vaere goer med
+  fuld text.
+- --features probe,thin giver stadig .text = 47.654: thin har effect
+  ZERO paa text (konsistent med runde 30). Altsaa kan hoen ikke reddes
+  ved gating.
+- memtrace paa pc: peak 2.530.962 byte (Vec-baseret) er ikke
+  repraesentativt for C64-hoejen; CountAlloc-estimatet (~31K peak
+  inkl. alt) staar ved.
+- Konklusion: VICE-verifikation af sim-hash (kriterie 62/70) kaever
+  af voeggen selv: hoenvinduet skal foerst loese sig (d' + single
+  buffer + gfx-streaming fra REU), eller hoejen goeres om til REU-
+  stoette med linker-symbol __heap_start efter .text.
+- Næste skridt: single-buffer-omkobling i main.c (buffer pekere) +
+  gfx-rodata-streaming fra REU pr. frame (mosefolket-praesedens for
+  draw_field) og maaling af PRG-stoerrelsen.
