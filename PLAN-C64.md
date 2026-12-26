@@ -910,3 +910,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   rules-coren (f.eks. faerre states end de otte classic-skills
   kraever), (d) acceptere faerre end 10 baner/ingen lydeffekter
   (gaar ikke ud over text). goal.json sat til blocked indtil svar.
+
+## Runde 55: beslutning (a) - haandscrevet 6502 walk-core
+
+- Bruger valgte (a) efter vaeg-analysen i runde 54: en haandscrevet
+  6502 walk-core erstatter rust-coren (text-gulv ~46K); den er den
+  eneste vej under ~30K text og dermed ind under budgettet 57.344.
+- Omfang (foelges op i delrunder): walk-core = run_ticks/step/motion/
+  terrain i rust-coren; paritetsmael: host-hash for bane 0 walk-only
+  0x27c2936e (PC-reference, runde 26) skal genfindes.
+- ChatGPT stilles til raadighed via Codex-leverandoren i T3 Code
+  (codex-cli 0.180.0, logged in using ChatGPT): delegeerede
+  design-/review-opgaver kan køre paa den.
+- goal.json sat til active igen.
