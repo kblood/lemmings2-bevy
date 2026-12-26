@@ -1146,3 +1146,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   soegestop.
 - Plan: sweep 2-9 koer faerdig; baner under soelv genkoeres med
   hoeere intern budget (300 s) eller steeret policy.
+
+## Runde 85: sweep splittet i to parallele grene
+
+- Goal-turns koerer ~4 s reale; et serielt sweep over 8 baner ville
+  spise loopet. Sweep 1 (bane 1-9) draebt efter bane 1 (bronze) og
+  bane 2 startet; to nye grene sat i parallel: A = bane 2-4,
+  B = bane 5-9 (/tmp/solveA.log, /tmp/solveB.log, 150 s ydre /
+  60 s intern pr. bane). 32 kerner raekker til to solve-processer.
+- Faldegrdie: pkill -f med moenster der optraeder i den egen
+  kommandolinje draebte shellen (exit 143); brug [x]-klemme-
+  trick og kill paa pid.
