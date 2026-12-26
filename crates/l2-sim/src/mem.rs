@@ -45,7 +45,7 @@ impl Mem {
     pub fn b(&self, a: u32) -> u8 {
         match Mem::find(a) {
             Some((r, i)) => self.parts[r][i],
-            None => self.prog.u8(a as usize),
+            None => self.prog.u8(a),
         }
     }
 

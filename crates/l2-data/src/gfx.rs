@@ -147,13 +147,13 @@ impl Frame {
 }
 
 /// Offsets of the four banks inside the program.
-pub const BANK_PANEL: usize = 0x3ceba;
-pub const BANK_COMMON: usize = 0x51b30;
+pub const BANK_PANEL: u32 = 0x3ceba;
+pub const BANK_COMMON: u32 = 0x51b30;
 /// Shapes that remove terrain.
-pub const BANK_MASKS: usize = 0x597c0;
-pub const BANK_MENU: usize = 0x5a4c8;
+pub const BANK_MASKS: u32 = 0x597c0;
+pub const BANK_MENU: u32 = 0x5a4c8;
 
-pub fn program_bank(p: &Program, at: usize) -> Result<SpriteBank> {
+pub fn program_bank(p: &Program, at: u32) -> Result<SpriteBank> {
     SpriteBank::parse(p.tail(at))
 }
 
@@ -222,7 +222,7 @@ pub fn font_main(p: &Program) -> Result<Vec<Image>> {
 }
 /// Advance width of a character, space first.
 pub fn font_width(p: &Program, c: u8) -> usize {
-    p.u8(0xf554 + (c as usize).saturating_sub(32)) as usize
+    p.u8(0xf554 + c.saturating_sub(32) as u32) as usize
 }
 /// 8x9 characters, space to `z`, in panel colours.
 pub fn font_panel(p: &Program) -> Result<Vec<Image>> {
@@ -233,7 +233,7 @@ pub fn digits(p: &Program) -> Result<Vec<Image>> {
     (0..21).map(|i| planar(p.tail(0x4ec20 + i * 72), 0, 16, 9, 4, 2, 8, Mask::None)).collect()
 }
 /// Hardware sprite of 16 pixels width; `at` points at its control words.
-pub fn hw_sprite(p: &Program, at: usize, h: usize) -> Result<Image> {
+pub fn hw_sprite(p: &Program, at: u32, h: usize) -> Result<Image> {
     planar(p.tail(at + 4), 0, 16, h, 2, 2, 4, Mask::Zero)
 }
 
@@ -250,9 +250,9 @@ pub fn palette(d: &[u8], at: usize, n: usize) -> Result<Vec<Rgb>> {
 pub fn screen(d: &[u8], at: usize) -> Result<Image> {
     planar(d, at, 320, 200, 5, 8000, 40, Mask::None)
 }
-pub const SCREEN_MENU: usize = 0x38f8a;
-pub const SCREEN_MAIN: usize = 0x4292a;
-pub fn program_screen(p: &Program, at: usize) -> Result<Image> {
+pub const SCREEN_MENU: u32 = 0x38f8a;
+pub const SCREEN_MAIN: u32 = 0x4292a;
+pub fn program_screen(p: &Program, at: u32) -> Result<Image> {
     screen(&rnc::unpack(p.tail(at))?, 0)
 }
 

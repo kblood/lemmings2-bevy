@@ -11,9 +11,10 @@ pub struct Program {
 }
 
 const PACKED_SIZE: usize = 393_068;
+/// Program offsets are `u32`: on the 6502 `usize` is 16 bits, and the image is 393 KB.
 const CRC: u16 = 0x225c;
 /// Table of the lemmings' animations, 20 bytes per state: first frame, x and y offset, state (at 14).
-const ANIMS: usize = 0xb54c;
+const ANIMS: u32 = 0xb54c;
 
 impl Program {
     /// The program as it is in memory after its start-up, not as it is in the file.
@@ -38,14 +39,14 @@ impl Program {
             let plane = 2 * a.height;
             // The place counts pointers of 4 bytes.
             for (i, v) in [a.height, plane, plane * a.planes, 4 * a.left].into_iter().enumerate() {
-                let at = ANIMS + id * 20 + 6 + i * 2;
-                self.img[at..at + 2].copy_from_slice(&(v as u16).to_be_bytes());
+                let at = ANIMS + (id * 20 + 6 + i * 2) as u32;
+                self.img[at as usize..at as usize + 2].copy_from_slice(&(v as u16).to_be_bytes());
             }
         }
         // The skier and the roller in the air share pictures with those on the ground (`$280c`).
         for (from, to) in [(0x1e, 0x87), (0x0d, 0x88)] {
             let at = ANIMS + from * 20 + 6;
-            self.img.copy_within(at..at + 8, ANIMS + to * 20 + 6);
+            self.img.copy_within(at as usize..at as usize + 8, (ANIMS + to * 20 + 6) as usize);
         }
     }
 
@@ -116,32 +117,32 @@ impl Program {
     }
 
     /// Reads outside the image give 0, so a bad table index cannot stop the engine.
-    pub fn u8(&self, at: usize) -> u8 {
-        self.img.get(at).copied().unwrap_or(0)
+    pub fn u8(&self, at: u32) -> u8 {
+        self.img.get(at as usize).copied().unwrap_or(0)
     }
-    pub fn u16(&self, at: usize) -> u16 {
+    pub fn u16(&self, at: u32) -> u16 {
         (self.u8(at) as u16) << 8 | self.u8(at + 1) as u16
     }
-    pub fn s16(&self, at: usize) -> i16 {
+    pub fn s16(&self, at: u32) -> i16 {
         self.u16(at) as i16
     }
-    pub fn u32(&self, at: usize) -> u32 {
+    pub fn u32(&self, at: u32) -> u32 {
         (self.u16(at) as u32) << 16 | self.u16(at + 2) as u32
     }
-    pub fn bytes(&self, at: usize, n: usize) -> Result<&[u8]> {
-        bytes(&self.img, at, n)
+    pub fn bytes(&self, at: u32, n: usize) -> Result<&[u8]> {
+        bytes(&self.img, at as usize, n)
     }
     /// Everything from an offset on, for structures that know their own length.
-    pub fn tail(&self, at: usize) -> &[u8] {
-        self.img.get(at..).unwrap_or(&[])
+    pub fn tail(&self, at: u32) -> &[u8] {
+        self.img.get(at as usize..).unwrap_or(&[])
     }
 
     /// One of the 13 level banks: 0-11 are the tribes, 12 the practice levels.
-    pub fn level_bank(&self, bank: usize) -> Result<Vec<u8>> {
+    pub fn level_bank(&self, bank: u32) -> Result<Vec<u8>> {
         if bank > 12 {
             return err("no such level bank");
         }
-        rnc::unpack(self.tail(self.u32(0x37d98 + bank * 4) as usize))
+        rnc::unpack(self.tail(self.u32(0x37d98 + bank * 4)))
     }
 }
 

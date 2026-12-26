@@ -54,7 +54,7 @@ impl Level {
             }
         }
         // Size of the map in cells of 16x8 pixels, from the program's table of shapes.
-        let (columns, rows) = (prog.u16(0x1c248 + shape * 4) as usize, prog.u16(0x1c24a + shape * 4) as usize);
+        let (columns, rows) = (prog.u16(0x1c248 + shape as u32 * 4) as usize, prog.u16(0x1c24a + shape as u32 * 4) as usize);
         if columns * rows > CELLS || columns < 22 || rows < 24 {
             return err(format!("map of {columns}x{rows} cells"));
         }
@@ -84,7 +84,7 @@ impl Level {
 
     /// Level 0-119 = tribe x 10 + slot, 120-123 = practice levels.
     pub fn load(prog: &Program, index: usize) -> Result<Level> {
-        let bank = prog.level_bank(index / 10)?;
+        let bank = prog.level_bank((index / 10) as u32)?;
         Level::parse(bytes(&bank, index % 10 * RECORD, RECORD)?, prog)
     }
 }

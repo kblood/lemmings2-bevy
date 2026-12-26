@@ -6,8 +6,8 @@ use crate::prelude::*;
 /// PAL colour clock; Paula plays at clock / period.
 pub const PAULA_CLOCK: f64 = 3_546_895.0;
 
-const NOTES: usize = 0x38690;
-const PERIODS: usize = 0x14432;
+const NOTES: u32 = 0x38690;
+const PERIODS: u32 = 0x14432;
 
 #[derive(Clone, Debug, Default)]
 pub struct Effect {
@@ -24,8 +24,8 @@ pub fn load(src: &dyn Source, prog: &Program) -> Result<Vec<Effect>> {
         let (mut p, mut id) = (0, first);
         while d.get(p..p + 4) == Some(b"FORM") && id < out.len() {
             let body = Form::parse(&d[p..])?.chunk(b"BODY")?.data.iter().map(|&b| b as i8).collect();
-            let note = prog.u8(NOTES + id).max(1) as usize;
-            let period = prog.u16(PERIODS + 2 * (note - 1)).max(113);
+            let note = prog.u8(NOTES + id as u32).max(1) as usize;
+            let period = prog.u16(PERIODS + 2 * (note - 1) as u32).max(113);
             out[id] = Effect { rate: ((PAULA_CLOCK / period as f64) + 0.5) as u32, samples: body };
             p += 8 + be32(&d, p + 4)? as usize;
             id += 1;
