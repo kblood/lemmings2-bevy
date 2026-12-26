@@ -1239,3 +1239,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Faldgrube noteret: eksemplet default'er dst til build/levels.bin
   relativt CWD - skal koeres fra c64/ (rodets build/ findes ikke).
 - Astra worktree: 504 insatser uændret; fuld sweep: bane 1 koer.
+
+## Runde 122: review-notat til Astra: row()-domaene er pixel-raekker
+
+- terrain.rs: ROWS = 672 (pixel-raekker, originalens graense med
+  16-bit wrap): row(y) = y*cols*2 = y*164 naar 0 <= y < 672, ellers 0.
+  Min rowtab (24 indgange, cellerækker) dækkede forkert domaene;
+  Astra's omskrivning (cmp #2/#160 + rowlo/rowhi) er heller ikke
+  praecist 672-domænet - korrekt er y*164 med vogt paa 0..671
+  (wrap som i originalen) eller en tabel over 672 pixel-raekker.
+- Notat til merge-tidspunktet: ret solid_at's row-beregning til
+  pixel-domænet; paritetskørslen afslører afvigelsen uanset.
