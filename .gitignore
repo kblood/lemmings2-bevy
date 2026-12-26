@@ -27,4 +27,4 @@
 *.map
 /.pi/
 /out
-/out
+/c64/trial/rust6502/build/
