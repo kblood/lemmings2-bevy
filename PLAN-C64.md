@@ -220,7 +220,7 @@ Factarkitektur (alt verificeret i VICE med probe-programmer):
   C6 ...): et "CHKIN"- kald ind i midten af en vektor crashede proten (kun
   READY. paaskærmen). C64-KERNAL har ingen CHKIN-vektor; indkanalen sættes
   paa anden maade - uforklaret - næste skridt.
-* Flatpak-VICE's egen x64sc segfaulter under xvfb;可以使用 system-VICE.
+* Flatpak-VICE's egen x64sc segfaulter under xvfb; brug system-VICE i stedet.
 * "Filesystem Image Probe / Import GCR: Unknown GCR image version 48" i
   loggene drejer sig om PRG-autostart-proben, ikke om d64'en - støj.
 
