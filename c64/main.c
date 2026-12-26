@@ -51,6 +51,12 @@ static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
     __asm__ volatile("" ::: "memory");   /* oversætteren må ikke flytte skrivninger forbi overførslen */
     P8(0xDF01) = cmd;
     __asm__ volatile("" ::: "memory");
+    /* REU'en er optaget under DMA: en naeste kommando bliver
+       ignoreret. Affvent her, saa loeb af transferlaenkken er færdig. */
+    {
+        volatile int i;
+        for (i = 0; i < 4000; ++i) __asm__ volatile("" ::: "memory");
+    }
 }
 #define STASH 0x90 /* C64 -> REU */
 #define FETCH 0x91 /* REU -> C64 */
@@ -486,8 +492,6 @@ int main(void)
                     pset(lx, ly + 5, 2); pset(lx + 1, ly + 5, 2); pset(lx + 2, ly + 5, 2);
                 }
             }
-            pset(5, 5, 3); pset(6, 5, 3); pset(7, 5, 3); pset(5, 6, 3); /* diag: fast blob */
-            sei(); /* IRQ i REU-transfer haenger: luk af under core-region */
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
@@ -520,10 +524,9 @@ int main(void)
                     mir[25] = (u8)(pcount >> 8);
                     mir[26] = frames;
                     mir[27] = 0x55;
-                    mir[29] = g_dbg;
+                    mir[29] = (u8)(g_dbg ? 0x5A : 0x59);
                     mir[28] = 0; mir[30] = P8(0x01); mir[31] = back;
                     reu(STASH, mir, 0x7c000, 32);
-            cli();
                 }
                 text(0, 24, "SAV ");
                 num(4, 24, (u8)st[1], 2);
@@ -561,13 +564,11 @@ int main(void)
         {
             static u8 hist[256];
             static u16 hi;
-            sei();
             if (hi < 256) {
                 hist[hi] = (u8)(0x80 | (gstate & 15) | ((g_gen << 4) & 0x70));
                 hi++;
                 reu(STASH, hist, 0x7e000, hi * 1);
             }
-            cli();
         }
         flip();
         wait_frames(4);

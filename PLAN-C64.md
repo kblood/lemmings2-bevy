@@ -1440,3 +1440,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - $01-laesning i spejl giver 0 og flip()'s mode-write ser ikke
   ud til at slaegennem: naeste skridt er fuldscreen-blob i stoel
   2 for at skelne buf/blit-problem fra mode-bit-problem.
+
+## Runde 222: REU-STASH fra main.c dør tilsyneladende siden ~build47
+
+- Beviser: pat/mir-STASH (enhver længde, hver adresse, med og
+  uden sei/cli, med reu_wait) lander ikke i 0x7c000/0x7e100/
+  0x7e800/0x7e900, mens hist-STASH (ring) ser ud til at lande -
+  men ringens sekvens kan også være frossen siden ~lem16-run:
+  VICE skriver hele image tilbage ved exit, så mtime lyver.
+- speed.c/m1.c (asm reu_transfer) virker fortsat.
+- mistanke: noget i build45-47 (gstate-flytning/mode-flip/
+  mir-rettelser) eller writeback-semantikken; naeste skridt:
+  binærsøg mellem build44.prg (25779 byte) og build47.prg
+  (25801 byte) mod frisk genereret reu-image, og tjekke om
+  VICE overhovedet skriver uændrede sider tilbage.
+- reu_wait (4000-tums spin) er indbygget i C-reu() som
+  forsigtighed; kan ryddes ud når årsagen er fundet.
