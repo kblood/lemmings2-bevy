@@ -95,7 +95,7 @@ fn main()
     let dst = std::env::args().nth(1).unwrap_or_else(|| "c64/build/style.bin".into());
     std::fs::write(&dst, &out).unwrap();
     std::fs::create_dir_all("c64/rs/src/data").unwrap();
-    std::fs::write("c64/rs/src/data/style.bin", &out).unwrap();
+    std::fs::write("c64/rs/src/data/style.lz", &l2_data::lz::lz_pack(&out)).unwrap();
     println!("{dst}: {} byte (ogsaa skrevet til c64/rs/src/data/style.bin)", out.len());
 }
 

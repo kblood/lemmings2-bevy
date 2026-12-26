@@ -17,6 +17,7 @@ pub use alloc::{collections::BTreeSet, format, rc::Rc as Arc, string::{String, T
 
 
 pub mod gfx;
+pub mod lz;
 pub mod iff;
 pub mod level;
 pub mod mmd;

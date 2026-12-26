@@ -6,8 +6,7 @@ __basic_zp_start = 0x0002;
 __basic_zp_end = 0x0090;
 
 MEMORY {
-    ram (rw) : ORIGIN = 0x0801, LENGTH = 0xBFFF - 0x0801 + 1
-    ram2 (rw) : ORIGIN = 0xD040, LENGTH = 0xF7FF - 0xD040 + 1
+    ram (rw) : ORIGIN = 0x0801, LENGTH = 0xF7FF - 0x0801 + 1
     zp : ORIGIN = 0x0090, LENGTH = 0x0100 - 0x0090
 }
 
@@ -25,10 +24,10 @@ SECTIONS {
     .zp.data : { *(.zp.data) } > zp
     .zp.bss : { *(.zp.bss) } > zp
     .zp.noinit : { *(.zp.noinit) } > zp
-    .rodata : { *(.rodata .rodata.*) } > ram2
-    .data : { *(.data .data.*) } > ram
-    .bss : { *(.bss .bss.*) } > ram
-    .noinit : { *(.noinit) } > ram2
+    .rodata 0xDC00 : { *(.rodata .rodata.*) } > ram
+    .data 0xC220 : { *(.data .data.*) } > ram
+    .bss 0xC260 : { *(.bss .bss.*) } > ram
+    .noinit 0xC320 : { *(.noinit*) } > ram
 }
 
 OUTPUT_FORMAT {

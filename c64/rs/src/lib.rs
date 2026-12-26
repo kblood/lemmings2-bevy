@@ -24,6 +24,10 @@ use core::alloc::{GlobalAlloc, Layout};
 
 /// Starter i $5800 og vokser op til $8C00 (skerm B): 13 KB.
 const HEAP_START: u16 = 0x5800;
+/// Proeven har ikke braekker paa $8C00, saa hojken kan vaekse til $C000.
+#[cfg(feature = "probe")]
+const HEAP_END: u16 = 0xC000;
+#[cfg(not(feature = "probe"))]
 const HEAP_END: u16 = 0x8C00;
 
 struct Bump;
@@ -48,6 +52,24 @@ unsafe impl GlobalAlloc for Bump
     {
         /* bump: intet gendannes */
     }
+
+    /// Vekst paa placing: hvis blokken er loeben top, kan den vaekse paa
+    /// stedet - ellers spiser Vec-væksten hele hoejen.
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, new_size: usize) -> *mut u8
+    {
+        let old = l.size() as u32;
+        let want = new_size as u32;
+        let cur = CUR as u32;
+        if (p as u32) + old == cur && (p as u32) + want <= HEAP_END as u32 {
+            CUR = ((p as u32) + want) as u16;
+            return p;
+        }
+        let np = self.alloc(Layout::from_size_align_unchecked(new_size, l.align()));
+        if !np.is_null() {
+            core::ptr::copy_nonoverlapping(p, np, old as usize);
+        }
+        np
+    }
 }
 
 #[global_allocator]
@@ -67,9 +89,9 @@ use l2_data::level::{Level, Placement};
 use l2_data::program::Program;
 use l2_sim::Input;
 
-const LEVEL0: &[u8] = include_bytes!("data/level0.rle");
+const LEVEL0: &[u8] = include_bytes!("data/level0.lz");
 const PROGBIN: &[u8] = include_bytes!("data/prog.bin");
-const STYLEBIN: &[u8] = include_bytes!("data/style.bin");
+const STYLEBIN: &[u8] = include_bytes!("data/style.lz");
 
 struct Reader<'a>
 {
@@ -120,6 +142,7 @@ impl<'a> Reader<'a>
 fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
 {
     let mut r = Reader::new(d);
+    dbg(b'1');
     let columns = r.u16() as usize;
     let rows = r.u16() as usize;
     let ntile = r.u16() as usize;
@@ -139,6 +162,7 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
     let start_scroll = (r.i16(), r.i16());
     let min_scroll = (r.i16(), r.i16());
     let max_scroll = (r.i16(), r.i16());
+    dbg(b'2');
     let mut tiles: Vec<[u16; 32]> = Vec::with_capacity(ntile);
     for _ in 0..ntile {
         let mut row = [0u16; 32];
@@ -150,6 +174,7 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
     let ncell = columns * rows;
     // RLE: loeb af (antal u16, vaerdi) for flisindeks og (antal u8, vaerdi)
     // for flag; se c64-level-eksemplet.
+    dbg(b'3');
     let mut idx: Vec<u32> = Vec::with_capacity(ncell);
     while idx.len() < ncell {
         let count = r.u16();
@@ -158,6 +183,7 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
             idx.push(v);
         }
     }
+    dbg(b'4');
     let mut cells: Vec<u32> = Vec::with_capacity(ncell);
     let mut i = 0;
     while i < ncell {
@@ -171,6 +197,7 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
             }
         }
     }
+    dbg(b'5');
     let mut placements: Vec<Placement> = Vec::with_capacity(nplace);
     for _ in 0..nplace {
         placements.push(Placement {
@@ -181,6 +208,7 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
             down: r.i16(),
         });
     }
+    dbg(b'6');
     let n = r.u8() as usize;
     let title = String::from_utf8_lossy(r.bytes(n)).into_owned();
     let level = Level {
@@ -296,12 +324,42 @@ fn style_from_bin(d: &[u8], tiles: Vec<[u16; 32]>) -> l2_data::style::Style
 
 /// Kør bane 0 walk-only i `passes` pass og returner tilstandshashen, som
 /// memtrace på pc beregner (PLAN-C64 runde 24-26: sammenligneligt resultat).
+/// Koer `passes` pass med bane 0; `out` er to celler: [0] = heap forbrugt
+/// efter build, [1] = tilstandshashen. passes=0 bygger kun.
+extern "C" {
+    fn k_chrou();
+}
+
+/// Skriv et tegn via KERNAL, saa proben kan vise hvor langt den er kommen.
+fn dbg(b: u8)
+{
+    unsafe {
+        *(0x80 as *mut u8) = b;
+        k_chrou();
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn r_lz_probe(out: *mut u32)
+{
+    let v = l2_data::lz::lz_unpack(LEVEL0);
+    unsafe {
+        *out = v.len() as u32;
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn r_sim_run(passes: u16, out: *mut u32)
 {
-    let (level, tiles) = level_from_blob(LEVEL0);
-    let style = style_from_bin(STYLEBIN, tiles);
+    dbg(b'a');
+    let lb = l2_data::lz::lz_unpack(LEVEL0);
+    dbg(b'x');
+    let (level, tiles) = level_from_blob(&lb);
+    dbg(b'b');
+    let style = style_from_bin(&l2_data::lz::lz_unpack(STYLEBIN), tiles);
+    dbg(b'c');
     let prog = thin_program(PROGBIN);
+    dbg(b'd');
     let assets = l2_sim::Assets {
         prog: l2_sim::prelude::Arc::new(prog),
         style: l2_sim::prelude::Arc::new(style),
@@ -310,8 +368,12 @@ pub extern "C" fn r_sim_run(passes: u16, out: *mut u32)
         masks: l2_data::gfx::SpriteBank::default(),
     };
     let mut sim = l2_sim::Sim::new(l2_sim::prelude::Arc::new(assets), l2_sim::prelude::Arc::new(level), 60);
-    for _ in 0..passes {
-        sim.pass(&Input::default());
+    dbg(b'e');
+    unsafe {
+        *out = (CUR - HEAP_START) as u32;
+        for _ in 0..passes {
+            sim.pass(&Input::default());
+        }
+        *out.add(1) = l2_sim::state_hash(&sim);
     }
-    unsafe { *out = l2_sim::state_hash(&sim) };
 }

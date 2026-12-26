@@ -112,14 +112,21 @@ fn main() {
                 while j + 1 < flgs.len() && flgs[j + 1] == flgs[i] {
                     j += 1;
                 }
-                rle.push((j - i + 1) as u8);
-                rle.push(flgs[i]);
+                // loeb kan vaere over 255: del op, taellet er u8
+                let mut k = i;
+                while k <= j {
+                    let e = core::cmp::min(j, k + 254);
+                    rle.push((e - k + 1) as u8);
+                    rle.push(flgs[i]);
+                    k = e + 1;
+                }
                 i = j + 1;
             }
             rle.extend_from_slice(&level0[cs + cols * rows * 3..]);
             std::fs::create_dir_all("c64/rs/src/data").unwrap();
-            std::fs::write("c64/rs/src/data/level0.rle", &rle).unwrap();
-            println!("level0.rle: {} byte mod blob {} byte", rle.len(), level0.len());
+            std::fs::write("/tmp/l2rle.rle", &rle).unwrap();
+            std::fs::write("c64/rs/src/data/level0.lz", &l2_data::lz::lz_pack(&rle)).unwrap();
+            println!("level0.lz: {} byte (rle {} mod blob {})", std::fs::metadata("c64/rs/src/data/level0.lz").unwrap().len(), rle.len(), level0.len());
         }
         println!(
             "bane {n}: {}x{} celler, {} fliser, {} placeringer, titel {:?}",

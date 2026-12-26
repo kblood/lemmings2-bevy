@@ -204,49 +204,83 @@ impl Mem {
  *kun de tabeller kan med. Krogen er pc-only i tanke, men koster ingen
  *gren på 6502 når TRACE_ON er falsk.
  */
-static mut TRACE_ON: bool = false;
-#[cfg(not(target_pointer_width = "16"))]
-static mut TRACE_ADDRS: [u32; 16384] = [0; 16384];
-#[cfg(target_pointer_width = "16")]
-static mut TRACE_ADDRS: [u32; 4096] = [0; 4096];
-static mut TRACE_N: usize = 0;
+#[cfg(not(feature = "thin"))]
+mod trace {
+    static mut TRACE_ON: bool = false;
+    #[cfg(not(target_pointer_width = "16"))]
+    static mut TRACE_ADDRS: [u32; 16384] = [0; 16384];
+    #[cfg(target_pointer_width = "16")]
+    static mut TRACE_ADDRS: [u32; 4096] = [0; 4096];
+    static mut TRACE_N: usize = 0;
 
-/// Hvor mange adresser der kan optegnes; 16-bit-targeten tåler ikke 64 KB.
-const TRACE_CAP: usize = if cfg!(target_pointer_width = "16") { 4096 } else { 16384 };
+    /// Hvor mange adresser der kan optegnes; 16-bit-targeten tåler ikke 64 KB.
+    const TRACE_CAP: usize = if cfg!(target_pointer_width = "16") { 4096 } else { 16384 };
 
-fn trace_add(a: u32)
-{
-    unsafe {
-        if TRACE_ON {
-            let n = TRACE_N;
-            if n < TRACE_CAP {
-                TRACE_ADDRS[n] = a;
-                TRACE_N = n + 1;
+    pub fn add(a: u32) {
+        unsafe {
+            if TRACE_ON {
+                let n = TRACE_N;
+                if n < TRACE_CAP {
+                    TRACE_ADDRS[n] = a;
+                    TRACE_N = n + 1;
+                }
             }
         }
     }
+
+    /// Start optegningen af læste programadresser.
+    pub fn start() {
+        unsafe {
+            TRACE_ON = true;
+            TRACE_N = 0;
+        }
+    }
+
+    /// Stop og returner antallet optegnede adresser.
+    pub fn stop() -> usize {
+        unsafe {
+            TRACE_ON = false;
+            TRACE_N
+        }
+    }
+
+    /// Den i `i`'te optegnede adresse, kun meningsfuld mellem start og stop.
+    pub fn addr(i: usize) -> u32 {
+        unsafe { TRACE_ADDRS[i] }
+    }
+}
+
+#[cfg(feature = "thin")]
+mod trace {
+    pub fn add(_a: u32) {}
+    pub fn start() {}
+    pub fn stop() -> usize {
+        0
+    }
+    pub fn addr(_i: usize) -> u32 {
+        0
+    }
+}
+
+fn trace_add(a: u32)
+{
+    trace::add(a)
 }
 
 /// Start optegningen af læste programadresser.
 pub fn trace_start()
 {
-    unsafe {
-        TRACE_ON = true;
-        TRACE_N = 0;
-    }
+    trace::start()
 }
 
 /// Stop og returner antallet optegnede adresser (maks 16384).
 pub fn trace_stop() -> usize
 {
-    unsafe {
-        TRACE_ON = false;
-        TRACE_N
-    }
+    trace::stop()
 }
 
 /// Den i `i`'te optegnede adresse, kun meningsfuld mellem start og stop.
 pub fn trace_addr(i: usize) -> u32
 {
-    unsafe { TRACE_ADDRS[i] }
+    trace::addr(i)
 }

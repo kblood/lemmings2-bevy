@@ -465,3 +465,25 @@ Resultater på bane 60, 1000 pass:
 
 Naeste skridt: cells-i-REU-adgang + C64-`Assets` + Sim-instansiering i en
 VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
+
+## Runde 29: LZ-pakker, probe-infrastruktur og 64K-fundamentet
+
+- **lz-module** (`crates/l2-data/src/lz.rs`): LZ77 med tag-byte (0 = literal,
+  ellers maengde) og u16-offset; `lz_unpack` deler afkoder med 6502-siden.
+  Tre packer-/decoder-bug fandt via round-trip-test: selv-match (off 0),
+  fast start ved copy, og u8-index i pos-tabellen. Test groen.
+- **c64-level**: flag-loebe over 255 blev trunkeret til u8 - nu deler loebe
+  op. `level0.lz` 5497 byte (rle 6799, blob 11419); `style.lz` 1097 byte.
+- **mem.rs**: trace-tabellen (4 KB bss) gatet bag `thin` i et `trace`-modul.
+- **Proben** (`/tmp/simprobe.c` + `c64/link-probe.ld`): egen skriver til
+  skae rm-RAM $0400 og farve-RAM $D800 (rodata ligger paa $DC00 saa
+  KERNAL/CHROUT kan ikke goere skade); dbg-markoerer i `r_sim_run`;
+  `r_lz_probe` returnerer lz-længden.
+- **FUND (nøgle til næste runde)**: teksten er vokset til ~47.7 KB
+  ($080D-$C20B). Hoejen ($5800-$C000) ligger inden i teksten selv, saa
+  enhver Vec-vækst skriver over kode. 64K er ikke nok til hel programtekst
+  plus hoej i RAM: tekst skal ned (~35-40 KB) ved at gatete state-håndterere
+  som walk-only aldrig kalder, eller hoejen skal i REU.
+- Paritet: host-full = 27c2936e; host-thin afviger nu fordi bane 0 har en
+  kilde-indgang (state 3) som thin-stubbene ikke dækker. Referensen for
+  proben bliver host-thin-hashen for de samme features.

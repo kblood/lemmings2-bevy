@@ -43,6 +43,10 @@ fn run(prog: &Arc<Program>, src: &l2_data::source::Folder, level: &Arc<Level>, a
     addrs.extend((0..n).map(|i| mem::trace_addr(i)));
     let ground: u32 = s.planes.owned_slice(SOLID as u32, PLANE as u32).iter().map(|w| w.count_ones()).sum();
     let poshash = l2_sim::state_hash(&s);
+    // lem-dump: de foerste fem, saa thin og fuld kan sammenlignes pr. lem
+    for l in s.lems.iter() {
+        eprintln!("lem-dump: {} {} {} {}", l.x, l.y, l.state, l.frame);
+    }
     (n, s.lems.len(), s.counts[0], ground, poshash)
 }
 
@@ -77,6 +81,15 @@ fn main()
     eprintln!("baner: 0={:?} 1={:?}", Level::load(&full, 0).unwrap().title, Level::load(&full, 1).unwrap().title);
     let which: usize = std::env::var("LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
     let level = Arc::new(Level::load(&full, which).unwrap());
+    {
+        let mut kinds: Vec<i16> = Vec::new();
+        for pl in level.placements.iter() {
+            if !kinds.contains(&pl.kind) {
+                kinds.push(pl.kind);
+            }
+        }
+        eprintln!("placerings kinds: {kinds:?}");
+    }
 
     let mut addrs = Vec::new();
     let f = run(&full, &src, &level, &mut addrs);
