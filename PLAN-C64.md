@@ -1388,3 +1388,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Ring-historik ved 300M cyklus: (0,0)(1,0)(2,0)(2,1)(3,1)(2,1)
   (2,2)(2,3)(1,3)(2,3)(2,4)(3,4)(2,4)(2,5)(1,5): alle overgange
   i kriterie 67 forekommer. Kriterie 67 sat til [x].
+
+## Runde 216: sweep doede paa bane 7; to nye delegationer til Astra
+
+- /tmp/solve-full.log stops ved "=== bane 7 ===" uden slutmarkoer;
+  proces saetter ingen resultater for bane 7-9. Delresultater:
+  bane 1-5 Bronze (1-4/60), bane 6 None (0/60): kriterie 71 naar
+  ikke med nuvaerende policy.
+- Delegation 1 (worktree): forbedr solve-policy saaledes at bane
+  1+2 naar >= Silver inden 300 s/bane.
+- Delegation 2 (worktree): M3 skill 0x11 i c64/asm med paritet
+  mod crates/l2-sim/golden/passhash-level0-skill11.txt (runde 215).
