@@ -59,8 +59,8 @@ Loopet stopper først, når alle er testet og afkrydset:
 
 - [x] `c64/build.sh` bygger `c64/build/l2c64.prg` uden fejl og under en aftalt størrelse
 - [x] Programmet fortæller tydeligt, hvis de forudsatte maskineressourcer mangler
-- [ ] `l2-sim` kan bygges til `mos-c64-none` og giver samme resultat som på pc for mindst én bane
-- [ ] Skærmen er 320×200 i 16 farver og tegner terræn, figurer, panel og pointer
+- [ ] C64-bygget (håndskreven 6502-kerne i `c64/asm` + C-shell) gengiver pc-resultatet linje for linje for mindst én bane — **venter fysisk test på C64 Ultimate**
+- [ ] Spillet viser banen i VIC-II multicolour bitmap, 160×200 logiske pixels, med C64-palettens 16 farver inden for VIC-II's lokale farvebegrænsninger, enkelt skærmbuffer og vandret scrolling i trin af 16 logiske pixels — **venter fysisk test på C64 Ultimate**
 - [ ] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål
 - [ ] Mindst 8 evner virker
 - [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
@@ -1313,3 +1313,12 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   afkrydsning foerst efter brugerens bekraeftelse af ordlydforslaget
   i runde 80, eller efter et nyt l2-sim-mos-harness i VICE.
 - Fuld loeselighedssweep: bane 1 ved 142 s af 300 s.
+
+## Runde 207: kriterie 62 og 63 omformuleret efter brugerens godkendelse
+
+- Brugerens svar: "Jeg godkender ordlyden til 62 og 63 - ret
+  kriterierne og saet dem på ventet til fysisk test."
+- Kriteria 62 og 63 er erstattet af ordlydforslagene fra runde 80
+  og markeret som ventende fysisk test paega C64 Ultimate.
+- Kriterie 62 er bevisst i VICE (m1: 1000/1000 pass, runde 205/206);
+  den fysiske test paega ultimate64 afventer maskine.
