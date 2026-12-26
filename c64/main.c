@@ -338,18 +338,25 @@ static void char_view(void)
     if (!an) { ax = 160; ay = 160; } else { ax /= an; ay /= an; }
     camx = (ax >> 4) - 10; if (camx < 0) camx = 0; if (camx > 62) camx = 62;
     camy = (ay >> 4) - 6; if (camy < 0) camy = 0; if (camy > 29) camy = 29;
+    {
+        static const char hello[] = "HELLO";
+        int q;
+        colour_cells(18, 12, 5, 1, 0xA0, 1);
+        for (q = 0; q < 5; ++q)
+            P8(SCREEN_A + (u16)12 * 40 + 18 + q) = hello[q];
+    }
     for (cy = 0; cy < 24; ++cy)
         for (cx = 0; cx < 40; ++cx) {
             wx = camx * 16 + cx * 8; wy = camy * 16 + cy * 8;
             t_x = wx; t_y = wy; solid_at();
             sol = so_res;
-            if (!sol) { t_x = wx + 7; t_y = wy + 7; solid_at(); sol = so_res; }
-            colour_cells(cx, cy, 1, 1, 0xA0, sol ? 6 : 0);
+            colour_cells(cx, cy, 1, 1, 0xA0, sol ? 1 : 0);
         }
 #ifdef UNIFORM_TEST
     colour_cells(0, 0, 40, 25, 0xA0, 6);
 #endif
     colour_cells(0, 24, 40, 1, 0xA0, 1);
+    P8(0xD020) = 2;
     for (i = 0; i < 60; ++i) {
         lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8)) >> 3;
         ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8)) >> 3;
@@ -651,5 +658,13 @@ int main(void)
         g_stage = 3;
         reu(STASH, dbg4, 0x7e500, 4);
         wait_frames(4);
+#ifdef AUTOTEST
+        /* Lang soevn pr. iteration, saa VICE-snapshot rammer et
+           faerdigt billede (runde 229). */
+        {
+            unsigned int d;
+            for (d = 0; d < 60000; ++d) __asm__ volatile("" ::: "memory");
+        }
+#endif
     }
 }

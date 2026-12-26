@@ -1556,3 +1556,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Naeste skridt: hello-verdens-test + soerge for at case 2's
   D020/skrivninger faktisk koeres (break-veje?), og lem-cellers
   farve/char verificeres i spejl.
+
+## Runde 229: char_view's writes ses ikke; spejlscreen-RAM naeste skridt
+
+- Hello foer terrein + farve 1 + soevn pr. iteration: skoeermen
+  uenderet: 6 loodrette blauve soejler (celler 0-1, 6-9, 14-17,
+  22-25, 30-33, 38-39) i hele hoejden + blau ramme; alt andet
+  sort. Terraen farve 1 vs 6 goer ingen forskel => soejlerne
+  kommer ikke fra char_view's kolor.
+- mistanke: reu0.reu er stalt (c64-reu panicked i denne session,
+  /tmp/reugen10.log): solid_at laeser 0 overalt; og boot-skaerm-
+  rester maaske blandet ind.
+- Naeste skridt: (1) regenerate reu0.reu (fiks c64-reu-panic),
+  (2) spejl 16 byte af $0400 og $D800 til REU for at bevaere at
+  char_view's writes lander, (3) spejl et solid_at-udbytte.
