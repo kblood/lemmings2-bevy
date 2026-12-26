@@ -107,4 +107,17 @@ Loopet stopper først, når alle er testet og afkrydset:
   - "Rules shared with PC: whole numbers only, hash after each step" er dokumenteret gjort i et
     spil med Rust på 6502 — det er mosefolket, samme mønster som planen.
   Antigravity er deaktiveret som provider i T3 på N09, og ChatGPT findes ikke som provider;
-  grafikarbejde køres derfor med bevy-retros egne værktøjer medmindre brugeren aktiveret dem.
+  grafikarbejde køres derfor med bevy-retros egne værktøjer medmindre brugeren aktiveret dem.- Runde 3-4 (grafikvej): `c64-art`-eksemplet i `l2-data` skriver alle 122 lemming-animationer
+  (3133 tegninger) som farvenumre; `c64/gen.py` pakker dem til `assets.h` (fire pixel pr. byte).
+  Retter undervejs: hex-dump (255 er tre tegn), `Picture`-struct'erne uden initialisator,
+  bredder der ikke er delelige med 4 (2323 tegninger), og farver 4-7 der faldt gennem `v & 3`.
+  Otte animationer vises nu på titelskærmen i VICE (`c64/test/run.sh`, commit `4f9c39a`, `f579f70`).
+  Alle 3133 tegninger fylder 692 KB — kun de animationer de medfølgende baner bruger skal med.
+- Runde 5 (lyd, uafsluttet): fundet frem til lydoptagelse i VICE uden vindue:
+  - `+sound` slår lyden FRA (`Sound=0`); `-sound` tænder den. Autostart tænder warp, og warp
+    standser lydemuleringen medmindre `-soundwarpmode 1`.
+  - `-soundrecdev wav -soundrecarg <fil>` åbner optageren og skriver en gyldig WAV, men den
+    indeholder kun stilhed i vores afprøvninger — også for mosefolket's program og en ren
+    bip-program. Mosefolket's `build/sound.wav` (peak 6370) er optaget på anden måde.
+  - Næste forsøg: `-sounddev wav -soundarg` (skriver lydstrømmen som fil) med korrekt
+    program der faktisk spiller, eller optagelse via joystickudløser som i mosefolket.
