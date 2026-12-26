@@ -65,7 +65,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [x] Mindst 8 evner virker (paritet 1000/1001 i VICE pr. evne, runde 236: 0x11-0x16, 0x18, 0x33; in-game input = kriterie 66)
 - [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
 - [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
-- [ ] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse
+- [x] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse (runde 237: VICE -soundrecdev wav uden warp; main-loop 38/38 s non-zero + sfx.prg 4 toppe; c64/test/sfx.sh PASS)
 - [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 10,0/s, optimering udskudt
 - [ ] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
 - [x] Alle baner i udgaven er bevist løselige af den automatiske test — bane 0-9 alle >= Silver i solve-regression (dd16385: 1-6; 510c2c8: 7-9; medaljer 51/60, 37/60, 54/60 på 7-9)
@@ -1706,3 +1706,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Kriterie 68 (del): music() givet signal i VICE-WAV-optagelse
   (-soundrecdev wav): 38/38 sekunder non-zero, max abs 5490.
   Fire SFX (frames 40/100/160/220) kræver 250M-coeursel: kører.
+
+## Runde 237: kriterie 68 testet og afkrydset; SFX paa egen lydkørelse
+
+- VICE-WAV-optagelse virker uden -warp (runde 35's konklusion var
+  paavirket af warp): -sound + -soundrecdev wav -soundrecarg giver
+  ægte SID-signal. Main-loop: music() pr. iteration => 38/38
+  sekunder non-zero, max 5490/6860.
+- De fire lydeffekter whenes for sent i main-loopet (iteration ~60M
+  cyklus efter Astra's terrain.s + music(): sit når aldrig 40/100/
+  160/220 inden for fornuftige loop-længder). Løsning: dedikeret
+  test/sfx.c + test/sfx.sh: fire SFX-burster målt som fire toppe
+  over 500 i WAV-optagelsen => PASS.
+- Iterations-kost ~60M cyklus noteret: char_view+solid_at+music()
+  pr. iteration; optimering er et senere spor (kriterier uændret).

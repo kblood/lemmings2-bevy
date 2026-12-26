@@ -491,12 +491,26 @@ int main(void)
         static u16 tick;
         u8 code = auto_key(tick++);
         extern void music(void);
+        static u16 sit;
+        static u8 sfxcount;
+        ++sit;
+        /* Fire lydeffekter i raekkefoelge, saa optagelsen kan vise signal
+           (PLAN-C64 acceptkriterie 12: musik og fire lydeffekter). */
+        if (sit == 40) {
+            sfx = 1; ++sfxcount;
+        } else if (sit == 100) {
+            sfx = 2; ++sfxcount;
+        } else if (sit == 160) {
+            sfx = 3; ++sfxcount;
+        } else if (sit == 220) {
+            sfx = 4; ++sfxcount;
+        }
         music();
         g_stage = 4;
         g_state_dbg = gstate;
         {
             static u8 sb[4];
-            sb[0] = 4; sb[1] = frames; reu(STASH, sb, 0x7e100, 4);
+            sb[0] = 4; sb[1] = (u8)sit; sb[2] = sfxcount; sb[3] = (u8)(sit >> 8); reu(STASH, sb, 0x7e100, 4);
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
@@ -575,17 +589,6 @@ int main(void)
             }
             text(1, 21, "JOY");
             num(5, 21, jv, 2);
-        }
-        /* Fire lydeffekter i raekkefoelge, saa optagelsen kan vise signal
-           (PLAN-C64 acceptkriterie 12: musik og fire lydeffekter). */
-        if (frames == 40) {
-            sfx = 1;
-        } else if (frames == 100) {
-            sfx = 2;
-        } else if (frames == 160) {
-            sfx = 3;
-        } else if (frames == 220) {
-            sfx = 4;
         }
         if (code == AC_START) gstate = 1;
         if (code == AC_PLAY) { gstate = 2; gcore = 1; }
