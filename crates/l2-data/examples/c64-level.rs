@@ -25,6 +25,7 @@ fn main() {
     out.extend_from_slice(&b"L2".to_vec()); // magic, til checksum senere
     out.extend_from_slice(&(levels.len() as u16).to_le_bytes());
     for (n, lv) in levels.iter().enumerate() {
+        println!("level {} skills {:?} counts {:?}", n, lv.skills, lv.counts);
         let rec_start = out.len();
         // de fliser banen bruger, med numre
         let mut seen: Vec<u16> = Vec::new();

@@ -21,4 +21,5 @@ opt-level = "z"
 [workspace]
 
 [features]
+classic = ["l2-sim/classic"]
 probe = []

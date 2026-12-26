@@ -882,3 +882,31 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   baner paa pc).
 - Naeste skridt: verificer alle classic-baners skills, foerst saa
   classic-feature-gating i l2-sim og maaling af mos .text.
+
+## Runde 54: classic-feature ind; text-gulvet ~46K; voeggen eskaleret
+
+- Alle 10 classic-baner verificeret paa pc: samme otte skill-ids
+  (0x11-0x16, 0x18, 0x33). Feature classic = [] i l2-sim og
+  classic = ["l2-sim/classic"] i c64/rs: mod contact/pour/
+  projectile/swing/states_b gvet + kaldsteder (run_swings, contact,
+  swing_init) gvet. Bygger rent for mos-c64-none.
+- Maaling: mos .text classic = 45.950 mod 47.654 uden (kun -1.704
+  i probe-linket, fordi gc-sections allerede fjernede det meste);
+  men i et classic-game-link undgaar vi tilgode at linka states_b
+  m.m. ind (host 38.4K) - det er den reelle besparelse.
+- Tekst-gulv analys: r_sim_run 26.752 (walk-core + build inlined),
+  redraw 2.626, draw_tile 1.055, lz 917, memmove 1.062, alloc ~2K,
+  Mem::b 645, ~11K smaa symboler: ingen setup-chunk at swappe (r. 50
+  og 52), og walk-coren kan ikke gates yderligere uden at raere
+  classic' otte skills.
+- Endeligt regnestykke med alle aftalte loefte: 45.950 text +
+  0.5 rodata (gfx-stream) + 5.900 C + 5 hoej + 9 single buffer =
+  66.350 mod budget 57.344: ~9K for meget. Selv et budget helt op
+  til $EF00 (58.623) raekker ikke.
+- Eskalation: vaeggen er fundamental for denne rules-core. Valg
+  til bruger: (a) haandskriven 6502 walk-core (erstater rust-coren,
+  stoert arbejde men eneste vej under ~30K text), (b) genvejk C128/
+  banked code (bruger har afvist C128-mode), (c) scope-reduktion af
+  rules-coren (f.eks. faerre states end de otte classic-skills
+  kraever), (d) acceptere faerre end 10 baner/ingen lydeffekter
+  (gaar ikke ud over text). goal.json sat til blocked indtil svar.

@@ -118,6 +118,7 @@ impl Sim {
                     let p = r + 0x36;
                     let (x, y) = (self.m.w(p), self.m.w(p + 2) - 12);
                     let id = self.swings;
+                    #[cfg(not(feature = "classic"))]
                     self.swing_init(id, x, y, n - 4, p);
                     self.m.set(r + 6, id);
                     self.swings += 1;

@@ -19,6 +19,7 @@ use crate::prelude::*;
 use l2_data::{gfx, level::{CELLS, Level}, program::Program, source::Source, style::Style};
 use crate::prelude::Arc;
 
+#[cfg(not(feature = "classic"))]
 mod contact;
 mod enter;
 mod game;
@@ -31,8 +32,10 @@ pub mod planes;
 
 use crate::cells::Cells;
 #[cfg(not(feature = "thin"))]
+#[cfg(not(feature = "classic"))]
 mod pour;
 #[cfg(not(feature = "thin"))]
+#[cfg(not(feature = "classic"))]
 mod projectile;
 #[cfg(feature = "thin")]
 mod pour
@@ -146,6 +149,7 @@ mod projectile
 pub mod state;
 mod states_a;
 #[cfg(not(feature = "thin"))]
+#[cfg(not(feature = "classic"))]
 mod states_b;
 #[cfg(not(feature = "thin"))]
 mod surface;
@@ -160,6 +164,7 @@ impl Sim {
     }
 }
 mod step;
+#[cfg(not(feature = "classic"))]
 mod swing;
 pub mod terrain;
 

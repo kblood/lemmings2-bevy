@@ -245,6 +245,7 @@ impl Sim {
         self.drops.clear();
         loop {
             self.bobs.clear();
+            #[cfg(not(feature = "classic"))]
             self.run_swings();
             if !self.lems.is_empty() {
                 self.active = 0;
@@ -257,6 +258,7 @@ impl Sim {
                     (l.nx, l.ny) = (l.x, l.y);
                     if self.step(&mut l) {
                         (l.x, l.y) = (l.nx, l.ny);
+                        #[cfg(not(feature = "classic"))]
                         self.contact(&mut l);
                     }
                     self.burn(&mut l);

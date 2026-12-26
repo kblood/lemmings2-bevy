@@ -14,6 +14,7 @@ flate2 = "1"
 serde_json = "1"
 
 [features]
+classic = []
 default = ["std"]
 std = ["l2-data/std"]
 # thin: tommere stumper for pour og projectile, saaledes at walk-only-proeven
