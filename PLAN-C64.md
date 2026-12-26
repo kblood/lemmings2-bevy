@@ -408,3 +408,34 @@ Host-testerne uendret mod baseline (113/124; de kendte object-sprite-diffs).
 Naeste skridt: tag shown og Mem.parts til REU/vindue saaledes at Sim kan
 instansieres paa 6502 uden at loop over heap-budgettet, og koer en probe
 der instansierer Sim med level 1 og tegner et vindue.
+
+### Runde 23 - programmets fodaftryk maalt: 124 byte (turn 26)
+
+`crates/l2-sim/examples/memtrace.rs` kører bane 60 uden input (walk-only)
+og med Digger/Builder/Blocker givet undervejs, med en krog i `mem.rs`
+(`trace_start/trace_stop/trace_addr`) der optegner alle adresser læst via
+`Mem::b` uden for regionerne:
+
+* walk-only, 1000 pass: 2112 læsninger, **2 intervaller af 16 byte**
+  (0xb54c, 0xba4c).
+* med evner, 1000 pass: 3432 læsninger, **6 intervaller, 124 byte i alt**
+  (0x5cd6+12, 0xb104+8, 0xb54c+16, 0xb6a0+56, 0xb948+16, 0xba4c+16).
+
+Altså: 68000-programmets tabeller røres kun på et par hundrede byte af
+reglerne pr. tick. Hele programafbildet er 393068 byte (`PACKED_SIZE` i
+`program.rs`) og kan aldrig med - men et **tyndt, indlejret udsnit** af de
+læste intervaller kan (some få KB i PRG'en), og `Program` får en tynd
+variant til 6502, der søger i intervallerne i stedet for at indeholde
+hele afbildet.
+
+RAM-regnestykket bliver derfor:
+* cells (7872 B) ud af RAM og i REU (læses ved `cell_at`; de få hel scans
+  som MUSIC-markering henter hele arrayet bulk fra REU).
+* solid-vindue 16 kolonner = 6144 B i RAM.
+* program-udsnit ~1-2 KB i RAM.
+* sim-slask (stamps, behind, lems) ~2 KB.
+I alt ~11,5 KB mod det ledige 13312 byte ($5800-$8BFF) - passer med margin.
+
+Naeste skridt: tynd `Program` i l2-data + C64-`Assets` uden prog-banker +
+cells-i-REU-adgang, saa Sim kan instansieres paa 6502; derefter probe med
+bane 1 og sammenligning af resultat mod pc (acceptkriterie 3).
