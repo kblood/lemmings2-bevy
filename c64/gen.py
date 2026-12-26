@@ -49,21 +49,20 @@ def main():
     anims = read_art(src)
     out = ["/* Lavet af c64/gen.py. Fire pixel pr. byte, to bit pr. pixel; 255 er 0. */"]
     out.append("typedef struct { unsigned char w, h; const unsigned char *rows; } Picture;")
-    decls, structs = [], []
     names = [(a, len(f)) for a, f in anims]
     out.append("typedef struct { unsigned char n; const Picture *const *frames; } Anim;")
-    decls, tables = [], []
+    decls, pics, tables, structs = [], [], [], []
     for aid, frames in anims:
         packed = pack(frames)
         for i, (w, h, rows) in enumerate(packed):
             data = b"".join(rows)
             var = f"art_{aid}_{i}"
             decls.append(f"static const unsigned char {var}[] = {{{','.join(str(b) for b in data)}}};")
-            out.append(f"static const Picture P_{aid}_{i};")
+            pics.append(f"static const Picture P_{aid}_{i} = {{ {w}, {h}, {var} }};")
         ptrs = ", ".join(f"&P_{aid}_{i}" for i in range(len(packed)))
         tables.append(f"static const Picture *const F_{aid}[] = {{ {ptrs} }};")
         structs.append(f"static const Anim A_{aid} = {{ {len(packed)}, F_{aid} }};")
-    out = decls + out + tables + structs
+    out = decls + out + pics + tables + structs
     out.append(f"#define ANIM_IDS {{ {', '.join(str(a) for a, _ in anims)} }}")
     pathlib.Path(dst).write_text("\n".join(out) + "\n")
     print(f"{dst}: {len(names)} animationer, {sum(n for _, n in names)} tegninger")

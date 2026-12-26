@@ -11,6 +11,8 @@ typedef uint16_t u16;
 #define P8(a) (*(volatile u8 *)(a))
 #define P16(a) (*(volatile u16 *)(a))
 
+#include "assets.h"
+
 /* ---------- reglerne (rs/src/lib.rs) ---------- */
 u16 r_passes(void);
 
@@ -133,6 +135,20 @@ static void num(u8 col, u8 row, u16 n, u8 digits)
     while (digits) { --digits; chr((u8)(col + digits), row, (char)('0' + n % 10)); n /= 10; }
 }
 
+/* en tegning fra assets.h: fire pixel pr. byte, to bit pr. pixel */
+static void draw_pic(const Picture *p, u16 x, u8 y)
+{
+    u8 r, i, v;
+    const unsigned char *row;
+    for (r = 0; r < p->h; ++r) {
+        row = p->rows + (u16)r * (p->w >> 2);
+        for (i = 0; i < p->w; ++i) {
+            v = (u8)(row[i >> 2] >> (6 - ((i & 3) << 1))) & 3;
+            if (v) pset((u16)(x + i), (u8)(y + r), v);
+        }
+    }
+}
+
 /* farverne i en celle: screen-RAM i begge skærme og farve-RAM */
 static void colour_cells(u8 col, u8 row, u8 width, u8 rows, u8 screen, u8 third)
 {
@@ -209,13 +225,29 @@ int main(void)
     video_init();
     irq_install();
     wait_frames(10);                     /* musens taellere falder til ro, foer de bliver troet */
-    /* titelskaerm, indtil banerne er sat ind */
+    /* titelskaerm: foerste billede af otte animationer, og den foerste gaar */
+    static const u8 shown[8] = { 1, 2, 3, 4, 5, 7, 8, 11 };
+    u8 s, k;
     for (;;) {
         memset(buf, 0, 8000);
-        centred(4, "LEMMINGS 2");
-        centred(6, "PA C64");
-        centred(10, "REGLER FRA L2-SIM");
-        num(16, 12, r_passes(), 3);
+        centred(2, "LEMMINGS 2");
+        centred(4, "PA C64");
+        k = (u8)(frames / 8 % A_1.n);
+        for (s = 0; s < 8; ++s) {
+            const Anim *a;
+            switch (shown[s]) {
+            case 1: a = &A_1; break;
+            case 2: a = &A_2; break;
+            case 3: a = &A_3; break;
+            case 4: a = &A_4; break;
+            case 5: a = &A_5; break;
+            case 7: a = &A_7; break;
+            case 8: a = &A_8; break;
+            default: a = &A_11; break;
+            }
+            draw_pic(a->frames[s == 0 ? k : 0], (u16)(8 + s * 20), 40);
+        }
+        num(16, 60, k, 2);
         flip();
         wait_frames(4);
     }

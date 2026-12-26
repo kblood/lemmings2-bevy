@@ -19,6 +19,12 @@ docker run --rm --network none -u "$(id -u):$(id -g)" -v "$PWD/..:/w" -w /w/c64/
     cargo build -q --release --ignore-rust-version --target mos-c64-none -Z build-std=core,alloc -Z build-std-features=panic_immediate_abort \
         --target-dir ../trial/rust6502/build/rust'
 
+# tegningerne: fra spillets filer (kræver L2_DATA) via c64-art og gen.py
+if [ ! -f build/assets.h ]; then
+    echo "mangler build/assets.h: kør cargo run -p l2-data --example c64-art og python3 gen.py" >&2
+    exit 1
+fi
+
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=96 -Wall -Wno-char-subscripts $flags -Ibuild -Wa,-I"$RETRO/c64/run" -T link.ld -Wl,-Map="${out%.prg}.map" \
     -o "$out" main.c irq.s sound.s trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
 echo "$out: $(stat -c %s "$out") bytes"
