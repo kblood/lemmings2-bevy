@@ -26,6 +26,7 @@ pub mod lem;
 pub mod mem;
 mod motion;
 mod objects;
+pub mod planes;
 mod pour;
 mod projectile;
 pub mod state;
@@ -100,7 +101,8 @@ pub struct Sim {
     pub cols: usize,
     pub rows: usize,
     /// Four bitplanes of the picture and one of solid pixels, `PLANE` words each.
-    pub planes: Vec<u16>,
+    /// On the 6502 they live in the REU, not in RAM (see `crate::planes`).
+    pub planes: planes::Planes,
     /// The four picture planes as they are on the screen: the original copies them there before the
     /// ticks of a pass (`$1edc`), so changes to the terrain show one pass later than the lemmings.
     pub shown: Vec<u16>,
@@ -223,7 +225,7 @@ impl Sim {
             m: Mem::new(a.prog.clone()),
             cols: level.columns,
             rows: level.rows,
-            planes: vec![0; 5 * PLANE],
+            planes: planes::Planes::new(),
             shown: Vec::new(),
             changed: true,
             cells,
@@ -302,7 +304,8 @@ impl Sim {
         s.build_objects();
         s.draw_all();
         s.redraw();
-        s.shown = s.planes[..4 * PLANE].to_vec();
+        s.shown = vec![0; 4 * PLANE];
+        s.planes.copy_to(&mut s.shown, 0, 4 * PLANE);
         s
     }
 

@@ -5,6 +5,7 @@
 
 use crate::Sim;
 use l2_data::level::CELLS;
+use crate::planes;
 use crate::prelude::*;
 
 /// Words of one bitplane; the solid bitmap is the fifth plane (`$7e848`, `$9d448`).
@@ -49,7 +50,7 @@ impl Sim {
 
     pub fn word(&self, at: i32) -> u16 {
         match usize::try_from(SOLID as i32 + at) {
-            Ok(i) => self.planes.get(i).copied().unwrap_or(0),
+            Ok(i) => self.planes.read(i),
             // Below the picture lies the program.
             Err(_) => self.m.u((SOLID_AT as i32).wrapping_add(at.wrapping_mul(2)) as u32),
         }
@@ -90,9 +91,9 @@ impl Sim {
             for p in 0..4 {
                 let w = tile[p * 8 + y];
                 solid |= w;
-                self.planes[p * PLANE + at + y * self.cols] = w;
+                self.planes.write(planes::word_at(p, at + y * self.cols), w);
             }
-            self.planes[SOLID + at + y * self.cols] = if c & NOT_SOLID != 0 || self.hollow { 0 } else { solid };
+            self.planes.write(SOLID + at + y * self.cols, if c & NOT_SOLID != 0 || self.hollow { 0 } else { solid });
         }
         self.changed = true;
     }
@@ -102,10 +103,11 @@ impl Sim {
         let tile = self.a.style.tiles.get((self.cells[i] & 0x3ff) as usize).copied().unwrap_or([0; 32]);
         let at = i / self.cols * 8 * self.cols + i % self.cols;
         for y in 0..8 {
-            let solid = self.planes[SOLID + at + y * self.cols];
+            let solid = self.planes.read(SOLID + at + y * self.cols);
             for p in 0..4 {
-                let w = &mut self.planes[p * PLANE + at + y * self.cols];
-                *w = *w & solid | tile[p * 8 + y] & !solid;
+                let i = planes::word_at(p, at + y * self.cols);
+                let w = self.planes.read(i);
+                self.planes.write(i, w & solid | tile[p * 8 + y] & !solid);
             }
         }
         self.changed = true;
@@ -199,11 +201,13 @@ impl Sim {
                 }
                 let (at, to) = (py as usize * self.cols + px as usize / 16, 0x8000u16 >> (px % 16));
                 for p in 0..5 {
-                    let w = &mut self.planes[p * PLANE + at];
-                    *w &= !to;
+                    let i = planes::word_at(p, at);
+                    let mut w = self.planes.read(i);
+                    w &= !to;
                     if s.flags != ERASE && word(p * size + k) & b != 0 {
-                        *w |= to;
+                        w |= to;
                     }
+                    self.planes.write(i, w);
                 }
             }
         }

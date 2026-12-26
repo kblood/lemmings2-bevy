@@ -101,8 +101,12 @@ impl Sim {
     /// A solid pixel in colour 4 (`$1027e`, `$46e4`).
     fn set_word_pixel(&mut self, p: i32, bit: u16) {
         for k in 0..5 {
-            if let Some(w) = usize::try_from((k * PLANE) as i32 + p).ok().and_then(|i| self.planes.get_mut(i)) {
-                if k * PLANE == SOLID || k == 2 { *w |= bit } else { *w &= !bit }
+            if let Ok(i) = usize::try_from((k * PLANE) as i32 + p) {
+                if k * PLANE == SOLID || k == 2 {
+                    self.planes.update(i, |w| w | bit)
+                } else {
+                    self.planes.update(i, |w| w & !bit)
+                }
             }
         }
         self.changed = true;

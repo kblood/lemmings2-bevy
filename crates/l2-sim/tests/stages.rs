@@ -3,7 +3,7 @@
 //! rules are and need no recordings, only the game's files.
 
 use l2_data::{SKILLS, level::Level, program::Program, source::find_folder};
-use l2_sim::{Assets, Button, Input, Medal, Mode, Sim, lem::Lem, medal, terrain::SOLID};
+use l2_sim::{Assets, Button, Input, Medal, Mode, Sim, lem::Lem, medal, terrain::{SOLID, PLANE}};
 use std::sync::{Arc, OnceLock};
 
 const FLOOR: i16 = 150;
@@ -50,7 +50,7 @@ fn give(s: &mut Sim, id: usize, name: &str) -> bool {
 }
 
 fn ground(s: &Sim) -> u32 {
-    s.planes[SOLID..].iter().map(|w| w.count_ones()).sum()
+    s.planes.owned_slice(SOLID, PLANE).iter().map(|w| w.count_ones()).sum()
 }
 
 /// A lemming that walks right on level ground.
