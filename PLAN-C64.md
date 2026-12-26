@@ -1087,3 +1087,10 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   Astras byg; parallel sweep vil ikke gavne: soeriel koersel er
   korrekt. Astra-worktree ren indtil videre (planlaegning).
 - Baseline-test (test70.log) kompilerer fortsat; delresultater ok.
+
+## Runde 78: baseline bekræftet uændret efter solve-commit
+
+- test70.log: levels_alone 11 af 124 differ, random_drops 13 af 124,
+  random_player/random_skills fejler som ventet: praecist den kendte
+  baseline - ingen regression fra 85151a1 (solve.rs alene).
+- Sweep for kriterie 71 loeber fortsat (bane 1, intern 60 s).
