@@ -1058,3 +1058,12 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Assembler-grense: 8-bit branches range-out blev loest med
   inverted-jump-trampoliner (rel_go/rel_go2).
 - core.o = 2820 byte; inert indtil main.c kalder core_pass (M2).
+
+## Runde 71: terrain.s - solid_at i asm
+
+- c64/asm/terrain.s: solid_at(x,y) spejler terrain.rs ptr/word/bit:
+  rowtab (y*164, 0 naar y >= ROWS), at = (x>>4)*2 + row, 2-byte
+  REU-FETCH af solid-planet (SOLID_PLANE_OFF = 4*PLANE_SIZE), ord-
+  cache paa sidste at, masktab (0x8000 >> (x&15)), bit-test i A/so_res.
+- terrain.o = 2504 byte, ren assembler.
+- Naeste M1-step: walk-armen (state 0) i core.s der kalder solid_at.
