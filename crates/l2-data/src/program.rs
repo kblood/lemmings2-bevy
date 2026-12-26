@@ -10,7 +10,7 @@ pub struct Program {
     img: Vec<u8>,
 }
 
-const PACKED_SIZE: usize = 393_068;
+const PACKED_SIZE: u32 = 393_068;
 /// Program offsets are `u32`: on the 6502 `usize` is 16 bits, and the image is 393 KB.
 const CRC: u16 = 0x225c;
 /// Table of the lemmings' animations, 20 bytes per state: first frame, x and y offset, state (at 14).
@@ -20,7 +20,7 @@ impl Program {
     /// The program as it is in memory after its start-up, not as it is in the file.
     pub fn load(src: &dyn Source) -> Result<Program> {
         let exe = src.load("Lemmings2")?;
-        if exe.len() != PACKED_SIZE || rnc::crc16(&exe) != CRC {
+        if exe.len() as u32 != PACKED_SIZE || rnc::crc16(&exe) != CRC {
             return err(format!(
                 "Lemmings2 is another version of the program ({} bytes, CRC {:04x}); its tables are at other places",
                 exe.len(),
