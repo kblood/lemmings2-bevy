@@ -565,3 +565,17 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
   (c) REU-swap af koden (kompliceret, langsom),
   (d) C64-udgaven uden live-sim (forudsat data) - bryder maalede maal.
   Bruger-valg noedvendigt; goal sat til blocked indtil svar.
+
+## Runde 34: start_state-thin goet tilbage - uforklaret adfaerdsendring
+
+- Thin-version af start_state (grenene -1/0/1/3) gav ny thin-hash
+  2946124072 i stedet for 2006599976, og memtrace's sammenligningslogik
+  giver ikke et paalideligt signal udefra; da adfaerdsendringen ikke kan
+  forklares ud fra reachability (walk-only kinds = [0,1,-1] + source),
+  er enter.rs goet tilbage til HEAD. Referensen holder 2006599976.
+- Laering: thin-gates skal have en reachability-bevisning der dækker ALLE
+  kaldsteder af start_state (placement, source og eventuelle andre), ellers
+  bryder de walk-only parity uden varsel.
+- Peak-vaerktoj (tællende allocator) og mos-sim 64K-fund er committet
+  (9eb83ab); vaeggen staar. Naeste skridt: thin build-vejr (Sim::build er
+  7.6K og kalles via Sim::new) eller produkt-valg med bruger.
