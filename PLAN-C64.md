@@ -1094,3 +1094,15 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   random_player/random_skills fejler som ventet: praecist den kendte
   baseline - ingen regression fra 85151a1 (solve.rs alene).
 - Sweep for kriterie 71 loeber fortsat (bane 1, intern 60 s).
+
+## Runde 79: scroll.c-diagnose fundet ved laesning
+
+- Hang-mistananken bekraeftet ved kodelaesning: scroll.c saetter
+  $01=$35 (KERNAL fraa) uden sei og uden irq-vektor: naeste IRQ
+  gaar ind i RAM-groess -> haeng/uensighed. main.c goer rigtigt
+  (sei + irq_install, main.c:327/331).
+- Fix: sei i toppen af main() i scroll.c; desuden fjernet den
+  ulovlige direkte laesning af $DF02 i reu_ok (registeret er ikke
+     laesbart paevaerdigt; stash/fetch-rundtur noer alene).
+- scroll.prg genbygget (1846 byte); VICE koersel sat i baggrunden
+  (/tmp/scroll79.png laeses naeste turn).

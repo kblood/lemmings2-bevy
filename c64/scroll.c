@@ -29,8 +29,8 @@ static u8 reu_ok(void)
 {
     static volatile u8 v;
     u8 bank;
-    P8(0xDF02) = 0x55; if (P8(0xDF02) != 0x55) return 0;
-    P8(0xDF02) = 0xAA; if (P8(0xDF02) != 0xAA) return 0;
+    /* Naestaek den direkte laesning af $DF02: registeret er ikke
+     * laesbar paevaerdigt; stash/fetch-rundturen noer alene. */
     for (bank = 0; bank <= 4; bank += 4) {
         v = bank + 0x11;
         P16(0xDF02) = (u16)&v; P16(0xDF04) = 0xFFF0; P8(0xDF06) = bank; P16(0xDF07) = 1; P8(0xDF0A) = 0; P8(0xDF01) = STASH;
@@ -114,6 +114,9 @@ static void video_init(void)
 int main(void)
 {
     int step;
+    /* KERNAL fraaerkles underveis; uden sei/irq-vektor gaer IRQ ind i
+     * RAM-groess - derfor afbrydes IRQ her (PLAN runde 79). */
+    __asm__ volatile("sei");
     P8(0x01) = 0x35;
     P8(0xD011) = 0x3B; P8(0xD016) = 0x18; P8(0xD018) = 0x38;
     P8(0xD020) = 1;              /* stage 1: reaching main */
