@@ -25,8 +25,15 @@ if [ ! -f build/assets.h ]; then
     exit 1
 fi
 
+# M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
+# kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
+mkdir -p build/asm
+for f in asm/core.s asm/walk.s asm/terrain.s; do
+    "$MOS/bin/mos-c64-clang" -c "$f" -Iasm -o "build/asm/$(basename "$f" .s).o"
+done
+
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=96 -Wall -Wno-char-subscripts $flags -Ibuild -Wa,-I"$RETRO/c64/run" -T link.ld -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s kernal.s sound.s trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
+    -o "$out" main.c irq.s kernal.s sound.s build/asm/core.o build/asm/walk.o build/asm/terrain.o trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
 sz=$(stat -c %s "$out")
 echo "$out: $sz byte"
 # Budget: PRG kan loedes paa $1001 og holde sig under $F800: 57344 byte

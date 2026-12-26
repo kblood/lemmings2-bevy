@@ -1025,3 +1025,13 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   regenerated for 1000 pass; pass 999 = 27c2936e, 44 aktive, 0 saved.
 - tick-taeller er ikke public i Sim og udelades indtil videre; en
   6502-kernen der afviger, sammenlignes paa de fire felter + hash.
+
+## Runde 68: build.sh linker c64/asm-ind
+
+- build.sh kompilerer nu asm/core.s, asm/walk.s og asm/terrain.s
+  (-Iasm) ind i build/asm/ og linker dem med PRG'en; stubs gc'es
+  vaek saa laenge main.c ikke kalder core_init/core_pass.
+- Verificeret ved manuel link (uden rust-docker-steget, som solve-
+  barnet midlertidigt blokerer): PRG = 22083 byte, uanderet, saavel
+  asm-integrationen er inert indtil M1-koden lands i core.s.
+- Fuld ./build.sh-koerelse udskydes til barnet er lande.
