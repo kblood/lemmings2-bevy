@@ -350,7 +350,7 @@ flag (4) = 20 bit > 16: u16 kan ikke baere det.
 Revideret RAM-budget:
 - cells: u32 uendret = 1968 * 4 = 7872 byte (den delte kerne roeres ikke
   paas punkt - godt, for Bevy-udgaven deler de samme bit).
-- solid-vindue: heele det synlige felt, 22 kolonner * 192 pixelraekker
+- solid-vindue: hele det synlige felt, 22 kolonner * 192 pixelraekker
   = 4224 ord = 8448 byte (solid-bitplaneet alene), synkroniseret fra REU
   ved scroll i cellesteg.
 - tilsammen 16320 byte. Det kraver et frit omraade paa ~17 KB, saaledes at
@@ -384,3 +384,27 @@ er opfoerselsbevarende paa vaertsprogrammet.
 Naeste skridt: mos-c64-none-byg for at se hvor langt den delte kerne nu
 kommer, og solid-vinduet i RAM (runde 19/20) indfoeres i Planes' 6502-
 implementation, saa varm stier undgaar REU pr. ord.
+
+### Runde 22 - DEN DELTE KERNE KOMPILERER TIL 6502 (turn 25)
+
+Med Planes-abstraktionen (runde 21) og to rette:
+* Planes-indekse er `u32`, ikke `usize`: plane-ord loeber op til 78720, og
+  `usize` er 16 bit paa mos-target. Alle kaldsteder castet.
+* `c64/rs` faar en bump-allokator ($5800-$8C00, 13 KB) som global
+  allocator; `l2-sim`-dependencyen er genindsat med `r_plane()`-sonde.
+
+Resultat: `cargo build --release --target mos-c64-none` for `c64/rs` (der
+trækker l2-data og l2-sim ind) giver **EXIT=0** og libl2_c64.a paa 903 KB.
+Host-testerne uendret mod baseline (113/124; de kendte object-sprite-diffs).
+
+**Hvad der stadig ikke kan koere paa 6502 (runtime, ikke kompiler):**
+* `shown` = 4 * PLANE u16 = 126 KB - skal skraldes helt på C64 (C-siden
+  tegner fra REU-vinduet, ikke fra shown).
+* `Mem.parts`: OBJECTS, ENTRANCES, STEER (15744), SWINGS, POURS ~35 KB i
+  alt - skal REU-gøres eller vindues, ligesom planerne.
+* cells 7872 B i RAM passer i heap-budgettet, men tilsammen med ovenstaende
+  skal hele allokeringen redesignes til REU.
+
+Naeste skridt: tag shown og Mem.parts til REU/vindue saaledes at Sim kan
+instansieres paa 6502 uden at loop over heap-budgettet, og koer en probe
+der instansierer Sim med level 1 og tegner et vindue.
