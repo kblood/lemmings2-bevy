@@ -1302,3 +1302,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   Astras runde 73 foerst, derefter vore runder 74-204b.
 - test/m1.sh koeres nu i baggrunden (/tmp/m1verify.log, slutmarkoer
   M1VERIFY_DONE) som uavhaengig verifikation af 1000/1000 paritet.
+
+## Runde 206: M1-paritet uavhaengigt verificeret; kriterie 62 afventer ordlyd
+
+- test/m1.sh koert uavhaengigt efter fusionen: "M1: 1000/1000 pass"
+  (/tmp/m1verify.log, M1VERIFY_DONE): diff mod guldfilen ren.
+- Kriterie 62 saettes IKKE til [x]: den nuvaerende ordlyd naevner
+  l2-sim bygget for mos-c64-none, og l2-sim-mos er aldrig koert i
+  VICE ( kun den haandskrevne kerne har paritetbeviset). Ærlig
+  afkrydsning foerst efter brugerens bekraeftelse af ordlydforslaget
+  i runde 80, eller efter et nyt l2-sim-mos-harness i VICE.
+- Fuld loeselighedssweep: bane 1 ved 142 s af 300 s.
