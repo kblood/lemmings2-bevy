@@ -1106,3 +1106,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
      laesbart paevaerdigt; stash/fetch-rundtur noer alene).
 - scroll.prg genbygget (1846 byte); VICE koersel sat i baggrunden
   (/tmp/scroll79.png laeses naeste turn).
+
+## Runde 80: to ordlyd-afgoeringer samlet til brugerens bekræftelse
+
+1. Kriteria 63: nuvaerende ordlyd "320x200 i 16 farver" er umulig
+   paa VIC-II (hi-res = 1 bit/pixel). Forslag (runde 57 + Astra):
+   "Spillet viser banen i VIC-II multicolour bitmap, 160x200
+   logiske pixels, med C64-palettens 16 farver inden for VIC-II's
+   lokale farvebegaensninger, enkelt skaermbuffer og vandret
+   scrolling i trin af 16 logiske pixels."
+2. Kriteria 62: nuvaerende ordlyd naevner l2-sim bygget til
+   mos-c64-none; den arkitektur der er vedtaget (option a, runde
+   55) er en haandskreven 6502-kerne i c64/asm. Forslag:
+   "C64-bygget (haandskreven 6502-kerne i c64/asm + C-shell)
+   gengiver pc-resultatet linje for linje for mindst en bane."
+   Astra-worktree-grenen t3/c64-walk-parity-m1 leverer beviset.
+   Indtil bekræftelse staaes kriterielisten urort.
