@@ -631,3 +631,22 @@ README's C64-sektion fortæller nu_build.sh/run.sh/Ultimate-sti plus en ærlig l
 ikke-prævede: 64K-væggen med fire muligheder, titel-only-skaerm, optagelse udskudt til
 Ultimate/VICE-UI, input-laesning verificeret men levende test udskudt, 1541-transport parkeret
 og autoplay der afventer sim. Kriterie 73 ticked.
+
+## Runde 39: scroll-mikrottest påbegyndt; REU fra C er uafklaret
+
+- c64/scroll.c skrevet: syntetisk terræn i REU (1312x192 px, 2bpp),
+  vindue på 10 celler (160 px) hentes pr. cellerskridt via reu(FETCH),
+  40 byte pr. linje i bitmappets linjeoffset-layout. Bygger til 1839 byte.
+- To bugs fundet og rettet undervejs: terrænrækken var pakket pr. celle
+  (21 byte) i steden for pr. pixel (328 byte), og busy-spinnet blev
+  optimeret væk (nu volatile).
+- **Uafklaret**: mikrottesten viser fortsat kun to ens farver ved 4M og
+  5M cyklusser, og en selvverificerende REU-probe (/tmp/reucheck.c:
+  stash/fetch et mønster og mal skærmen lyseblå/blå) giver sort skærm
+  uanset VIC-indstillinger. C-reu-stien er dermed ikke verificeret i
+  VICE; rust-reu'en (r_reu_test) gjorde det i runde 18, så næste skridt
+  er at sammenligne de to stier register for register.
+- Skærmen er 160x200 multicolour i denne kodebase (pset afviser x >= 160,
+  8000 byte bitmaps), hvilket skal afstemmes med kriterie 63's ord der
+  siger 320x200: muligheder er hi-res 1bpp 16 farver eller at skrive
+  kriteriet som 160x200 multicolour (mosefolket-mønstret).
