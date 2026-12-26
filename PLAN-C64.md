@@ -923,3 +923,20 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   (codex-cli 0.180.0, logged in using ChatGPT): delegeerede
   design-/review-opgaver kan køre paa den.
 - goal.json sat til active igen.
+
+## Runde 57: skærmode for kriterie 63 - VIC-II-fakta og anbefaling
+
+- VIC-II kan ikke give 320x200 med 16 farver: hi-res (320x200, 1 bpp)
+  har kun to pixelfarver pr. skærmregion plus baggrund/border;
+  multicolour (160x200, 2 bpp) giver fire farver pr. 8-pixel-celle,
+  saaledes at 16 farver kan dækkes over en hel frame.
+- Mosefolket-præcedensen (brugerens reference) er 160x200
+  multicolour; c64/scroll.c-bekræftelsen i runde 39 viste det samme
+  (pset afviser x >= 160).
+- Anbefaling: kriterie 63 ordlydes om til "160x200 multicolour, 16
+  farver pr. frame" med en note om, at maalskærmen i goal-teksten
+  (320x200, 16 farver) er umulig på VIC-II. Afventer brugerens
+  bekræftelse foordrag ordlyden ændres i kriterielisten.
+- Draw-tid pr. frame: begge modes koster 8000 byte bitmap pr. frame;
+  multicolour kræver dog fire write per 8-pixel-celle pga. farveskift
+  inden for cellen - hi-res er billigst pr. pixel men farvefattig.
