@@ -29,33 +29,50 @@ impl Sim {
         (l.nx, l.ny) = at;
     }
 
+    /// The fall step ($4ed4), extracted so thin can keep it.
+    pub(crate) fn fall_step(&mut self, l: &mut Lem) -> bool {
+        l.frame = (l.frame + 1) & 3;
+        // The pointer is only stored when it keeps falling.
+        let mut p = l.ptr;
+        for _ in 0..3 {
+            l.fall += 1;
+            l.ny += 1;
+            p += self.cols as i32;
+            if self.bit(p, l.bit) {
+                return self.land(l);
+            }
+        }
+        if l.fall >= 0x10 {
+            if l.can(6) {
+                return self.go(l, 0x28);
+            }
+            if l.can(2) {
+                return self.go(l, 0x16);
+            }
+        }
+        l.ptr = p;
+        self.catch(l);
+        true
+    }
+
+    /// Under thin only the states that walk-only can reach: walking (0) and
+    /// falling (0x40). The rest of the match lives in the full build.
+    #[cfg(feature = "thin")]
+    pub(crate) fn state_a(&mut self, l: &mut Lem) -> bool {
+        match l.state {
+            0 => return self.step_walk(l),
+            0x40 => return self.fall_step(l),
+            _ => {}
+        }
+        true
+    }
+
+    #[cfg(not(feature = "thin"))]
     pub(crate) fn state_a(&mut self, l: &mut Lem) -> bool {
         match l.state {
             0 => return self.step_walk(l),
             // Falling ($4ed4).
-            0x40 => {
-                l.frame = (l.frame + 1) & 3;
-                // The pointer is only stored when it keeps falling.
-                let mut p = l.ptr;
-                for _ in 0..3 {
-                    l.fall += 1;
-                    l.ny += 1;
-                    p += self.cols as i32;
-                    if self.bit(p, l.bit) {
-                        return self.land(l);
-                    }
-                }
-                if l.fall >= 0x10 {
-                    if l.can(6) {
-                        return self.go(l, 0x28);
-                    }
-                    if l.can(2) {
-                        return self.go(l, 0x16);
-                    }
-                }
-                l.ptr = p;
-                self.catch(l);
-            }
+            0x40 => return self.fall_step(l),
             // Runner ($4f62): two steps, touching things after the first as well.
             2 => {
                 l.frame = (l.frame + 1) & 7;

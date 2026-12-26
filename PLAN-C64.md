@@ -508,3 +508,19 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
   strukturerne - hoejbehov ned på ~5K; (b) program start paa $1000 saa
   hoej-fensteret bliver $0801-$0FFF plus $C20B-$D7FF; (c) swap-vindue fra
   REU til kolde dele af teksten; (d) only-C64-Ultimate. Anbefaling: (a)+(b).
+
+## Runde 31: state_a-gate maalt - armene var ikke prisen
+
+- state_a splittet: fald-grenen (0x40) ud i `fall_step`; thin-versionen af
+  state_a kunster kun grenene 0 (walk) og 0x40 (fall) - statehist showed
+  walk-only level 0 kun naaer [0, 0x40]. Host-paritet uændret
+  (full 27c2936e, thin 2006599976). Begge cargo-check er rene.
+- **MAALING**: text 47615 -> 47724 (+109 byte). Gate af unreachable
+  state_a-grene fjernede tilsyneladende intet: de ikke-naaede grene
+  (2, 0x12, 0x16, 3|0x2f|0x30, ...) er altsaa ikke hvad der fylder
+  r_sim_run's 28474 byte. Blokken er i linjen af pass/step/motion/
+  terrain/enter/objects + alloc-maskineri - altsaa selve walk-kernen.
+- **Konklusion**: 64K-væggen kan ikke løses ved at gate ubrugte states.
+  Enten skal walk-kernen selv gøres mindre (motion/terrain/enter),
+  eller hukommelsesmodellen skal om (høj i REU-window / swap), eller
+  C64-udgaven skal køre en anden（mindre）regelsæt. Afgørelse i runde 32.
