@@ -1678,3 +1678,7 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - m1-paritet ukendt paakost: 1000/1000 pass i denne rounds m1.sh-
   koersel (for 0x30/0x34-fundenes tid) - genkoeres ved naeste
   parity-eftervalg.
+- Bane-variationstest: koersel med -reuimage reu1.reu giver
+  andet terræn (8671 hvide px mod 12428 for bane 0) og cyan-
+  lemminger => M2 "baner via reu<N>.reu" verificeret grafisk for
+  bane 0 og 1; resten (2-9) koeres som batch naeste runde.
