@@ -43,10 +43,15 @@ passes i 64 KB.
    `mosefolket/rules`. Det kræver at `Arc` ud af kernen og at `l2-data` kan nødes til at levere
    færdige tal (bredde, højde, terræn, evnelister) i stedet for at læse filer.
 3. **Grafik.** Amiga-figurerne er 32 farver med paletter der skifter underveis. C64 har 16 farver
-   fast. Enten reducing i `gen.py` (som mosefolket) eller helt egen grafik. Reducering er mindst
-   arbejde og bevarer tegningene.
+   fast. Løsningen findes allerede i `bevy-retro/c64/picture`: `colours.rs` måler de 16 C64-farver
+   i OKLab og vælger nærmeste, `paint::paint` laver et helt billede i ét hug, `cells::View` og
+   `choose::Scheme` holder farvevalget ens på tværs af celler, og `figures::Figure` giver
+   `sprites::Sprites` (to figurer af seks sprites, farve der skifter ned ad skærmen). Vores
+   `gen.py` kan kalde det samme i stedet for at opfinde en reduktion selv.
 4. **Lyd.** Amiga-modulernes lyd kan ikke bringes over. Ny SID-syntetiserer, som mosefolket har.
-5. **REU eller ej.** mosefolket kræver REU. Her skal vi beslutte, før banedata og grafik planlægges.
+5. **REU ja.** Brugerens maskine har Magic Desk-kort (1 MB RAM og REU), så REU kan bruges som i
+   mosefolket, og 1 MB giver plads til baner og grafik uden at jage dem udenpaa programmet.
+   Programmet skal stadig sige tydeligt fra uden REU, som kriteriet kræver.
 
 ## Acceptkriterier
 
@@ -84,3 +89,22 @@ Loopet stopper først, når alle er testet og afkrydset:
   Fundet: `l2-sim` bruger kun heltal (i16/u16/i32/u32/usize), men `std::sync::Arc` i `lib.rs`,
   `mem.rs` og `states_a.rs`, og `l2-data` har ingen dependencies. Det gør delingen til 6502 enkel.
   Der findes ingen offentlig C64-udgave af Lemmings 2 at sammenligne med.
+- Runde 1 (bruger oplyste): Magic Desk-kort giver 1 MB og REU; beslutning 5 er truffet. Baslinje:
+  `cargo test -p l2-sim -p l2-data` med L2_DATA peget på spillets filer (l2-app bygger ikke her,
+  mangler wayland-pakker). Næste: proof-of-concept af `l2-sim` som `no_std` til `mos-c64-none`.
+  Fundet: testsene vil have optagelser i `../out` (symlinket til originalens mappe); 113 af 124
+  båndere giver samme resultat som originalen, 11 differ (object sprites). Den baseline er den,
+  C64-arbejdet skal følge.
+- Runde 2 (bruger: se andre Bevy-tråde og bevy-retro; grafik må gerne hjælpes af ChatGPT og
+  AntiGravity): `bevy-retro/c64` løser flere af vores punkter:
+  - `picture`: 16-farversvalg i OKLab pr. billede og pr. celle, `figures`/`sprites` til figurer.
+  - `run/scroll`: to skærme og et program lavet på pcen pr. trin — scrolling som Lemmings' kort.
+  - `run/sound`: SID-order fra kortet, 50 gange i sekundet; `sound`-katten laver dem på pcen.
+  - `cart`: EasyFlash-banks og `.crt`; `run/start`, `run/copy`, `run/flash` (gemte spil i kortet).
+  - `run/input`: mus i port 1, stick i port 2, taster; `pointer.s` (llvm-mos) eller `input.s` (ca65).
+  - `test/vice.py` + `mos.py`: VICE uden vindue, memory læses/skrives, skærmbilleder sammenlignes
+    med pcen byte for byte. `example` er det mindste hele program, `kits/adventure/c64` det største.
+  - "Rules shared with PC: whole numbers only, hash after each step" er dokumenteret gjort i et
+    spil med Rust på 6502 — det er mosefolket, samme mønster som planen.
+  Antigravity er deaktiveret som provider i T3 på N09, og ChatGPT findes ikke som provider;
+  grafikarbejde køres derfor med bevy-retros egne værktøjer medmindre brugeren aktiveret dem.
