@@ -1200,3 +1200,17 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Markoer indsat i scroll.c: 4 = ind i make_terrain, 6/7 = cy-paritet
   pr. raekke, 5 = færdig: /tmp/scroll99.png (timeout 12) afsoerger
   hoe_laenge den staar fast.
+
+## Runde 103: scroll.c-bisect: fast i cy=0; parket igen med fund
+
+- /tmp/scroll99.png: border = 6 = paritetsmarkoeren for lav cy:
+  programmet naar make_terrain, skriver markoer for cy=0 og staar
+  fast i foerste cy-iteration (8 y-loop, px-loop og foerste
+  STASH paa 328 byte er alle endelige/afproevede).
+- sei er ikke synderen: stage 2 (efter reu_ok og video_init) naaede
+  de med sei; $01=$35 er bevist i main.c med REU, border og skaerm.
+- Mistanke: REU-DMA i VICE under sei, eller en KERNAL-fra-kombination
+  scroll.c ikke kan reproducere i main.c's spor.
+- Afgoerelse: scroll.c parkeres igen (markoer bliver i kilden som
+  dokumentation). Scrolling testing i M2-produktionskoden, hvor
+  main.c's REU-sti (IRQ paakoblet, irq_install) er bevist.
