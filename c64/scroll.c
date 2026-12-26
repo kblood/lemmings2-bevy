@@ -101,7 +101,7 @@ static void video_init(void)
 {
     int i;
     /* KERNAL fraaerkling saa $E000 bliver RAM, praecist som i main.c */
-    P8(0x01) = 0x37;   /* baade ROM ud: E000 og A000 er RAM */
+    P8(0x01) = 0x35;
     for (i = 0; i < 8000; ++i) { P8(BITMAP_A + i) = 0; P8(BITMAP_B + i) = 0; }
     for (i = 0; i < 1000; ++i) P8(0x0400 + i) = C64_SCREEN;   /* screen-RAM: jordfarven */
     for (i = 0; i < 1000; ++i) P8(0xD800 + i) = C64_THIRD;    /* farve-RAM: himmelen */
@@ -114,7 +114,7 @@ static void video_init(void)
 int main(void)
 {
     int step;
-    P8(0x01) = 0x37;   /* baade ROM ud: E000 og A000 er RAM */
+    P8(0x01) = 0x35;
     P8(0xD011) = 0x3B; P8(0xD016) = 0x18; P8(0xD018) = 0x38;
     P8(0xD020) = 1;              /* stage 1: reaching main */
     if (!reu_ok()) {

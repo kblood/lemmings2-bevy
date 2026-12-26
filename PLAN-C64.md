@@ -726,3 +726,14 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   gold_loss) savel resultatet kan laeses som vundet/tabt: soelv eller
   bedre er bevist loeseligt (kriterie 71).
 - Background-sweep sat i gang: 10 baner x 120 s, log /tmp/solve10.log.
+
+## Runde 45: scroll-mikrottest parkeret igen; finer marks afsoerte intet
+
+- Border-marks 5 (reu_ok faerdig) og 6 (memsets) gav ikke-konsistente
+  resultater (hvid/gron hoejre spids goer paavaerk af koersel til
+  koersel) og naede aldrig stage 2/3: haænget ligger mellem reu_ok og
+  video_init's memsets og er ikke en simple bound loop - formodentlig
+  REU-timing eller et crash ved $01/BITMAP_B-skrivninger med BASIC-ROM
+  paa A000. Marks og $01-ekperimentet er fjernet; scroll.c forbliver
+  WIP og parkeret indtil et bedre hoejdepunkt (fx Ultimate).
+- solve10-sweepen kurer stadig (10 baner x 120 s); log /tmp/solve10.log.
