@@ -438,6 +438,7 @@ int main(void)
             /* spilstoel: statisk terrein i RAM, panel nederst, figur gaar */
             int x, y;
             u8 j;
+            static u16 pcount;
             memset(buf, 0, 8000);
             for (x = 0; x < 160; x += 2) {
                 u8 h = (u8)(8 + ((x / 16) * 7) % 9);
@@ -445,9 +446,30 @@ int main(void)
             }
             if (gcore) { gcore = 0; core_init(m1out); }
             core_pass(m1out);
+            pcount++;
             {
                 unsigned long *st = core_status();
                 P8(0xD020) = st[2] ? 6 : 2;
+                /* Spejl status til REU, saa VICE-loeb kan verificeres
+                   hoedlost fra reu-afgoerelsen (runde 210). */
+                {
+                    extern unsigned char core_state[];
+                    extern unsigned char lems[];
+                    static u8 mir[32];
+                    int q;
+                    mir[0] = 0xAA; /* probesignal: naar REU-sk rivet virker */
+                    mir[1] = (u8)st[1];
+                    mir[2] = core_active;
+                    mir[3] = (u8)st[2];
+                    for (q = 0; q < 6; ++q) mir[4 + q] = core_state[q];
+                    for (q = 0; q < 12; ++q) mir[10 + q] = lems[q];
+                    for (q = 0; q < 2; ++q) mir[22 + q] = lems[16 + q];
+                    mir[24] = (u8)pcount;
+                    mir[25] = (u8)(pcount >> 8);
+                    mir[26] = frames;
+                    mir[27] = 0x55;
+                    reu(STASH, mir, 0x7c000, 32);
+                }
                 text(0, 24, "SAV ");
                 num(4, 24, (u8)st[1], 2);
                 text(7, 24, "AKT ");

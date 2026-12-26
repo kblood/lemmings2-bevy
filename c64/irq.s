@@ -59,6 +59,19 @@ irq_install:
 	lda $d011
 	and #$7f
 	sta $d011
+	; CIA1 timer A som frames-takt: $DC0C/$DC0D = TIMA, $DC0E = kontrol.
+	; phi2/64 = 7697 Hz; TIMA = 154 giver ~50 Hz (PAL). KERNAL's egen
+	; timer doer med $01 = $35, uden poke naaede frames kun ~6 Hz
+	; (runde 211). $D40C/D40B er SID-stemmer, ikke CIA - den fælde er
+	; logget her, saa ingen gaaer i den igen.
+	lda #$9a
+	sta $dc0c
+	lda #$00
+	sta $dc0d
+	lda #$33
+	sta $dc0e
+	lda #$31
+	sta $dc0e
 	lda #$01
 	sta $d01a
 	sta $d019

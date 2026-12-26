@@ -1334,3 +1334,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   bane som parameter.
 - Brug i M2: VICE koeres med -reuimage c64/build/reu<N>.reu;
   d64/LZ-transport for produktion udskydes.
+
+## Runde 211: loop-pacing parkeret med data; REU-spejl og CIA-poke bevaret
+
+- Fund (runde 209-211): main-loekken i stoel 2 koerer kun ~2
+  iterationer pr. 30M cyklus; frames naar ~187 og stagnerer.
+  CIA-timer A pokeet i $DC0C/$DC0D/$DC0E (phi2/64, TIMA 154) men
+  rate forbliver ~6 Hz; $D40B/$D40C er SID-stemmer, ikke CIA
+  (faelde logget i irq.s). Raster-IRQ ($d01a=0) gav slet ingen IRQ.
+- Hypoteser uberorte: KERNAL's rester af CIA-timer, REU-STASH der
+  svigter fra iteration 3 af, eller IRQ i reu() uden sei/cli.
+- Parkeret med markoer-infrastruktur: REU-spejl (0x7c000, 28 byte
+  med pcount/frames/status/lems) i main.c stoel 2; test/run.sh med
+  -reuimagerw og frisk reu<N>.reu foer hvert loeb (fil-akkumulering
+  forvanskede ellers aflaesningen).
+- M1-paritet (test/m1.sh) paavirkes ikke: koerer core_pass i taet
+  loekke uden pacing.
