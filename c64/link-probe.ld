@@ -16,7 +16,7 @@ INCLUDE imag-regs.ld
 INPUT(basic-header.o)
 INPUT(unmap-basic.o)
 
-__stack = 0x8BC0;
+__stack = ADDR(.noinit) + SIZEOF(.noinit);
 
 SECTIONS {
     .basic_header : { *(.basic_header) } > ram
@@ -24,10 +24,14 @@ SECTIONS {
     .zp.data : { *(.zp.data) } > zp
     .zp.bss : { *(.zp.bss) } > zp
     .zp.noinit : { *(.zp.noinit) } > zp
-    .rodata 0xDC00 : { *(.rodata .rodata.*) } > ram
-    .data 0xC220 : { *(.data .data.*) } > ram
-    .bss 0xC260 : { *(.bss .bss.*) } > ram
-    .noinit 0xC320 : { *(.noinit*) } > ram
+    .rodata 0xCD20 : { *(.rodata .rodata.*) } > ram
+    .data : { *(.data .data.*) } > ram
+    .bss : { *(.bss .bss.*) } > ram
+    .noinit : { *(.noinit*) } > ram
+    dbgall 0xF640 : {
+      *(.debug_abbrev*) *(.debug_info*) *(.debug_line*) *(.debug_aranges*)
+      *(.debug_str*) *(.debug_rnglists*) *(.debug_loclists*) *(.debug_macro*)
+    }
 }
 
 OUTPUT_FORMAT {

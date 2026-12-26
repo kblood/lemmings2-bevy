@@ -524,3 +524,25 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
   Enten skal walk-kernen selv gøres mindre (motion/terrain/enter),
   eller hukommelsesmodellen skal om (høj i REU-window / swap), eller
   C64-udgaven skal køre en anden anden, mindre regelsæt. Afgørelse i runde 32.
+
+## Runde 32: nedbrydning af 47.7K - walk-kernen er prisen, ikke de døde grene
+
+- **Host-nedbrydning** (nm -S, thin): `run_ticks` 27084, `Sim::build` 7578,
+  `gfx::lemmings` 7000 (rodata), `Style::parse` 6826 (kun host-sti),
+  `enter::start_state` 5120, `game::pass` 4192. Samme fordeling som mos-
+  teksten: de 28.5K i `r_sim_run` er run_ticks med indlinet state_a/motion/
+  terrain/step - walk-kernen i sig selv. De gatede grene var aldrig prisen.
+- **Realistisk besparelse** via gating af start_state-grene og build-
+  pynt: ~3-5K - bryder ikke vaeggen alene.
+- **Layout rettet i link-probe.ld**: .data/.bss/.noinit sekventielle efter
+  .text (hardcode $C220+$ laa bag teksten), .rodata flyttet til $CD20
+  (gab op til $F7FF), __stack = ADDR(.noinit)+SIZEOF(.noinit) linker-
+  beregnet. dbgall-sektion (debug_info/line) med i linket til analyse;
+  debug = 1 i [profile.release] (laber ikke prg-storrelsen).
+- **lto = false proves død**: LLVM-legalization-fejl på 6502 (u128-div i
+  core, fptoui i l2-data mmd) - lto = true bliver.
+- **Vaeggen staar saaledes**: 47.7K text kan ikke rundes med hoej i 64K RAM.
+  Produkt-valg (afføres med bruger): (a) mindre regelsaet til C64,
+  (b) C128-tilstand/128K, (c) Magic Desk-banket RAM, (d) swap-vindue fra REU.
+  Indtil da: parity kan demonstreres i env uden 64K-tag, og skae rm/scroll/
+  lyd kan bygges uafhaengigt.
