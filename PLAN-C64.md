@@ -311,7 +311,7 @@ pr. plane. For classic (82x24 celler): 8*24 = 192 pixelraekker * 82 =
 |---|---|---|
 | 5 bitplaner (stride PLANE ord) | 0x00000 | 157440 B |
 | tiles (102 * 32 ord) | 0x26700 | ~6.5 KB |
-| kunst til level (filteret) | 0x28000 | ~100-300 KB |
+| kunst til level (filteret) | 0x28800 | <= 220 KB ellers flyttes blobben |
 | levels.bin-blob (alle 10) | 0x60000 | 108027 B |
 
 **RAM-budget (64 KB):**
