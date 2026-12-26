@@ -439,3 +439,29 @@ I alt ~11,5 KB mod det ledige 13312 byte ($5800-$8BFF) - passer med margin.
 Naeste skridt: tynd `Program` i l2-data + C64-`Assets` uden prog-banker +
 cells-i-REU-adgang, saa Sim kan instansieres paa 6502; derefter probe med
 bane 1 og sammenligning af resultat mod pc (acceptkriterie 3).
+
+### Runde 24 - tyndt Program og lukket fixed point (turn 27)
+
+`Program` har nu to tilstande: det fulde afbild (`img`, pc) og et tyndt
+(`ranges`: kun (adresse, byte) for intervallerne reglerne rører). `u8`,
+`bytes` og `tail` vælger gren efter `img.is_empty()`, så den tynde variant
+kan prøves på pc. `gfx::program_bank` giver en tom bank når tail er tom.
+
+`memtrace`-eksemplet er lavet om til en fixed-point-måling: kør med et
+program-udsnit, optag de læste adresser, udvid udsnittet, kør igen, indtil
+læsemængden lukker; sammenlign til sidst tilstanden (lemmer, udskrivne,
+solid-bit, positions-hash) med et fuldt program.
+
+Resultater på bane 60, 1000 pass:
+* **walk-only (ingen evner):** lukker i 1 runde på **2 intervaller, 32 byte**,
+  og tilstanden er **identisk** med det fulde program (solid 70077,
+  hash 2be3eb95956d7dd8). Acceptkriterie 3 kan dermed demonstreres med en
+  walk-only-kørsel af én bane: 6502 behøver 32 byte af programmet.
+* **med evner:** fixed point på 8 intervaller, 156 byte, men tilstanden
+  *er* ikke den samme: solid 70077 mod 70041. Årsagen fundet: det tynde
+  program giver tom spritebank, så `stamp()` (Diggerens gravning) gør intet.
+  Når evner skal med på 6502, skal stampenes bank komme fra kunstgøretjet
+  (gen.py), ikke fra programmet - en senere runde.
+
+Naeste skridt: cells-i-REU-adgang + C64-`Assets` + Sim-instansiering i en
+VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
