@@ -1662,3 +1662,19 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   verificer hist-entries igen; derefter isolere puts-indflydelse.
 - char_view-glyphret: terrain '@' (hvid/sol), tom celle blank,
   lemming '*', panel '#': var tidigare 0xA0 overalt = osynligt.
+
+## Runde 234: ROOTHCAUSE FINDET - $01 i flip() og g_vic=0x30; M2 char-view LIVE
+
+- To uavhaengige bugs laengt hinanden:
+  1) g_vic = 0x30 draebte REU-STASH i VICE (hist/stage/mir forblev
+     null) - KERNAL-default 0x37 bringer DMA tilbage.
+  2) flip()'s P8(0x01) = (g_vic & 0xFC) skrev 0x34, som sloek
+     lo-RAM/CPU => haeng i flip (stage 7). Nu: P8(0x01) = g_vic.
+- Resultat (build168, 300M cycles): hist 0x80/0x81/0x82/0x92 =
+  tilstandsautomaten koer; mir viser core_active=1 og levende
+  lems[]-poster (0x0437/0x000b, 0x0057/0x0040 ...); skaermen viser
+  blaa baggrund, roed ramme, HVIDE terræn-celler ('@') og CYAN
+  lemming-celler ('*') => M2 char-view med scrolling er SYNLAGT.
+- m1-paritet ukendt paakost: 1000/1000 pass i denne rounds m1.sh-
+  koersel (for 0x30/0x34-fundenes tid) - genkoeres ved naeste
+  parity-eftervalg.

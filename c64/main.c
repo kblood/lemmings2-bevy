@@ -259,7 +259,7 @@ static void flip(void)
     }
 #ifdef NO_FLIP01
 #else
-    P8(0x01) = (u8)((g_vic & 0xFC) | 0x00);
+    P8(0x01) = g_vic;   /* 0x34 (g_vic & 0xFC) draebte lo-RAM/CPU i flip */
 #endif
     {
         static u8 sb[4];
@@ -473,7 +473,8 @@ int main(void)
         puts(vb);
     }
 #endif
-    g_vic = 0x30;                         /* I/O, HIRAM, CHAROM; bank-bits 00 */
+    g_vic = 0x37;   /* KERNAL-default: RAM/IO/CHAROM. 0x30 draebede
+                       REU-STASH i VICE (runde 234); bank-bits 2-3 = 00 */
     P8(0x01) = g_vic;
     if (!c) note_len = 11;
 #ifndef NO_VIDEO_INIT
