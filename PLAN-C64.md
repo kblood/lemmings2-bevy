@@ -228,3 +228,30 @@ Konklusion: transporten skal finde en ny vej. Kandidater:
 1. Rigtig KERNAL-indkanalsekvens (CLRCHN/GETIN/LOAD-med-sekundaer 15) afproeves.
 2. Alternativt: undgaa drev hele vejen - f.eks. data som separat PRG der
    autostartes, eller kompression saaledes at det passer i RAM.
+
+### Runde 16 - VICE-transporten er udtomt probe-maessigt (turn 19)
+
+Flere isolerede test af drive-vejen, alle uden held (probe32/40/47/48,
+$9000-dump som entydigt maal):
+
+* Uden -warp: stadig tomt. Warp er uskyldig.
+* Drive 9 (-9 disken): stadig tomt - ikke kun drive 8 hijacket.
+* `-virtualdev8` (fra VICE's CLI, fundet med strings): stadig tomt.
+* Autostart mode 0 (VFS) + `+virtualdev8` + cwd-mappens fil: PRG injiceres
+  ikke i mode 0; med mode 1 + virtualdev8 finder LOAD "ONE" stadig intet.
+* Loggen viser aldrig en mount-laengde for d64'en; "Unit 8: RESET" kommer
+  kun fra KERNAL's reset-puls, ikke fra en veldrevet mount.
+
+Konklusion: denne VICE-konfiguration (system-VICE 3.9-pakke, -default,
+vores ROM-sti) leverer ingen fildata viaken 1541-emu kan bruges til
+LOAD/kanal-15. Da tre uafhængige disk-skrivere (system c1541, flatpak
+c1541, gaeldende Guldkorn-d64) alle giver tomt, er det laeseren/konfigurationen,
+ikke billedet.
+
+Afgorelse for videre frem:
+1. Transport-debuggen standses her. VICE-test kan senere loese sig selv med
+   en anden VICE-build eller pa Ultimate (SD-loader behøver ikke 1541).
+2. Naeste konkrete skridt: rules-kernen til 6502 (c64/rs), spejlet af
+   mosefolket's rules/src/lib.rs-struktur. Det kraver ingen transport.
+3. gen-chunks.py/d64 beholdes i repoet som kandidat, men er ikke paa
+   kritisk sti.
