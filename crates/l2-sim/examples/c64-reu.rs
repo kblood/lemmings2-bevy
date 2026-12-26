@@ -27,6 +27,7 @@ fn main() {
                 reu[dst + j..dst + j + 2].copy_from_slice(&s.m.w(src + j as u32).to_le_bytes());
             }
         }
+        reu[0x7f000] = s.minutes as u8;
         let path = format!("c64/build/reu{n}.reu");
         std::fs::write(&path, reu).unwrap();
         println!("bane {n}: {path} skrevet");

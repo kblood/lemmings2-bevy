@@ -60,6 +60,12 @@ clear_status:
     lda #4
     sta (__rc2), y
     rts
+
+.globl core_set_minutes
+core_set_minutes:
+    lda g_minutes
+    sta core_state + ST_MINUTES
+    rts
 clear_out:
     lda #0
     ldy #7

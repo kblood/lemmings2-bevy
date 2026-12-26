@@ -275,6 +275,7 @@ static u8 gstate;
 static u8 glevel;
 static u16 ganim;
 /* M2: M1-kernen koeres i stoel 2; out-spejlet som i test/m1.c. */
+unsigned char g_minutes;
 static unsigned long m1out[2];
 static unsigned char gcore;
 
@@ -444,7 +445,14 @@ int main(void)
                 u8 h = (u8)(8 + ((x / 16) * 7) % 9);
                 for (y = h * 8; y < 176; ++y) pset(x, y, 1);
             }
-            if (gcore) { gcore = 0; core_init(m1out); }
+            if (gcore) {
+                static u8 mbuf;
+                gcore = 0;
+                reu(FETCH, &mbuf, 0x7f000, 1);
+                g_minutes = mbuf;
+                core_init(m1out);
+                core_set_minutes();
+            }
             core_pass(m1out);
             pcount++;
             {

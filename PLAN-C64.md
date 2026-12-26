@@ -1350,3 +1350,15 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   forvanskede ellers aflaesningen).
 - M1-paritet (test/m1.sh) paavirkes ikke: koerer core_pass i taet
   loekke uden pacing.
+
+## Runde 212: core_set_minutes virker; banens minutmaerke foelger med i REU
+
+- c64-reu-emitten skriver banens minutes som byte paa REU $7F000;
+  main.c stoel 2 FETCH'er den og kalder core_set_minutes() (global
+  g_minutes som symbol - __rc2-ABI for en char var for usikker).
+- Verifikation: reu2 (bane 2, 4 minutter): spejlets core_state[3]
+  = 3 ved loebsafslutning = 4 minus loebtaelling: setteren virker.
+- Note: bane 1 har 5 minutter (assert-panikken i runde 208 var
+  bane 2 med 4).
+- Loop-pacing forbliver parkeret (runde 211); spejl og markoer-
+  infrastruktur nu rene igen (2 P8(0xD020)-skrivninger i main.c).

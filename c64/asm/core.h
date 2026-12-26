@@ -8,6 +8,9 @@
  * out: modtages 2 u32: [0] = REU-offset for Mem-blokken, [1] = 0. */
 void core_init(unsigned long *out);
 
+/* Sæt banens minutmaerke (flest 5; bane 1 har 4). */
+void core_set_minutes(void); /* laesser g_minutes, sat af C i main.c */
+
 /* Koer eet logisk pass. out[0] = aendrede lemminger, out[1] = status. */
 void core_pass(unsigned long *out);
 
