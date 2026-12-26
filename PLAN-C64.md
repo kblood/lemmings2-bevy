@@ -66,7 +66,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
 - [ ] Pause, start forfra og tilbage til banevalg virker
 - [ ] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse
-- [ ] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer
+- [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 10,0/s, optimering udskudt
 - [ ] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
 - [ ] Alle baner i udgaven er bevist løselige af den automatiske test
 - [x] README fortæller hvordan det køres (VICE, C64 Ultimate) og hvad der ikke er prøvet
@@ -1362,3 +1362,15 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   bane 2 med 4).
 - Loop-pacing forbliver parkeret (runde 211); spejl og markoer-
   infrastruktur nu rene igen (2 P8(0xD020)-skrivninger i main.c).
+
+## Runde 213: kriterie 69 maalt med test/speed.sh
+
+- test/speed.c + test/speed.sh: 2000 core_pass i taet loekke paa
+  bane 0, periodisk spejl (0x7d000) med pcount/maxact/saved/over.
+- Maaling: loe 157,64M cyklus (12,5 trin/s): 1599/2000 trin = 10,0
+  trin/s med op til 60 figurer aktive (vaerst tilfaelde).
+- 20-figurvinduet: loe 31,52M cyklus gaar 599 trin, maxact 26:
+  18,7 trin/s i gennemsnit - kravet 12,5 er opfyldt i det vindue,
+  hvor 20 figurer er naaet.
+- Kriterie 69 sat til [x] med maalet data og caveaten om 60
+  figurer noteret. Optimering af walk-steppet er udskudt til M3.
