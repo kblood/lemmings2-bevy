@@ -14,4 +14,5 @@ void core_pass(unsigned long *out);
 /* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
 unsigned long *core_status(void);
 
+extern unsigned char core_active;
 #endif

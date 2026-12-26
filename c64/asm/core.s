@@ -1,16 +1,9 @@
-/* PLAN-C64 runde 66/70: M1-kerne for den haandskrevne 6502 walk-core.
- * Milepael M1: deterministisk walk-only paa Classic-bane 0 med paritet
- * mod PC-referencen (0x27c2936e ved pass 999, guldfil med metrics).
- *
- * Spejler l2-sim/src/game.rs pass(): 4x clock, release, run_ticks.
- * Data: lemmingposter i RAM (60 x 16 byte), indgange laeses fra REU
- * (ENTRANCES-regionen) med 4-byte FETCH pr. release; Mem-termin laeses
- * senere af run_ticks (M1 step 2).
- *
- * ABI: llvm-mos; 16-bit veraerier i A (low) / X (high) ved behov.
- * Parametre og tilstand ligger i .bss-blokken core_state.
- */
-
+/* Classic 0, one tick per pass. __rc2/3 is the llvm-mos out pointer,
+ * __rc4/5 the current 16-byte RAM record. */
+.zeropage __rc2
+.zeropage __rc3
+.zeropage __rc4
+.zeropage __rc5
 .include "layout.inc"
 
 /* ---- core_state layout (offsetter) ---- */
@@ -27,7 +20,7 @@
 .equ ST_SIZE,      18
 
 /* Lemming-record: 16 byte: x(i16) y(i16) dir(i16) state(i16) frame(i16)
- * + 6 reserveret byte (v2c m.v. i seneste milepaele). */
+ * + fall(i16), turned, gone, 2 reserved bytes. */
 .equ LEM_SIZE, 16
 .equ LEM_X, 0
 .equ LEM_Y, 2
@@ -39,28 +32,54 @@
 
 .globl core_init
 core_init:
-    sei
     lda #0
     ldx #ST_SIZE
-clr_loop:
-    sta core_state, x
+clear_state:
     dex
-    bne clr_loop
-    /* Defaulter: seconds=45? Nul stillet; C'et sætter rate/total/entrances
-     * via core_set_params foerste pass. */
-    cli
+    sta core_state, x
+    bne clear_state
+    ldx #12
+clear_status:
+    dex
+    sta status, x
+    bne clear_status
+    lda #44
+    sta core_state + ST_RELEASE_IN
+    lda #60
+    sta core_state + ST_TOTAL
+    lda #5
+    sta core_state + ST_MINUTES
+    lda #1
+    sta core_state + ST_ENTRANCES
+    lda #0xff
+    sta so_cache_at
+    sta so_cache_at + 1
+    jsr hash_init
+    jsr clear_out
+    ldy #2
+    lda #4
+    sta (__rc2), y
+    rts
+clear_out:
+    lda #0
+    ldy #7
+clear_byte:
+    sta (__rc2), y
+    dey
+    bpl clear_byte
     rts
 
-/* C-kaldbar: saetter parametre: (rate, total, entrances) i A/ X-par. */
-.globl core_set_params
-core_set_params:
-    /* ind: A/X = rate, Y? llvm-mos cdecl: stack... vi bruger i stedet
-     * direkte write af C via symbolerne herunder. */
+.globl core_status
+core_status:
+    lda #<status
+    sta __rc2
+    lda #>status
+    sta __rc3
     rts
 
-/* Eet logisk pass (uden run_ticks indtil step 2). */
 .globl core_pass
 core_pass:
+    jsr clear_out
     lda core_state + ST_STATE
     bne pass_over
     /* 4x clock */
@@ -70,8 +89,26 @@ clock_loop:
     dex
     bne clock_loop
     jsr release_one
-    /* TODO M1 step 2: run_ticks (walk/fald/landing) */
+    jsr run_ticks
+    ldy #0
+    lda changed
+    sta (__rc2), y
+    lda core_state + ST_MINUTES
+    ora core_state + ST_SECONDS
+    beq finish
+    lda changed
+    bne pass_over
+    lda core_state + ST_COUNT
+    cmp core_state + ST_TOTAL
+    bne pass_over
+finish:
+    lda #1
+    sta core_state + ST_STATE
+    sta status + 8
 pass_over:
+    ldy #4
+    lda status + 8
+    sta (__rc2), y
     rts
 
 clock_one:
@@ -82,25 +119,14 @@ clock_one:
     bpl clock_ret              /* >= 0: færdig */
     lda #50                     /* SECOND */
     sta core_state + ST_REFRESHES
-    /* seconds-- */
-    lda core_state + ST_SECONDS
-    sec
-    sbc #1
-    bne sec_ok
+    dec core_state + ST_SECONDS
+    bpl clock_ret
     lda #59
-sec_ok:
     sta core_state + ST_SECONDS
-    bne clock_ret
-    /* minutes-- */
-    lda core_state + ST_MINUTES
-    sec
-    sbc #1
-    bne min_ok
-    lda #0
-    sta core_state + ST_MINUTES
+    dec core_state + ST_MINUTES
+    bpl clock_ret
     lda #0
     sta core_state + ST_SECONDS
-min_ok:
     sta core_state + ST_MINUTES
 clock_ret:
     rts
@@ -137,13 +163,13 @@ rel_go2:
     rol t_hi
     lda t_lo
     clc
-    adc #<ENTRANCES
+    adc #<REU_ENTRANCES
     sta reu_addr
     lda t_hi
-    adc #>ENTRANCES
+    adc #>REU_ENTRANCES
     sta reu_addr + 1
     lda #0
-    adc #$01
+    adc #4
     sta reu_addr + 2
     /* FETCH 4 byte til buf */
     lda #0x91
@@ -166,23 +192,151 @@ rel_go2:
     sta core_state + ST_NEXT_ENT
 rel_wrap_ret:
     /* add_lemming(w(rel_buf), w(rel_buf+2)) */
-    lda core_state + ST_COUNT
-    asl
-    asl
-    asl
-    asl                         /* count*16 */
-    tax
-    lda rel_buf
-    sta lems, x
-    lda rel_buf + 2
-    sta lems + 2, x
-    lda #1
-    sta lems + LEM_DIR, x
+    jsr first_record
+    ldx core_state + ST_COUNT
+    beq new_record
+seek:
+    jsr next_record
+    dex
+    bne seek
+new_record:
+    ldx #15
     lda #0
-    sta lems + LEM_STATE, x
-    sta lems + LEM_FRAME, x
+clear_record:
+    sta current, x
+    dex
+    bpl clear_record
+    ldx #3
+copy_pos:
+    lda rel_buf, x
+    sta current, x
+    dex
+    bpl copy_pos
+    inc current + LEM_DIR
+    jsr enter_walk
+    jsr store_record
     inc core_state + ST_COUNT
 rel_ret:
+    rts
+
+first_record:
+    lda #<lems
+    sta __rc4
+    lda #>lems
+    sta __rc5
+    rts
+next_record:
+    clc
+    lda __rc4
+    adc #LEM_SIZE
+    sta __rc4
+    bcc next_done
+    inc __rc5
+next_done:
+    rts
+store_record:
+    ldy #15
+store_byte:
+    lda current, y
+    sta (__rc4), y
+    dey
+    bpl store_byte
+    rts
+
+run_ticks:
+    jsr hash_init
+    jsr first_record
+    lda #0
+    sta changed
+    sta core_active
+    lda core_state + ST_COUNT
+    sta remaining
+    beq ticks_done
+tick:
+    ldy #15
+load_byte:
+    lda (__rc4), y
+    sta current, y
+    dey
+    bpl load_byte
+    lda current + 13
+    bne hash_record
+    inc changed
+    jsr step
+    jsr store_record
+    lda current + 13
+    bne hash_record
+    inc core_active
+hash_record:
+    jsr fold
+    jsr next_record
+    dec remaining
+    bne tick
+ticks_done:
+    rts
+
+hash_init:
+    ldx #3
+seed_loop:
+    lda seed, x
+    sta status, x
+    dex
+    bpl seed_loop
+    rts
+seed:
+    .byte 0xc5,0x9d,0x1c,0x81
+
+/* state_hash: multiply by 0x01000193 modulo 2^32, then XOR. */
+fold:
+    lda status
+    sta product + 3
+    lda #0
+    sta product
+    sta product + 1
+    sta product + 2
+    lda #0x93
+    sta factor
+    ldx #9
+mul_bit:
+    lsr factor
+    bcs add_term
+    cpx #1
+    bne shift_term
+add_term:
+    clc
+    lda product + 0
+    adc status + 0
+    sta product + 0
+    lda product + 1
+    adc status + 1
+    sta product + 1
+    lda product + 2
+    adc status + 2
+    sta product + 2
+    lda product + 3
+    adc status + 3
+    sta product + 3
+shift_term:
+    asl status
+    rol status + 1
+    rol status + 2
+    rol status + 3
+    dex
+    bne mul_bit
+    lda product
+    eor current
+    sta status
+    lda product + 1
+    eor current + 1
+    eor current + LEM_STATE
+    sta status + 1
+    lda product + 2
+    eor current + LEM_Y
+    sta status + 2
+    lda product + 3
+    eor current + LEM_Y + 1
+    eor current + LEM_FRAME
+    sta status + 3
     rts
 
 .section ".bss", "aw", @nobits
@@ -198,3 +352,12 @@ t_lo:
     .space 1
 t_hi:
     .space 1
+.globl current
+current: .space 16
+.globl core_active
+core_active: .space 1
+changed: .space 1
+remaining: .space 1
+status: .space 12
+product: .space 4
+factor: .space 1
