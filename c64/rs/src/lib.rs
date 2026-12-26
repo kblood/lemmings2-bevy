@@ -142,7 +142,6 @@ impl<'a> Reader<'a>
 fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
 {
     let mut r = Reader::new(d);
-    dbg(b'1');
     let columns = r.u16() as usize;
     let rows = r.u16() as usize;
     let ntile = r.u16() as usize;
@@ -162,7 +161,6 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
     let start_scroll = (r.i16(), r.i16());
     let min_scroll = (r.i16(), r.i16());
     let max_scroll = (r.i16(), r.i16());
-    dbg(b'2');
     let mut tiles: Vec<[u16; 32]> = Vec::with_capacity(ntile);
     for _ in 0..ntile {
         let mut row = [0u16; 32];
@@ -174,7 +172,6 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
     let ncell = columns * rows;
     // RLE: loeb af (antal u16, vaerdi) for flisindeks og (antal u8, vaerdi)
     // for flag; se c64-level-eksemplet.
-    dbg(b'3');
     let mut idx: Vec<u32> = Vec::with_capacity(ncell);
     while idx.len() < ncell {
         let count = r.u16();
@@ -183,7 +180,6 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
             idx.push(v);
         }
     }
-    dbg(b'4');
     let mut cells: Vec<u32> = Vec::with_capacity(ncell);
     let mut i = 0;
     while i < ncell {
@@ -197,7 +193,6 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
             }
         }
     }
-    dbg(b'5');
     let mut placements: Vec<Placement> = Vec::with_capacity(nplace);
     for _ in 0..nplace {
         placements.push(Placement {
@@ -208,7 +203,6 @@ fn level_from_blob(d: &[u8]) -> (Level, Vec<[u16; 32]>)
             down: r.i16(),
         });
     }
-    dbg(b'6');
     let n = r.u8() as usize;
     let title = String::from_utf8_lossy(r.bytes(n)).into_owned();
     let level = Level {
@@ -322,23 +316,6 @@ fn style_from_bin(d: &[u8], tiles: Vec<[u16; 32]>) -> l2_data::style::Style
     }
 }
 
-/// Kør bane 0 walk-only i `passes` pass og returner tilstandshashen, som
-/// memtrace på pc beregner (PLAN-C64 runde 24-26: sammenligneligt resultat).
-/// Koer `passes` pass med bane 0; `out` er to celler: [0] = heap forbrugt
-/// efter build, [1] = tilstandshashen. passes=0 bygger kun.
-extern "C" {
-    fn k_chrou();
-}
-
-/// Skriv et tegn via KERNAL, saa proben kan vise hvor langt den er kommen.
-fn dbg(b: u8)
-{
-    unsafe {
-        *(0x80 as *mut u8) = b;
-        k_chrou();
-    }
-}
-
 #[no_mangle]
 pub extern "C" fn r_lz_probe(out: *mut u32)
 {
@@ -348,18 +325,22 @@ pub extern "C" fn r_lz_probe(out: *mut u32)
     }
 }
 
+/// Kør bane 0 walk-only i `passes` pass og returner tilstandshashen, som
+/// memtrace på pc beregner (PLAN-C64 runde 24-26: sammenligneligt resultat).
+/// Koer `passes` pass med bane 0; `out` er to celler: [0] = heap forbrugt
+/// efter build, [1] = tilstandshashen. passes=0 bygger kun.
+///
+/// NOTE d' (PLAN-C64 runde 50): et split af setup ud i en egen
+/// #[inline(never)]-funktion er provet og forkastet: LTO's merge
+/// falder sammen og text vokser 47.7K -> 123K. Swap-vinduet skal i
+/// stedet ske paa en grovere graense (egen C-funktion/krate) eller diskvalificeres.
 #[no_mangle]
 pub extern "C" fn r_sim_run(passes: u16, out: *mut u32)
 {
-    dbg(b'a');
     let lb = l2_data::lz::lz_unpack(LEVEL0);
-    dbg(b'x');
     let (level, tiles) = level_from_blob(&lb);
-    dbg(b'b');
     let style = style_from_bin(&l2_data::lz::lz_unpack(STYLEBIN), tiles);
-    dbg(b'c');
     let prog = thin_program(PROGBIN);
-    dbg(b'd');
     let assets = l2_sim::Assets {
         prog: l2_sim::prelude::Arc::new(prog),
         style: l2_sim::prelude::Arc::new(style),
@@ -368,7 +349,6 @@ pub extern "C" fn r_sim_run(passes: u16, out: *mut u32)
         masks: l2_data::gfx::SpriteBank::default(),
     };
     let mut sim = l2_sim::Sim::new(l2_sim::prelude::Arc::new(assets), l2_sim::prelude::Arc::new(level), 60);
-    dbg(b'e');
     unsafe {
         *out = (CUR - HEAP_START) as u32;
         for _ in 0..passes {

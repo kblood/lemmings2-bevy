@@ -800,3 +800,21 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   turbo off, port 2, cart none, SID 6581) og proceduren for at lave den
   korrekte fil på maskinen (eller via REST/API).
 - goal.json sat til active igen: valget er truffet.
+
+## Runde 50: d' split probe't og forkastet; regnestykket opdateret
+
+- Split af setup ud i en egen #[inline(never)] + #[link_section] -
+  funktion i c64/rs/src/lib.rs: LTO's merge falder sammen og .text
+  vokser 47.7K -> 123K (probe-link overflow'er). Uden link_section
+  men med inline(never): samme 123K. Altsaa er inline(never) i sig
+  selv uforenelig med den merge, der holder text nede. Monolit
+  r_sim_run gendannet: .text = 47.654. dbg-markoerer fjernet undervejs.
+- Opdateret regnestykke: selv en perfekt setup-swap (-12K) giver
+  35.7 + 7.1 rodata + 8 heap + 18 skærmbuffer = 68.8K: d' alene er
+  ikke nok. d' + enkelt buffer (9K) + heap-disciplin (5K) = 56.8K,
+  hvilket passer under 57.344-budgettet. Kode-vejen er derfor d'-
+  mekanismen (grovere graense: C-funktion eller egen krate) kombineret
+  med (f)'s buffer-/heap-elementer.
+- Næste skridt: maerking af single-buffer + heap-disciplin i main.c/
+  linker, og afproevning af d' på C-grænsen (r_setup som extern C-
+  funktion i en sektion, ikke rust inline(never)).
