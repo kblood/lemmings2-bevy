@@ -1122,3 +1122,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
    gengiver pc-resultatet linje for linje for mindst en bane."
    Astra-worktree-grenen t3/c64-walk-parity-m1 leverer beviset.
    Indtil bekræftelse staaes kriterielisten urort.
+
+## Runde 82: M2-spritekanal kortlagt (ingen kodeændring)
+
+- build/assets.h indeholder allerede alle 122 animationer (695 KB
+  header) via gen.py read_art/reduce3/pack - multicolour 2 bpp,
+  Picture/Anim-tabeller og ANIM_IDS-liste.
+- M2 mangler kun DELMAENGD: pr. bane skal det rigtige delmaerke af
+  anim-ids vaelges; kortlaegningen state->anim-loeber gennem ANIMS-
+  tabellen i Mem (enter.rs load_anim: ANIMS + n*20) som levelbloben
+  medbraenger; c64-level-eksemplet kan udvides til at emitte
+  used-anim-listen pr. bane.
+- draw_pic() i main.c kan allerede tegne en Picture ind i bitmap;
+  sprite-positioner fra lem-posternes x/y naar M1-coersten korer.
