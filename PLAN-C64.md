@@ -1645,3 +1645,20 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Fix-idé (naeste runde): formater vic-vardier med KERNAL puts()
   (bevist synlig kanal via boot-tekst) istedenfor VIC-spejl, eller
   harmontér: laes aldrig $D0xx via P8, hold konstanter i stedet.
+
+## Runde 233: SKAERSEN ER I LIVE (VIC_PUTS) men REU/P8 dode bagefter
+
+- VIC_PUTS-gren (build162): KERNAL puts() viser "V11=1B 16=C8 18=17"
+  paa skaermen => display-pipelinen virker; $D021=6 (blaa baggrund)
+  slaaer ind. S11-aflaesning korrekt (1B), men 16=C8 og 18=17 er
+  gaarlige (P8-laesning af enhedsregistre paa boot giver spild).
+- Samme koersel stoedter hist/stage/dbg4/mir til null: REU-STASH
+  lander ikke meer i build162+; og char_view (nu med synlige
+  glypher '@'/'*'/# + CV_PUTS) viser intet => loop/tilstands-
+  maskine koeres ikke laengere hoevaert REU end i boot.
+- working hypotese: VIC_PUTS/CV_PUTS-blokkenes KERNAL-kald (puts)
+  eller boot-sekvensens nye placering bryder REU/P8-veien;
+  naeste runde: byg uden VIC_PUTS/CV_PUTS (build142-look) og
+  verificer hist-entries igen; derefter isolere puts-indflydelse.
+- char_view-glyphret: terrain '@' (hvid/sol), tom celle blank,
+  lemming '*', panel '#': var tidigare 0xA0 overalt = osynligt.

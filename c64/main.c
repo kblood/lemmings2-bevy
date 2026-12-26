@@ -351,8 +351,11 @@ static void char_view(void)
     camy = (ay >> 4) - 6; if (camy < 0) camy = 0; if (camy > 29) camy = 29;
     {
         static const char hello[] = "HELLO";
+#ifdef CV_PUTS
+        if (g_dbg == 0) puts("CV");
+#endif
         int q;
-        colour_cells(18, 12, 5, 1, 0xA0, 1);
+        for (q = 0; q < 5; ++q) colour_cells((u8)(18 + q), 12, 1, 1, (u8)hello[q], 1);
         for (q = 0; q < 5; ++q)
             P8(SCREEN_A + (u16)12 * 40 + 18 + q) = hello[q];
     }
@@ -361,12 +364,12 @@ static void char_view(void)
             wx = camx * 16 + cx * 8; wy = camy * 16 + cy * 8;
             t_x = wx; t_y = wy; solid_at();
             sol = so_res;
-            colour_cells(cx, cy, 1, 1, 0xA0, sol ? 1 : 0);
+            colour_cells(cx, cy, 1, 1, sol ? 0x40 : 0xA0, sol ? 1 : 6);
         }
 #ifdef UNIFORM_TEST
     colour_cells(0, 0, 40, 25, 0xA0, 6);
 #endif
-    colour_cells(0, 24, 40, 1, 0xA0, 1);
+    colour_cells(0, 24, 40, 1, 0x23, 2);
     P8(0xD020) = 2;
     for (i = 0; i < 60; ++i) {
         lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8)) >> 3;
@@ -375,7 +378,7 @@ static void char_view(void)
         lx -= camx * 2; ly -= camy * 2;
         if (lx < 0 || lx > 39 || ly < 0 || ly > 23) continue;
         ++g_dbg;
-        colour_cells(lx, ly, 1, 1, 0xA0, 3);
+        colour_cells(lx, ly, 1, 1, 0x2A, 3);
     }
 #ifdef LIVE_PROBE
     {
@@ -455,6 +458,21 @@ int main(void)
     c = P8(0x02A6);                      /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
     __asm__ volatile("sei");
     vic11 = P8(0xD011); vic16 = P8(0xD016); vic18 = P8(0xD018);
+#ifdef VIC_PUTS
+    {
+        static char vb[28];
+        static const char hx[] = "0123456789ABCDEF";
+        int q, o = 0;
+        vb[o++] = 'V'; vb[o++] = '1'; vb[o++] = '1'; vb[o++] = '=';
+        vb[o++] = hx[vic11 >> 4]; vb[o++] = hx[vic11 & 15]; vb[o++] = ' ';
+        vb[o++] = '1'; vb[o++] = '6'; vb[o++] = '=';
+        vb[o++] = hx[vic16 >> 4]; vb[o++] = hx[vic16 & 15]; vb[o++] = ' ';
+        vb[o++] = '1'; vb[o++] = '8'; vb[o++] = '=';
+        vb[o++] = hx[vic18 >> 4]; vb[o++] = hx[vic18 & 15]; vb[o++] = 13; vb[o++] = 0;
+        (void)q;
+        puts(vb);
+    }
+#endif
     g_vic = 0x30;                         /* I/O, HIRAM, CHAROM; bank-bits 00 */
     P8(0x01) = g_vic;
     if (!c) note_len = 11;
