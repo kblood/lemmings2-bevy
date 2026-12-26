@@ -18,6 +18,10 @@ step:
     bne dispatch
     jmp step_walk
 dispatch:
+    cmp #0x16
+    bne check_mine
+    jmp float_step
+check_mine:
     cmp #0x15
     bne check_bash
     jmp mine
@@ -202,6 +206,17 @@ drop_pixel:
     bne land
     dec tries
     bne drop
+    lda fall
+    cmp #16
+    bcc falling
+    lda abilities
+    and #4
+    beq falling
+    lda #0
+    sta counter
+    lda #0x16
+    jmp load_anim
+falling:
     rts
 land:
     lda fall + 1
@@ -321,6 +336,11 @@ dig_hi: .byte 0,0,0,255,255
 .equ counter, current + 15
 .globl assign_skill
 assign_skill:
+    cmp #0x16
+    bne assign_climber
+    lda #4
+    bne grant
+assign_climber:
     cmp #0x12
     bne assign_ground
     lda #8
@@ -595,3 +615,34 @@ mine_move:
     jmp enter_fall
 mine_done:
     rts
+
+/* Faldskærmens tabel ved 0x9fca, ét indeks pr. par af ord. */
+float_step:
+    ldx counter
+    lda float_frame,x
+    sta frame
+    lda float_dy,x
+    inc counter
+    cpx #15
+    bne float_delta
+    ldx #8
+    stx counter
+float_delta:
+    cmp #0
+    beq float_done
+    bmi float_rise
+    sta tries
+float_drop:
+    jsr probe
+    bne float_land
+    jsr down
+    dec tries
+    bne float_drop
+float_done:
+    rts
+float_land:
+    jmp enter_walk
+float_rise:
+    jmp up
+float_frame: .byte 1,2,3,5,5,5,5,5,5,6,7,7,6,5,4,4
+float_dy: .byte 3,3,3,3,255,0,1,1,2,2,2,2,2,2,2,2
