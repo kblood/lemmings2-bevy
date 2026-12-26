@@ -110,6 +110,54 @@ fn classic_plan(level: usize, start: &Sim) -> Option<Plan> {
             (1049, 15, BUILDER),
             (1100, 16, BOMBER),
         ],
+        // Blast a landing at the tunnel mouth, bridge onto the slope,
+        // then mine under the steel ceiling.
+        7 => &[
+            (153, 0, BASHER),
+            (372, 0, DIGGER),
+            (450, 0, BOMBER),
+            (803, 20, BUILDER),
+            (1110, 20, BASHER),
+            (1267, 20, MINER),
+        ],
+        // Blast through the first wall to keep the basher for the exit.
+        // Hold the crowd between blockers while the scout builds back
+        // to the left. Two diggers on steel stagger the final crossing.
+        8 => &[
+            (111, 0, BUILDER),
+            (212, 5, BOMBER),
+            (286, 8, BOMBER),
+            (360, 11, BOMBER),
+            (538, 12, DIGGER),
+            (661, 12, MINER),
+            (881, 12, BLOCKER),
+            (900, 15, BUILDER),
+            (903, 16, BLOCKER),
+            (1093, 15, BUILDER),
+            (1324, 15, BUILDER),
+            (1517, 15, BUILDER),
+            (1700, 16, BOMBER),
+            (1754, 15, BLOCKER),
+            (1755, 15, BOMBER),
+            (1877, 28, BOMBER),
+            (1930, 27, BLOCKER),
+            (1946, 29, DIGGER),
+            (1952, 30, DIGGER),
+            (1960, 29, BLOCKER),
+            (1987, 30, BUILDER),
+            (2110, 30, BASHER),
+            (2200, 29, BOMBER),
+        ],
+        // Turn the crowd against the left wall, then mine toward the exit.
+        // A second bridge releases the remaining walkers.
+        9 => &[
+            (93, 0, DIGGER),
+            (669, 0, BUILDER),
+            (757, 0, BLOCKER),
+            (900, 4, BLOCKER),
+            (968, 2, MINER),
+            (1344, 5, BUILDER),
+        ],
         _ => return None,
     };
     steps
@@ -353,7 +401,7 @@ fn classic_openings_reach_silver() {
         return;
     };
     let prog = Arc::new(Program::load(&src).unwrap());
-    for number in 1..=6 {
+    for number in 1..=9 {
         let level = Arc::new(Level::load(&prog, number).unwrap());
         let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
         let mut sim = Sim::new(assets, level, 60);
