@@ -657,7 +657,10 @@ int main(void)
             /* spilstoel: char-view (runde 228) + core_pass */
             u8 j;
             static u16 pcount;
-            char_view();
+            /* solid_at kraever en REU-DMA pr. celle: 40x25 celler er
+               dyrt, saa char-view gen tegnes hver fjerde iteration
+               (runde 241). Spillet styrer stadig varje iteration. */
+            if ((sit & 3) == 0) char_view();
             /* Tastatur-indgang (kriterie 66): Q W E A S D Z X vaelger
                evne, mellemrum giver. Edge-detektion via g_lastk. */
             {

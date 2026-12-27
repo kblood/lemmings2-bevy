@@ -1781,3 +1781,10 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Fysisk bevis paa trykket tast/joystick port 2 venter paa C64U
   (matrix-injektion, c64/ultimate-test.md) - samme princip som
   kriterie 62/63.
+
+## Runde 241: char-view gen tegnes hver fjerde iteration
+
+solid_at kraever en REU-DMA pr. celle (40x25 = 1000 DMA pr.
+iteration): char_view() gonnes nu paa (sit & 3) == 0. Maaling:
+sit 66 -> 122 pr. 60M cyklus (~1.8x). core_pass (4x clock + walk)
+er den resterende koestof og kan ikke springes over.
