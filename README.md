@@ -124,18 +124,21 @@ og starter ved `RUN`.
 
 Krav: REU (Magic Desk) mindst 512 KB — programmet fortæller tydeligt hvis den mangler.
 
-Ikke prøvet eller ikke klar endnu (se also loggen i `PLAN-C64.md`):
+Ikke prøvet eller ikke klar endnu (se også loggen i `PLAN-C64.md`):
 
-- rules-kernen er bygget til `mos-c64-none` og parity-verificeret på host (samme tilstandshash
-  som pc for bane 0), men den kan ikke køre live på en 6502 i 64K RAM: programteksten alene er
-  ~47,7 KB. Beslutning afventer: smaller core, C128-tilstand, Magic Desk-banket RAM eller
-  REU-swap af kode
-- kun titelskærmen er tegnet; terræn, panel, scrolling og spill-loop er ikke klar
-- lyd: SID-musik og fire lydeffekter er triggere fra IRQ; VICE's CLI-optagelse virker ikke
-  headless, så signal i optagelse testes på C64 Ultimate eller i brugerens VICE-UI
-- tastatur og joystick port 2 læses via CIA2 og vises på titelskærmen (verificeret i VICE);
-  levende tast/joystick-test afventer brugerens maskine, fordi SDL/VICE ignorerer syntetiske
+- rules-kernen (håndskrevet 6502 i `c64/asm/`) er parity-verificeret i VICE mod golden-hashes
+  (1000/1001 pr. evne); live-verifikation på en ægte 6502 afventer C64 Ultimate (kriterie 62)
+- grafikken kører char-kanal (40×25 celler, scrolling i cellesteg) med VIC-II sprite-overlay
+  for de otte nærmeste gående lemminger; VIC-II multicolour-bitmap-mode (kriterie 63) er
+  ikke verificeret — $d011-writes sad ikke i standalone-PRGs under VICE, forensik parkeret
+- lyd: SID-musik og fire lydeffekter verificeret som signal i VICE-WAV-optagelse
+  (`c64/test/run-snd.sh` og `sfx.sh` uden warp)
+- tastatur og joystick port 2 læses via CIA1-matricen; evne-valg (QWERTZ) og giv (mellemrum)
+  er verificeret headless via AUTOTEST-injektion; levende tast/joystick-test afventer
+  brugerens maskine (C64U `machine input`), fordi SDL/VICE ignorerer syntetiske
   X-events og VICE ikke har headless joystick-injection
 - banedata-transport via 1541-d64 er parkeret: kanal 15 og LOAD giver ingen data i denne
   VICE 3.9-konfiguration uanset drive-ROMs; alternativet er at læse chunks på C64 Ultimate
-- `build.sh test`-autoplay og løselighedsbevis afventer en kørende sim på 6502
+- `build.sh test`-autoplay spiller alle ti baner med indlejret handlingsplan og melder sejre
+  (7 af 10 ved 250M cyklus pr. bane); baner 4, 7 og 9 vindes ikke inden for budgettet
+- kriterie 62/63/66 venter på fysisk test på C64 Ultimate (matrix-injektion og ægte 6502)

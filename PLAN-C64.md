@@ -1863,3 +1863,10 @@ verificeres i VICE-standalone med de nuværende virkemidler;
 forensikken kræver ægte maskine (C64U) eller VICE-monitor-
 indsigt. Parkeret endegyldigt for denne goal; 63 forbliver aaent
 og hører under den fysiske test.
+
+## Runde 248: README opdateret til nuvaerende stand
+
+Ikke-proevet-listen opdateret: parity-kerne (62 venter fysisk), char-
+kanal + sprite-overlay (63 bitmap parkeret), lyd verificeret i WAV,
+input-kodesti headless verificeret (66 venter fysisk), autplay 7/10
+rapporteret. Ingen kodeandring.
