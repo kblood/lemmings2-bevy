@@ -496,6 +496,7 @@ int main(void)
         u8 code = auto_key(tick++);
         extern void music(void);
         static u16 sit;
+        static u8 g_seen_exit;
         static u8 sfxcount;
         ++sit;
         /* Fire lydeffekter i raekkefoelge, saa optagelsen kan vise signal
@@ -513,8 +514,20 @@ int main(void)
         g_stage = 4;
         g_state_dbg = gstate;
         {
-            static u8 sb[4];
-            sb[0] = 4; sb[1] = g_saved; sb[2] = g_total; sb[3] = (u8)sit; reu(STASH, sb, 0x7e100, 4);
+            extern unsigned char core_state[];
+            extern unsigned char lems[];
+            int i2;
+            static u8 sb[8];
+            for (i2 = 0; i2 < 60; ++i2) {
+                u8 stv = lems[i2 * 16 + 6];
+                if (stv >= 0x50 && stv <= 0x5b) g_seen_exit = 1;
+            }
+            sb[0] = 4;
+            sb[1] = g_seen_exit;
+            sb[2] = core_state[10];
+            sb[3] = (u8)sit;
+            sb[4] = (u8)core_status()[1];
+            reu(STASH, sb, 0x7e100, 5);
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden

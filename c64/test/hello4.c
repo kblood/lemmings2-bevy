@@ -29,7 +29,7 @@ void main(void)
     irq_install();
 #endif
     {
-        static unsigned char vals[6];
+        static unsigned char vals[8];
         int k;
         for (k = 0; k < 6; ++k) vals[k] = (unsigned char)(0x10 + k);
         reu_cmd = 0x90;
@@ -42,8 +42,15 @@ void main(void)
             reu_addr[0] = 0x00;
             reu_addr[1] = (unsigned char)(0xE0 + k);
             reu_addr[2] = 0x07;
-            reu_len = 4;
+            reu_len = 8;
             reu_transfer();
+#ifdef SPACED
+            {
+                int n;
+                for (n = 0; n < 300; ++n)
+                    (void)*(volatile unsigned char *)0xDC01;
+            }
+#endif
         }
     }
     for (;;) { }

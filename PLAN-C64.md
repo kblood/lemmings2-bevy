@@ -1746,3 +1746,25 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   runde: afstanden mellem STASH'er testes (hello4d medCIA-læse-
   spin mellem overførslerne); hvis det virker, indsættes kort
   peripheral-read-affsætning i main.c's reu-kald.
+
+## Runde 239: IRQ-giftet fundet; autoplay ramme paa plum
+
+- Rodgyld: raster-IRQ ($d01a=1) fyrede en storm i hashandleren
+  (ack-problem) og CIA-timeren med TIMA=19 korrte paa forkert
+  prescale: begge spiste loopet (~60M cyklus pr. iteration, kun
+  top-markør landede). Nu: CIA-timer stoppet, raster-IRQ slukket
+  ($d01a=0), musik/player i loopet, input polles i loopet.
+  Resultat: 66 iterationer pr. 60M cyklus, alle spejle lander.
+- hello4/hello3c-eksperrimenter: "landede ikke" var delvis stamt
+  (deterministiske hist-mønstre) - men med frisk nul-image og
+  IRQ-slukket lander alt korrekt.
+- autplay.sh + build.sh test-kobling: kører alle 10 baner med
+  indlejret plan og melder saved/total/over/seen_exit fra sb-
+  spejlet (REU 0x7e100: 5 byte). Fejl i foerste udgave: od-offset
+  516096 (hist) i stedet for 516352 (sb) og core-felter [8]/[2]
+  i stedet for g_seen_exit/status[4].
+- Blokering for kriterie 70: 6502-kernen har ingen exit/saved-
+  logik (ingen 0x50-0x5b i asm/): baner slutter aldrig. Astra-
+  delegation: portér exit+dørdetektion fra l2-sim states_b.rs til
+  walk-core med paritet mod repoets egen Rust (nye goldens med
+  plan-replay).

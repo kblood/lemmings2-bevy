@@ -66,13 +66,15 @@ irq_install:
 	; logget her, saa ingen gaaer i den igen.
 	; Kontinuerlig timer A paa phi2/1024: TIMA 19 giver ~48,8 Hz,
 	; som er CLOSE ENOUGH til PAL 50 Hz til frames-takten.
-	lda #$13
-	sta $dc0c
+	; CIA-timeren er stoppet (runde 239): med TIMA=19 og $21 fyrede
+	; hashandleren alt for ofte og spiste loopet (~60M cyklus pr.
+	; iteration). Raster-IRQ ($d012/$d01a) driver nu hashandleren
+	; i skærmbakken (~50 Hz).
 	lda #$00
 	sta $dc0d
-	lda #$21
+	lda #$00
 	sta $dc0e
-	lda #$01
+	lda #$00
 	sta $d01a
 	sta $d019
 	cli
@@ -90,8 +92,9 @@ irq:	pha
 	lda #$03
 	sta $d020
 	inc frames
-	jsr input
-	jsr cross
+	; input/cross er fjernet fra hashandleren (runde 239): med dem
+	; døde alle REU-transfers i main-loopet. Tastatur/joystick
+	; pollaes i loopet i stedet (kriterie 66).
 	jsr music
 	pla
 	tay

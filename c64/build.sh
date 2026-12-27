@@ -42,3 +42,8 @@ if [ "$sz" -gt 57344 ]; then
     echo "PRG paa $sz byte overskrider budgettet paa 57344 byte" >&2
     exit 1
 fi
+
+# Kriterie 70: test-udgaven spiller alle baner selv og melder sejrene.
+if [ "$1" = test ] && [ -z "$SKIP_AUTOPLAY" ]; then
+    sh test/autplay.sh
+fi
