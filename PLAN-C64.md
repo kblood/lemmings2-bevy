@@ -1821,3 +1821,21 @@ forbliver som fallback/panel. Astra arbejder i worktree paa
 featuren med VICE-screenshot-verifikation; paritet/autplay skal
 forblive groenne. Resultat flettes naar paritet og screenshot er
 bekraeftet.
+
+## Runde 245: sprite-overlay fusioneret; bitmap-forensik parkeret igen
+
+- Astra t3/c64-lemming-sprite-overlay (6b7c465) fusioneret ren
+  (94e52e3): op til otte VIC-II sprites (data ved $B200, ikke
+  $7C00) foelger de otte naermeste gaende lemminger; positioner
+  X = lem_x - camx*16 + 20, Y = lem_y - camy*16 + 34; walk-mode
+  understoettes nu i sprite-valget.
+- Verifikation paa main: PRG 30.631 byte, M3 8/8, autplay 7/10
+  uændret, og 25 gule sprite-pixels i VICE-screenshot ved 60M med
+  aegte reu0.reu (frisk nul-image viser ingen sprites: sprite-
+  data ligger i REU-afgoerelsen).
+- test/vic2.c (bitmap-forensik, kriterie 63): fire $D018-
+  varianter gav identisk char-skaerm => bitmap-mode slog ikke
+  igennem; og standalone-PRGs REU-transfers lander aldrig i
+  VICE (loop-STASH ogsaa ikke), mens main-loopet goer det:
+  aabent spoergsmaal. Parkeret efter een runde (2-runders-
+  reglen); kriterie 63 forbliver aaent.
