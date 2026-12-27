@@ -2052,3 +2052,9 @@ KERNAL-disk-IO (videre undersøgelse, runde 41):
 Prioriteter nu: (1) terrain-cache for fart, (2) REU-host-loader
 til alle 120 baner, (3) FAT/DNP-adgang, (4) disk-IO via egen
 IEC-driver hvis KERNAL-vejen forbliver spærret.
+
+## Rettelse om hastighed (2026-12-27)
+
+Turn 41's konklusion, at overclock ikke virker på hoved-CPU'en, var forkert: "Turbo Control" stod på
+"Off", og målingen løb rundt i tælleren. Med "C64U Turbo Registers" giver `$D031` op til 63 gange
+normal hastighed (målt med 32-bit CIA-timer på firmware 1.2.1).

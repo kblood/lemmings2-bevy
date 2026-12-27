@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Spiller en bane i VICE med en tabel af joystickstillinger og gemmer et
+skaermbillede. Kraever ./build.sh script og en reu<N>.reu med grafik.
+  python3 test/play.py <skud.png> <billeder> [--bane N] [--antal N] [tid:stilling ...]
+tid er i skaermbilleder (50 pr. sekund); stilling er bogstaver af
+u d l r f (fire), eller - for slip."""
+import os, subprocess, sys, tempfile
+
+args = sys.argv[1:]
+def opt(name, default):
+    if name in args:
+        i = args.index(name)
+        value = int(args[i + 1])
+        del args[i:i + 2]
+        return value
+    return default
+level, total = opt("--bane", 0), opt("--antal", 0)
+shot, frames, steps = args[0], int(args[1]), args[2:]
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+image = bytearray(open(f"{root}/build/reu{level}.reu", "rb").read())
+image[0x7f052] = total
+table = bytearray()
+for step in steps:
+    at, what = step.split(":")
+    bits = sum({"u": 1, "d": 2, "l": 4, "r": 8, "f": 16}.get(c, 0) for c in what)
+    table += int(at).to_bytes(2, "little") + bytes([bits, 0])
+table += b"\xff\xff\x00\x00"
+image[0x7f800:0x7f800 + len(table)] = table
+with tempfile.NamedTemporaryFile(suffix=".reu", delete=False) as f:
+    f.write(image)
+# opstarten tager omkring tre sekunder, foer billedtaelleren gaar i gang
+cycles = 3_000_000 + frames * 19656
+env = dict(os.environ, VICE_EXTRA=f"-reuimage {f.name} -reuimagerw")
+env.setdefault("VICE_ROMS", "/tmp/c64roms")
+subprocess.run(["sh", f"{root}/test/run.sh", f"{root}/build/l2c64-script.prg", shot, str(cycles), "512"], env=env)
+with open(f.name, "rb") as g:
+    g.seek(0x7e100)
+    sb = g.read(9)
+    g.seek(0x7e110)
+    at = g.read(4)
+print("sigtekorn", at[0] | at[1] << 8, at[2], "aktive", at[3])
+print("i alt", sb[2], "slut", sb[4], "reddet", sb[5], "evne", hex(sb[6]), "givet", sb[7])
+os.unlink(f.name)

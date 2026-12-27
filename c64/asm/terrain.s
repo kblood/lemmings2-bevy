@@ -176,11 +176,11 @@ so_cache_at:
  * all steps so every lemming sees the same surface this tick. */
 dig_count: .space 1
 dig_index: .space 1
-dig_kind: .space 60
+dig_kind: .space MAX_LEMS
 paint: .space 1
-dig_x: .space 60
-dig_page: .space 60
-dig_y: .space 60
+dig_x: .space MAX_LEMS
+dig_page: .space MAX_LEMS
+dig_y: .space MAX_LEMS
 rows_left: .space 1
 pixels_left: .space 1
 plane: .space 1
@@ -459,7 +459,7 @@ gfx_store:
     dec reu_cmd
     jsr reu_transfer
     lda paint
-    beq gfx_done
+    beq gfx_emptied
     /* cellens nummer er gfx_off / 8 */
     ldx #3
 gfx_shift:
@@ -485,14 +485,76 @@ gfx_shift:
     jsr reu_transfer
 gfx_done:
     rts
+/* Er hele cellen nu gravet vaek, faar den lemmingfarverne (bob.s tegner
+ * med dem, hvor der ikke er andet). */
+gfx_emptied:
+    lda gfx_byte
+    bne gfx_done
+    lda gfx_off
+    and #0xf8
+    sta reu_addr
+    lda #<gfx_cell
+    sta reu_c64
+    lda #>gfx_cell
+    sta reu_c64+1
+    lda #8
+    sta reu_len
+    lda #0x91
+    sta reu_cmd
+    jsr reu_transfer
+    lda #0
+    ldx #7
+gfx_any:
+    ora gfx_cell,x
+    dex
+    bpl gfx_any
+    tax
+    bne gfx_done
+    ldx #3
+gfx_shift2:
+    lsr gfx_off+1
+    ror gfx_off
+    dex
+    bne gfx_shift2
+    lda gfx_off
+    sta reu_addr
+    lda gfx_off+1
+    clc
+    adc #>REU_GFX_SCREEN
+    sta reu_addr+1
+    lda #(REU_GFX_SCREEN >> 16)
+    adc #0
+    sta reu_addr+2
+    lda #<gfx_lem_screen
+    sta reu_c64
+    lda #>gfx_lem_screen
+    sta reu_c64+1
+    lda #1
+    sta reu_len
+    lda #0x90
+    sta reu_cmd
+    jsr reu_transfer
+    lda reu_addr+1
+    clc
+    adc #>(REU_GFX_COLOUR - REU_GFX_SCREEN)
+    sta reu_addr+1
+    lda #<gfx_lem_colour
+    sta reu_c64
+    lda #>gfx_lem_colour
+    sta reu_c64+1
+    jsr reu_transfer
+    rts
 gfx_pair:
     .byte 0xc0, 0x30, 0x0c, 0x03
 .section ".bss", "aw", @nobits
-.globl gfx_rowlo, gfx_rowhi, gfx_brick, gfx_dirty
+.globl gfx_rowlo, gfx_rowhi, gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
 gfx_rowlo: .space 32
 gfx_rowhi: .space 32
 gfx_brick: .space 1
 gfx_dirty: .space 1
+gfx_lem_screen: .space 1
+gfx_lem_colour: .space 1
+gfx_cell: .space 8
 gfx_off: .space 2
 gfx_byte: .space 1
 .section ".text", "ax", @progbits

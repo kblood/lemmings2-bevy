@@ -901,10 +901,10 @@ burst_pixel:
 .section ".bss", "aw", @nobits
 .globl blocker_count
 blocker_count: .space 1
-block_x: .space 60
-block_page: .space 60
-block_y: .space 60
-block_id: .space 60
+block_x: .space MAX_LEMS
+block_page: .space MAX_LEMS
+block_y: .space MAX_LEMS
+block_id: .space MAX_LEMS
 .section ".text", "ax", @progbits
 block:
     inc frame

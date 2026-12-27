@@ -5,6 +5,9 @@
 #ifndef L2LAYOUT_INC
 #define L2LAYOUT_INC
 
+/* Plads til lemminger. En stamme har 60; resten er luft. */
+.equ MAX_LEMS, 100
+
 /* Cellens geometri: 16x8 pixel, banen 82x24 celler. */
 .equ CELL_W, 16
 .equ CELL_H, 8
@@ -37,6 +40,7 @@
 .equ REU_ENTRANCES, REU_MEM + 0x1bb00 - OBJECTS
 /* Skaermbilledet (crates/l2-sim/examples/c64-gfx.rs, view.c). */
 .equ REU_GFX_BITMAP, 0x32000
+.equ REU_GFX_SCREEN, 0x3a000
 .equ REU_GFX_COLOUR, 0x3b000
 .equ ANIMS, 0xb54c
 .equ REU_ANIMS, REU_RESERVE + 5

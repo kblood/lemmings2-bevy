@@ -81,7 +81,11 @@ struct Mc {
 }
 
 /// `px` er 320-pixel-billedet (farver i RGB), `w` x `h` pixels.
-fn convert(px: &[[f32; 3]], w: usize, h: usize, shared: Option<usize>) -> (Mc, usize) {
+///
+/// `lem` er lemmingernes farver for bitmapkode 1-3. C64'en tegner dem oven i
+/// banens billede med de koder, saa ledige pladser i en celle faar de farver,
+/// og banens farver laegges paa den plads, der ligner dem mest.
+fn convert(px: &[[f32; 3]], w: usize, h: usize, shared: Option<usize>, lem: Option<[usize; 3]>) -> (Mc, usize) {
     let c64 = C64.map(|c| lab(c.map(f32::from)));
     // To kildepixels bliver til een; farven er gennemsnittet.
     let half: Vec<[f32; 3]> = px.chunks_exact(2)
@@ -112,11 +116,10 @@ fn convert(px: &[[f32; 3]], w: usize, h: usize, shared: Option<usize>) -> (Mc, u
                 }
             }
             let pick = |d: &[f32; 16], c: [usize; 4]| (0..4).min_by(|&a, &b| d[c[a]].total_cmp(&d[c[b]])).unwrap();
-            // Den mindst brugte farve i farve-RAM: en bygget bro overskriver den.
-            let mut set = best.1;
-            let used = |k: usize| d.iter().filter(|d| pick(d, [bg, set[0], set[1], set[2]]) == k + 1).count();
-            let least = (0..3).min_by_key(|&k| used(k)).unwrap();
-            set.swap(least, 2);
+            let set = match lem {
+                Some(lem) => slots(&d, bg, best.1, lem, &c64),
+                None => best.1,
+            };
             let four = [bg, set[0], set[1], set[2]];
             for y in 0..8 {
                 out.bitmap.push((0..4).fold(0u8, |b, x| b << 2 | pick(&d[y * 4 + x], four) as u8));
@@ -126,6 +129,35 @@ fn convert(px: &[[f32; 3]], w: usize, h: usize, shared: Option<usize>) -> (Mc, u
         }
     }
     (out, bg)
+}
+
+/// Fordeler en celles farver paa de tre pladser (skaerm hoej, skaerm lav,
+/// farve-RAM). Ubrugte pladser faar lemmingens farve.
+fn slots(d: &[[f32; 16]], bg: usize, picked: [usize; 3], lem: [usize; 3], c64: &[[f32; 3]; 16]) -> [usize; 3] {
+    // Hvor mange punkter bruger hver farve? Baggrunden har sin egen kode.
+    let mut used: Vec<(usize, usize)> = Vec::new();
+    for p in d {
+        let c = *[bg, picked[0], picked[1], picked[2]].iter().min_by(|&&a, &&b| p[a].total_cmp(&p[b])).unwrap();
+        if c != bg {
+            match used.iter_mut().find(|u| u.0 == c) {
+                Some(u) => u.1 += 1,
+                None => used.push((c, 1)),
+            }
+        }
+    }
+    const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let cost = |o: &[usize; 3]| {
+        used.iter().zip(o).map(|(&(c, n), &slot)| {
+            // Farve-RAM overskrives, hvor der bygges bro: helst den mindst brugte.
+            dist(c64[c], c64[lem[slot]]) + if slot == 2 { n as f32 / 32.0 } else { 0.0 }
+        }).sum::<f32>()
+    };
+    let best = ORDERS.iter().min_by(|a, b| cost(a).total_cmp(&cost(b))).unwrap();
+    let mut set = lem;
+    for (&(c, _), &slot) in used.iter().zip(best) {
+        set[slot] = c;
+    }
+    set
 }
 
 /// Lemmingpixel: 0 klar, 1 = $D025, 2 = spritens farve, 3 = $D026.
@@ -204,7 +236,8 @@ fn main() {
         }
         let colours = s.a.style.colours;
         let px: Vec<[f32; 3]> = img.iter().map(|&v| rgb(colours[v as usize])).collect();
-        let (mc, bg) = convert(&px, w, h, None);
+        let lemming = [1, 2, 3].map(|i| near(rgb(colours[i])) as u8);
+        let (mc, bg) = convert(&px, w, h, None, Some(lemming.map(usize::from)));
         assert!(mc.bitmap.len() <= SCREEN - BITMAP);
 
         // Panelet: de nederste 40 linjer af pc'ens skaerm; linjen med tekst
@@ -219,12 +252,12 @@ fn main() {
         let panel: Vec<[f32; 3]> = (160 * 320..200 * 320)
             .map(|i| {
                 let v = canvas.px.px[i];
-                if i / 320 < 171 || v == ground { black } else { rgb(pal[v as usize]) }
+                // linje 160-170 er pc'ens tekstlinje, men kun til venstre for knapperne
+                if (i / 320 < 171 && i % 320 < 256) || v == ground { black } else { rgb(pal[v as usize]) }
             })
             .collect();
-        let (pm, _) = convert(&panel, 320, 40, Some(bg));
+        let (pm, _) = convert(&panel, 320, 40, Some(bg), None);
 
-        let lemming = [1, 2, 3].map(|i| near(rgb(colours[i])) as u8);
         reu[HEADER..HEADER + 112].fill(0);
         for (i, &id) in skills.iter().enumerate() {
             for (j, &c) in art.skill_name(id as usize).iter().take(10).enumerate() {
@@ -232,6 +265,12 @@ fn main() {
             }
         }
         println!("bane {n}: evner {}", String::from_utf8_lossy(&reu[HEADER + 32..HEADER + 112]));
+        // Scrollgraenser i celler, som pc'ens: oeverste venstre hjoerne er scroll + 16.
+        let limit = |v: i16, max: usize| ((v as i32 + 16) / 8).clamp(0, max as i32) as u8;
+        let (lo, hi) = (s.level.min_scroll, s.level.max_scroll);
+        let (mx, my) = (s.cols * 2 - 40, s.rows - 20);
+        reu[HEADER + 28..HEADER + 32].copy_from_slice(&[limit(lo.0, mx), limit(hi.0, mx), limit(lo.1, my), limit(hi.1, my)]);
+        println!("bane {n}: scroll {lo:?}..{hi:?} -> celler {:?}", &reu[HEADER + 28..HEADER + 32]);
         reu[HEADER..HEADER + 4].copy_from_slice(b"L2GF");
         reu[HEADER + 4..HEADER + 12].copy_from_slice(&[
             (s.cols * 2) as u8, s.rows as u8, bg as u8, near(rgb(colours[7])) as u8,

@@ -1,15 +1,32 @@
-/* Spilskaermen: multicolour-bitmap i VIC-bank 3, hentet fra REU'en. */
-#ifndef L2VIEW_H
-#define L2VIEW_H
+#ifndef VIEW_H
+#define VIEW_H
 
-/* Hent banens billede, panel og tal. 0 = REU-billedet har ingen grafik. */
-unsigned char view_start(void);
-/* Ét skaermbillede: kamera, udsnit, lemminger og tallene i panelet. */
-void view_frame(unsigned char selected_skill);
-void view_pause(void);
-/* Tilbage til tekstskaermen paa $0400. */
-void view_off(unsigned char d011, unsigned char d016);
-/* 1 = der er flere af evnen, og én er nu brugt. */
-unsigned char view_take(unsigned char skill);
+#include <stdint.h>
+
+/* Panelets knapper, som pc'ens: otte evner og fire knapper yderst til hoejre. */
+enum { HIT_NONE = -1, HIT_PAUSE = 8, HIT_NUKE, HIT_FAN, HIT_FAST };
+/* Linjen over panelet viser tal eller et af disse ord. */
+enum { SAY_NOTHING, SAY_PAUSE, SAY_NUKE };
+
+/* Henter banens spilskaerm og skifter til den. 0 = banefilen har ingen grafik. */
+uint8_t view_start(void);
+/* Flytter udsnittet (celler). 1, hvis det flyttede sig. */
+uint8_t view_scroll(int8_t dx, int8_t dy);
+/* Tegner udsnit og lemminger i det skjulte billede og skifter til det. */
+void view_render(void);
+/* Har gravning eller byggeri aendret banen siden sidste billede? */
+uint8_t view_dirty(void);
+void view_panel(uint8_t skill, uint8_t say);
+/* Sigtekornet: (x, y) er skaermpunkter; over = det peger paa en lemming. */
+void view_cursor(uint16_t x, uint8_t y, uint8_t over);
+/* Lemmingen under skaermpunktet, helst en der kan faa evnen; -1 = ingen.
+   *can saettes til, om den kan. */
+int view_pick(uint16_t x, uint8_t y, uint8_t skill, uint8_t *can);
+/* Panelets knap under skaermpunktet. */
+int view_button(uint16_t x, uint8_t y);
+uint8_t view_skill(uint8_t slot);
+/* Traekker en evne fra lageret. 0 = der er ikke flere. */
+uint8_t view_take(uint8_t skill);
+void view_off(uint8_t d011, uint8_t d016);
 
 #endif

@@ -517,7 +517,7 @@ core_state:
     .space ST_SIZE
 .globl lems
 lems:
-    .space 60 * LEM_SIZE
+    .space MAX_LEMS * LEM_SIZE
 rel_buf:
     .space 4
 t_lo:
@@ -547,4 +547,4 @@ requested_skill: .space 1
 .globl tick_index
 tick_index: .space 1
 .globl fuses
-fuses: .space 60
+fuses: .space MAX_LEMS

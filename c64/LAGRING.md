@@ -62,20 +62,47 @@ Det samme i bredere form til andre spil: `bevy-retro/docs/C64-STORAGE.md`.
 ## Spilskærmen
 
 Skærmen er multicolour-bitmap (`view.c`) og regnes om på pc'en (`crates/l2-sim/examples/c64-gfx.rs`):
-banens billede med klap og udgang, pc'ens panel og lemmingernes billeder som multicolour-sprites.
-C64'en henter de 40 x 20 tegn, kameraet ser, og gravning og broer retter billedet i REU'en
-(`asm/terrain.s`, `gfx_pixel`).
+banens billede med klap og udgang, pc'ens panel og lemmingernes billeder. Hvert billede henter C64'en
+de 40 x 20 tegn, kameraet ser, ind i den skjulte skærm, tegner lemmingerne oven i (`asm/bob.s`) og
+skifter. Der er derfor ingen grænse på otte; kernen har plads til 100 (en stamme er 60). Den eneste
+hardwaresprite er sigtekornet.
+
+Lemmingerne tegnes med cellens egne farver. Konverteringen giver ledige pladser i hver celle
+lemmingfarverne og lægger banens farver, hvor de ligner mest; gravning, der tømmer en celle, sætter
+lemmingfarverne tilbage (`asm/terrain.s`). I tætte celler kan en lemming derfor få banens farver.
 
 | REU | indhold |
 |---|---|
-| `0x30000` | hoved: `L2GF`, mål, farver, evner og antal |
+| `0x30000` | hoved: `L2GF`, mål, farver, evner, antal og scrollgrænser |
 | `0x30400` | panelet (bitmap, skærm- og farveram) |
 | `0x32000` | banens bitmap |
 | `0x3a000`, `0x3b000` | banens skærm- og farveram |
 | `0x5c000` | tabel over lemmingbilleder pr. tilstand |
 | `0x5c400` | lemmingbillederne, 64 byte pr. billede |
 
-Mangler endnu: kun otte lemminger kan vises ad gangen (hardwaresprites; de gående skiftes til det),
-baggrundsfigurer står stille, der er intet sigtekorn til at vælge en bestemt lemming, og kameraet
-følger flokken selv. Kun Classic-stammen kan spilles; de andre kan vælges og ses, men kernen mangler
+### Styring
+
+| joystick (port 2) | tastatur | gør |
+|---|---|---|
+| retning | cursortaster | flyt sigtekornet; mod skærmkanten scroller banen |
+| fire på en lemming | RETURN | giv den valgte evne (rammen viser, hvem der rammes) |
+| fire på panelet | 1-8 eller QWEASDZX | vælg evne |
+| fire på pause / hurtig | mellemrum (pause) | |
+| fire to gange på nuke | | giv op |
+| | R / M | forfra / menu |
+
+### Turbo
+
+Sæt "Turbo Control" til "C64U Turbo Registers" (U64 Specific Settings). Spillet sætter selv
+hastigheden under spil (`$D031`) og går ned på 1 MHz under indlæsning. Takten holdes af CIA2 på
+12,5 trin i sekundet. Målt på C64 Ultimate 1.2.1 med 100 lemminger: fuld fart. Uden turbo (VICE,
+1 MHz) sakker uret bagud, når mange lemminger er ude.
+
+### Prøver med styring
+
+`./build.sh script` bygger en udgave, der læser joysticket fra en tabel i REU'en, og
+`test/play.py` kører den i VICE og gemmer et skærmbillede.
+
+Mangler endnu: klap, udgang og andre figurer står stille; vifte og nuke-effekt findes ikke (nuke
+giver bare op). Kun Classic-stammen kan spilles; de andre kan vælges og ses, men kernen mangler
 deres evner og kender kun banebredden 82.
