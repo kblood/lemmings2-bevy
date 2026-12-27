@@ -1880,3 +1880,11 @@ divergerer (foerste afviggende pass seeget i /tmp/plan10c.log-diffs).
 Divergenserne er kernel-bugs paa Astra-territorium; kriterie 62's
 "mindst en bane" er opfyldt seks gange over, men aabent for
 fremtidig rydning.
+
+## Runde 250: divergens-diagnose delegeret (bane 2/6/8/9)
+
+Foerste afviggende pass: bane 2 @537, bane 6 @257, bane 8 @303,
+bane 9 @101 (diffs i /tmp/plan10c.log). Astra delegeret rodssag
+i worktree: spejl lems[] mod Rust, find rodssag (mistank:
+vandkontakt/exit-timing/slot-mapping), ret til alle ti baner
+passer 1000/1000.
