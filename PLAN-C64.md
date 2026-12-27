@@ -66,7 +66,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
 - [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
 - [x] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse (runde 237: VICE -soundrecdev wav uden warp; main-loop 38/38 s non-zero + sfx.prg 4 toppe; c64/test/sfx.sh PASS)
-- [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 10,0/s, optimering udskudt
+- [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 12,50/s efter exit-portens optimeringer (runde 29 måling)
 - [x] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
       (autplay.sh + indlejret handlingsplan i reu<N>.reu ved 0x7f100;
       exit/saved-port fra Astra 565ec25 fusioneret; ved 250M cyklus pr.
