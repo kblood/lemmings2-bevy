@@ -175,6 +175,7 @@ so_cache_at:
 /* Mask 8: hot_x=-8, dx=4, three rows of 0xff80. Apply after
  * all steps so every lemming sees the same surface this tick. */
 dig_count: .space 1
+dig_index: .space 1
 dig_kind: .space 60
 paint: .space 1
 dig_x: .space 60
@@ -263,8 +264,11 @@ flush_digs:
     bne stamp
     rts
 stamp:
-    dec dig_count
-    ldx dig_count
+    /* Samme rækkefølge som flush_stamps i Rust. På bane 2 graver
+     * figur 11 i et trin, som figur 10 bygger i samme pass. */
+    ldx #0
+    stx dig_index
+stamp_next:
     lda dig_y,x
     sta t_y
     lda #0
@@ -284,7 +288,7 @@ dig_height:
 height:
     sta rows_left
 dig_row:
-    ldx dig_count
+    ldx dig_index
     lda dig_x,x
     sta t_x
     lda dig_page,x
@@ -303,7 +307,14 @@ dig_pixel:
     inc t_y
     dec rows_left
     bne dig_row
-    jmp flush_digs
+stamp_done:
+    inc dig_index
+    ldx dig_index
+    cpx dig_count
+    bne stamp_next
+    lda #0
+    sta dig_count
+    rts
 next_pixel:
     inc t_x
     bne advanced
@@ -459,7 +470,7 @@ mask_stamp:
     adc mask_buf+1
     sta t_y
 mask_row:
-    ldx dig_count
+    ldx dig_index
     clc
     lda dig_x,x
     adc mask_buf
@@ -490,7 +501,7 @@ transparent:
     inc t_y
     dec mask_buf+2
     bne mask_row
-    jmp flush_digs
+    jmp stamp_done
 .section ".bss", "aw", @nobits
 mask_buf: .space 64
 mask_index: .space 1
