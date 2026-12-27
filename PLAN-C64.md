@@ -1901,3 +1901,9 @@ passer 1000/1000.
   forbliver SLUT 0/60: den fulde 22-posters plan afslorer
   kernel-divergens uden for 12-entry-paritetens vindue -
   delegeret.
+
+## Runde 253: regression efter fusion + rebuilding
+
+Sprite-overlay: 25 gule sprite-pixels ved 60M (uændret); sfx.sh
+PASS; build212 (cap 24 i prg) grøn 30627 byte; autplay index 3/6
+bekræftet VUNDET med cap-24-prg.
