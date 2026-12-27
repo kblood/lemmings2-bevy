@@ -34,8 +34,10 @@ void blit(void);
 #define BITMAP_A 0xA000
 #define SCREEN_B 0x0400
 #define BITMAP_B 0xA000
-#define SPRITE_A 0x7C00
-#define SPRITE_B 0x7C40
+/* Bank 2 har tegn-ROM ved $9000. Brug midten af den skjulte bitmap
+   i spiltilstand, fri af titel og statuslinjer. $7c00 tilhører PRG. */
+#define PLAY_SCREEN 0xAC00
+#define PLAY_SPRITES 0xB200
 #define FIELD_H 176
 
 static u8 *buf;            /* bitmappen der tegnes i (skjult) */
@@ -280,22 +282,12 @@ static void wait_frames(u8 n)
 
 static void video_init(void)
 {
-    u8 i;
 #ifndef NO_BITMAP_MEMSET
     memset((void *)BITMAP_A, 0, 8000);
     memset((void *)BITMAP_B, 0, 8000);
 #endif
 #ifndef NO_COLOUR_CELLS
     colour_cells(0, 0, 40, 25, C64_SCREEN, C64_THIRD);
-#endif
-    /* sigtekorn: sprite 0, data i begge VIC-banker */
-#ifndef NO_SPRITE
-    memset((void *)SPRITE_A, 0, 64);
-    for (i = 0; i < 21; ++i) if (i < 8 || i > 12) P8(SPRITE_A + i * 3 + 1) = 0x10;
-    P8(SPRITE_A + 10 * 3) = 0xF8; P8(SPRITE_A + 10 * 3 + 2) = 0x3E;
-    memcpy((void *)SPRITE_B, (void *)SPRITE_A, 64);
-    P8(SCREEN_A + 0x3F8) = (SPRITE_A & 0x3FFF) >> 6;
-    P8(SCREEN_B + 0x3F8) = (SPRITE_B & 0x3FFF) >> 6;
 #endif
 #ifndef VI_MIN
     P8(0xD025) = 3; P8(0xD026) = 6; P8(0xD027) = 1; P8(0xD015) = 0; P8(0xD017) = 0; P8(0xD01D) = 0; P8(0xD01C) = 0;
@@ -336,24 +328,85 @@ static unsigned char g_pi;
 static unsigned char g_saved;
 static unsigned char g_total;
 
-/* Char-mode view (runde 227/228): 40x25 cellers vindue der
-   scroller i cellesteg; terrein fra solid_at, lemminger som
-   celler. Bruges i state 2, hvor VIC-styringen holder char-mode. */
+static int camx, camy;
+static u8 walk_rows[32][16];
+static u8 play_video;
+
+static void walkers(void)
+{
+    extern u8 core_state[];
+    static u8 ids[8];
+    static u16 distances[8];
+    u8 i, j, n = 0, enabled = 0, high = 0;
+    for (i = 0; i < core_state[8]; ++i) {
+        const u8 *l = lems + i * 16;
+        int x = (int)P16(l) - camx * 16, y = (int)P16(l + 2) - camy * 16;
+        u16 d;
+        /* step_walk bruger tilstand 0. Byte 13 markerer udgåede. */
+        if (l[13] || (l[6] && l[6] != 0x81 && l[6] != 0x82)) continue;
+        if ((u16)x >= 320 || (u16)y >= 192) continue;
+        d = (x < 160 ? 160 - x : x - 160) + (y < 96 ? 96 - y : y - 96);
+        /* Stabil indsættelse efter afstand til billedets centrum. */
+        for (j = n; j && d < distances[j - 1]; --j) {
+            if (j < 8) {
+                ids[j] = ids[j - 1];
+                distances[j] = distances[j - 1];
+            }
+        }
+        if (j < 8) {
+            ids[j] = i;
+            distances[j] = d;
+            if (n < 8) ++n;
+        }
+    }
+    for (i = 0; i < n; ++i) {
+        const u8 *l = lems + ids[i] * 16;
+        int x = (int)P16(l) - camx * 16 + 24 - 4;
+        int y = (int)P16(l + 2) - camy * 16 + 50 - 16;
+        const u8 *rows = walk_rows[((l[0] - 2) & 15) + (l[5] ? 16 : 0)];
+        /* VIC læser tre byte pr. række og 64 byte pr. plads. */
+        for (j = 0; j < 16; ++j) P8(PLAY_SPRITES + i * 64 + j * 3) = rows[j];
+        P8(0xd000 + i * 2) = x;
+        P8(0xd001 + i * 2) = y;
+        if (x >= 256) high |= 1 << i;
+        enabled |= 1 << i;
+    }
+    P8(0xd010) = high;
+    P8(0xd015) = enabled;
+}
+
+static void start_play_video(void)
+{
+    u8 i;
+    reu(FETCH, walk_rows[0], 0x7f200, sizeof walk_rows);
+    memset((void *)PLAY_SPRITES, 0, 8 * 64);
+    for (i = 0; i < 8; ++i) {
+        P8(PLAY_SCREEN + 0x3f8 + i) = ((PLAY_SPRITES & 0x3fff) >> 6) + i;
+        P8(0xd027 + i) = 7;
+    }
+    P8(0xdd00) = (P8(0xdd00) & 0xfc) | 1;
+    P8(0xd018) = 0xb4;
+    play_video = 1;
+}
+
 static void char_view(void)
 {
     extern unsigned char lems[], so_res;
     extern unsigned short t_x, t_y;
     void solid_at(void);
-    int i, cx, cy, lx, ly, ax = 0, ay = 0, an = 0, camx, camy, wx, wy, sol;
-    for (i = 0; i < 60; ++i) {
+    extern u8 core_state[];
+    int i, cx, cy, lx, ly, an = 0, wx, wy, sol;
+    u32 ax = 0, ay = 0;
+    for (i = 0; i < core_state[8]; ++i) {
+        if (lems[i * 16 + 13]) continue;
         lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8));
         ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8));
         if (!lx && !ly) continue;
         ax += lx; ay += ly; ++an;
     }
     if (!an) { ax = 160; ay = 160; } else { ax /= an; ay /= an; }
-    camx = (ax >> 4) - 10; if (camx < 0) camx = 0; if (camx > 62) camx = 62;
-    camy = (ay >> 4) - 6; if (camy < 0) camy = 0; if (camy > 29) camy = 29;
+    camx = (int)(ax >> 4) - 10; if (camx < 0) camx = 0; if (camx > 62) camx = 62;
+    camy = (int)(ay >> 4) - 6; if (camy < 0) camy = 0; if (camy > 29) camy = 29;
     {
         static const char hello[] = "HELLO";
 #ifdef CV_PUTS
@@ -376,15 +429,7 @@ static void char_view(void)
 #endif
     colour_cells(0, 24, 40, 1, 0x23, 2);
     P8(0xD020) = 2;
-    for (i = 0; i < 60; ++i) {
-        lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8)) >> 3;
-        ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8)) >> 3;
-        if (!lx && !ly) continue;
-        lx -= camx * 2; ly -= camy * 2;
-        if (lx < 0 || lx > 39 || ly < 0 || ly > 23) continue;
-        ++g_dbg;
-        colour_cells(lx, ly, 1, 1, 0x2A, 3);
-    }
+    memcpy((void *)PLAY_SCREEN, (void *)SCREEN_A, 1000);
 #ifdef LIVE_PROBE
     {
         volatile unsigned char *sp;
@@ -671,7 +716,10 @@ int main(void)
             /* solid_at kraever en REU-DMA pr. celle: 40x25 celler er
                dyrt, saa char-view gen tegnes hver fjerde iteration
                (runde 241). Spillet styrer stadig varje iteration. */
-            if (!core_fast && (sit & 3) == 0) char_view();
+            if (!core_fast) {
+                if (!play_video || !(sit & 3)) char_view();
+                if (!play_video) start_play_video();
+            }
             /* Tastatur-indgang (kriterie 66): Q W E A S D Z X vaelger
                evne, mellemrum giver. Edge-detektion via g_lastk. */
 #ifndef NO_INPUT
@@ -739,6 +787,7 @@ int main(void)
                 pcount++;
             } while (core_fast && (pcount & 31) && !m1out[1]);
             if (core_fast) continue;
+            walkers();
             {
                 unsigned long *st = core_status();
                 extern unsigned char core_state[];
@@ -788,6 +837,12 @@ int main(void)
             if (code == AC_PAUSE) gstate = 3;
             if (code == AC_REST) { gstate = 2; gcore = 1; } /* start forfra */
             if (code == AC_LEFT) gstate = 1; /* tilbage til banevalg */
+            if (gstate != 2 || gcore) {
+                P8(0xd015) = 0;
+                P8(0xdd00) &= 0xfc;
+                P8(0xd018) = vic18;
+                play_video = 0;
+            }
             break;
         }
 
