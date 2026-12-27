@@ -1802,3 +1802,12 @@ Merge-konflikt i main.c løst (input-blok + sb 9 byte bevaret ved siden
 af Astras core_fast/gating). REU-billeder regenereret med Astras
 c64-reu (core_fast-byte ved 0x7f040) - uden regeneration viste alle
 baner saved 0. autplay.sh: 250M cyklus pr. bane; 7 af 10 baner VUNDET.
+
+## Runde 243: M3-paritet回归 på main + fysisk testparat
+
+- m3.sh all på main efter fusion: alle otte evner 1000/1001 pass.
+- C64 Ultimate ikke nåbar fra N09 (ingen c64u-CLI/vært): 62/63/66
+  venter fortsat på fysisk maskine.
+- m1.c tegner nu "M1 PARITET KOERT - LAES REU 0xB000" på skærmen
+  (verificeret i VICE-screenshot) så pariten kan aflæses på ægte
+  maskine; ultimate-test.md har nu sektion for 62 og 63.
