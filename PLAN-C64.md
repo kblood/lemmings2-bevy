@@ -1839,3 +1839,13 @@ bekraeftet.
   VICE (loop-STASH ogsaa ikke), mens main-loopet goer det:
   aabent spoergsmaal. Parkeret efter een runde (2-runders-
   reglen); kriterie 63 forbliver aaent.
+
+## Runde 246: bitmap-proever udfoert uden afgoerelse - parkeret igen
+
+vic3/vic4 proever $d011 bit 3 via border-farve: proeverne kan
+tydes af screenshot-geometrien (384x272 med border) og den
+maerkelige $d011-readback (0 skrives, 14 laeses tilbage), saa
+resultaterne er inconclusive. Vic2's fire $D018-varianter
+forblev char-skaerm. Parkeret igen efter 2-runders-reglen;
+kriterie 63 forbliver aaent og venter paa genoplivning med
+paalidelig aflaesning (fx on-screen-panel eller C64U).
