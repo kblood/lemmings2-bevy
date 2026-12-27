@@ -1855,7 +1855,7 @@ paalidelig aflaesning (fx on-screen-panel eller C64U).
 vic5/6/7: $d011 bit 3 skrives i baade retning og readback'ges
 straks tilbage: bit 3 forbliver 0 uendring - $d011-writes ser
 ikke ud til at sidde i standalone-PRGs under VICE/run.sh, mens
-main-spillet（som aldrig rorer $d011 udover KERNAL-default）kører
+main-spillet(som aldrig rorer $d011 udover KERNAL-default)kører
 char-mode upåvirket. Pixel-geometrien i 384x272-screenshottet er
 også utroværdig til probe-aflaesning.
 Konklusion: kriterie 63 (VIC-II multicolour bitmap) kan ikke
