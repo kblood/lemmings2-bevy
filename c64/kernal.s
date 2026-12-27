@@ -13,10 +13,10 @@ k_namload:
         ldy     #1                ; sekundær 1: LOAD ..,8,1
         jsr     $ffba             ; SETLFS
         lda     k_flen
-        ldx     k_fname           ; X = lav byte af pointer
-        ldy     k_fname+1         ; Y = høj byte
-        jsr     $ffc3             ; SETNAM: A = længde, YX = pointer
-        jsr     $ffdb             ; LOAD; carry sat ved fejl
+        ldx     #<k_fname         ; X = lav byte af filnavnsadresse
+        ldy     #>k_fname         ; Y = høj byte
+        jsr     $ffbd             ; SETNAM: A = længde, YX = pointer
+        jsr     $ffd5             ; LOAD; carry sat ved fejl
         bcc     .lok
         lda     #1
         rts
@@ -34,14 +34,14 @@ k_diropen:
         .global k_chrin
         .section .text.k_chrin,"ax",@progbits
 k_chrin:
-        jsr     $ffd5             ; CHRIN
+        jsr     $ffcf             ; CHRIN
         rts
 ; k_chrou: skriv A til skærmen via KERNAL (CHROUT); parameter i A via k_chrv
         .global k_chrou
         .section .text.k_chrou,"ax",@progbits
 k_chrou:
         lda     k_chrv
-        jsr     $ffd2
+        jsr     $ffcc
         rts
 ; k_readst: KERNAL's READST: status for det seneste I/O-kald
         .global k_readst
