@@ -8,11 +8,13 @@ __asm__(
 ".section .text.k_namload,\"ax\",@progbits\n"
 "k_namload:\n"
 "        cli\n"
-"        ldx     #1\n"
-"        jsr     $ffc3\n"
+"        lda     #<loadaddr\n"
+"        sta     $2b\n"
+"        lda     #>loadaddr\n"
+"        sta     $2c\n"
 "        lda     #1\n"
 "        ldx     #8\n"
-"        ldy     #1\n"
+"        ldy     #0\n"
 "        jsr     $ffba\n"
 "        lda     k_flen\n"
 "        ldx     #<k_fname\n"
@@ -24,6 +26,7 @@ __asm__(
 "        rts\n"
 "1:      lda     #0\n"
 "        rts\n"
+"loadaddr: .word $c100\n"
 );
 extern unsigned char k_namload(void);
 static void puthex(u8 v, unsigned addr) {
