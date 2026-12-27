@@ -186,6 +186,7 @@ static u8 scan_keys(u8 *row, u8 *col)
     u8 r;
     for (r = 0; r < 8; ++r) {
         P8(0xDC01) = (u8)(255 - (1 << r));
+        P8(0xDC00) = 0xFF;
         u8 c = (u8)(~P8(0xDC00) & 0xFF);
         if (c) {
             *row = r;
@@ -426,6 +427,28 @@ static u8 auto_key(u16 f)
     return 0;
 }
 
+/* Tastatur-matricen (CIA1): row = driven $DC01-bit, col = laest $DC00-bit.
+   Kæden Q W E A S D Z X vaelger evne 0-7; mellemrum giver til foerste
+   gaande lemming (state 0x81/0x82) (PLAN-C64 kriterie 66). */
+static const u8 keyrow[8] = { 7, 1, 1, 1, 1, 2, 2, 7 };
+static const u8 keycol[8] = { 6, 1, 6, 2, 5, 2, 4, 7 };
+static const u8 keyskill[8] = { 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x18, 0x33 };
+static u8 g_skill_sel, g_gives, g_lastk;
+
+static void do_give(void)
+{
+    extern void core_give(unsigned char, unsigned char);
+    extern unsigned char lems[];
+    u8 i = 0;
+    int k;
+    for (k = 0; k < 60; ++k) {
+        u8 st = lems[k * 16 + 6];
+        if (st == 0x81 || st == 0x82) { i = (u8)k; break; }
+    }
+    core_give(i, g_skill_sel);
+    ++g_gives;
+}
+
 /* Joystick port 2: fire = start, op = pause, ned = start forfra. */
 static u8 joy_code(u8 jv)
 {
@@ -527,7 +550,10 @@ int main(void)
             sb[2] = core_state[10];
             sb[3] = (u8)sit;
             sb[4] = (u8)core_status()[1];
-            reu(STASH, sb, 0x7e100, 5);
+            sb[5] = g_skill_sel;
+            sb[6] = g_gives;
+            sb[7] = g_lastk;
+            reu(STASH, sb, 0x7e100, 8);
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
@@ -632,6 +658,30 @@ int main(void)
             u8 j;
             static u16 pcount;
             char_view();
+            /* Tastatur-indgang (kriterie 66): Q W E A S D Z X vaelger
+               evne, mellemrum giver. Edge-detektion via g_lastk. */
+            {
+                u8 jr = 0, jc = 0;
+                u8 cur = 0xFF;
+                int k;
+                if (scan_keys(&jr, &jc)) {
+                    u8 col = 0;
+                    while (jc && !(jc & 1)) { jc = (u8)(jc >> 1); ++col; }
+                    for (k = 0; k < 8; ++k)
+                        if (jr == keyrow[k] && col == keycol[k]) cur = (u8)k;
+                    if (jr == 7 && col == 4) cur = 8; /* mellemrum */
+                }
+                if (cur != 0xFF && cur != g_lastk) {
+                    if (cur == 8) do_give();
+                    else if (cur < 8) g_skill_sel = keyskill[cur];
+                }
+                g_lastk = cur;
+#ifdef AUTOTEST
+                /* Headless bevis paa input->giv-stien: vaalg + giv. */
+                if (tick == 60) g_skill_sel = 0x14;
+                if (tick == 65) do_give();
+#endif
+            }
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;

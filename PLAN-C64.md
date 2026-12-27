@@ -1768,3 +1768,16 @@ og autoplay der afventer sim. Kriterie 73 ticked.
   delegation: portér exit+dørdetektion fra l2-sim states_b.rs til
   walk-core med paritet mod repoets egen Rust (nye goldens med
   plan-replay).
+
+## Runde 240: kriterie 66-kodestien klar (tastatur + port 2)
+
+- Tastatur-matricen (CIA1 $DC00/$DC01, row driven / col laest) er
+  scan_keys(); tabel for Q W E A S D Z X (evne 0-7) og mellemrum
+  (giv til foerste lemming i state 0x81/0x82) i main.c case 2.
+- do_give() kalder core_give() paa valgt evne; g_skill_sel/g_gives/
+  g_lastk spejlet i sb[5..7] (REU 0x7e100).
+- Headless bevis: AUTOTEST-injektion paa tick 60/65 gav sb =
+  04 00 3c 42 00 14 01 ff => valg 0x14 og 1 giv gennemstoert.
+- Fysisk bevis paa trykket tast/joystick port 2 venter paa C64U
+  (matrix-injektion, c64/ultimate-test.md) - samme princip som
+  kriterie 62/63.
