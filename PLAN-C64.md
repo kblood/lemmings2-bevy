@@ -2016,3 +2016,39 @@ ikke verificeret endnu.
 Maskinen blev slukket via /v1/machine:poweroff (ingen API til at
 taende igen) - skal taendes fysisk. Cartridge-config staar paa
 /Temp/mark0b.crt (booter ikke - ufarligt).
+
+## Turn 41: strategi drejning - REU + FAT/DNP, ikke almindelig C64
+
+Brugerens beslutning: vi kan ikke regne med en god port til en
+almindelig C64 (12,5 trin/s). Spillet skal udnytte C64 Ultimate's
+REU (16 MB), ekstra hastighed og FAT/DNP-lagring.
+
+Målinger på hardware (firmware 1.2.1, c64u):
+- CPU Speed-indstillingen ( 1 /  2 /  4) giver ingen målbart
+  speedup: 200000 iterationer tager 12 rasterlinjer ved alle
+  hastigheder (test/cputest.c). Overclock virker ikke på
+  hoved-CPU'en i 1.2.1 - hastighed skal komme fra kernel-
+  optimering (terrain-cache i RAM i stedet for REU-DMA pr. celle).
+- SoftIEC Drive Settings: IEC Drive kan sættes til Disabled /
+  Enabled / UCI Only; Enabled er valgt (bus 11). SD-kortet er
+  ikke tilgængeligt via FTP (CWD SD -> 550), kun /Temp/ fungerer
+  til upload. FAT-adgang via SoftIEC er ikke testet endnu.
+
+KERNAL-disk-IO (videre undersøgelse, runde 41):
+- Jump-table-retten (44ecc9d): SETNAM $FFBD, OPEN $FFC0,
+  CHKIN $FFC6, CHROUT $FFCC, CHRIN $FFCF, LOAD $FFD5,
+  READST $FFE4. OPEN + CHKIN virker nu (rc=0, $90=00, $99=08).
+- Men data-læsning via LEE13 fejler stadig: CHRIN returnerer
+  først 0xC7 (timer-timeout mid-byte) og derefter 0x0D
+  ($90 sat). LOAD returnerer carry, READST=0x00. Forsøg uden
+  afhjælpning: forsinkelser op til 2M cykler, IRQ-deaktivering,
+  CLOSE før LOAD, drive-reset (I), sekundær 0/1, ren assembly,
+  CLI. BASIC's LOAD (mode 2) virker. Rodårsagen er ukendt -
+  muligvis KERNAL-buffertilstand eller CIA2-opsætning efter
+  autostartprgmode 1's "direct RAM injection". Næste skridt:
+  egen minimal IEC-bus-driver (LISTEN/TALK/SEND/READ) eller
+  KERNAL-buffert-init via $F3D5.
+
+Prioriteter nu: (1) terrain-cache for fart, (2) REU-host-loader
+til alle 120 baner, (3) FAT/DNP-adgang, (4) disk-IO via egen
+IEC-driver hvis KERNAL-vejen forbliver spærret.
