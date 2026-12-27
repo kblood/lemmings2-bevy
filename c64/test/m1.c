@@ -24,5 +24,15 @@ int main(void) {
         reu_transfer();
     }
     *(volatile unsigned char *)0xd020 = 5;
+    /* Skærmbesked: paritetsraekkerne ligger i REU ved 0xB000 - paa
+       ægte maskine laeses de med C64U, her sammenlignes de host-side
+       (PLAN-C64 kriterie 62 fysisk test). */
+    {
+        const char msg[] = "M1 PARITET KOERT - LAES REU 0xB000";
+        unsigned char *scr = (unsigned char *)0x0400;
+        unsigned k;
+        for (k = 0; k < sizeof(msg) - 1; ++k)
+            scr[40 * 3 + k] = (unsigned char)msg[k];
+    }
     for (;;) {}
 }

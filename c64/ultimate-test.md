@@ -44,3 +44,22 @@ maskinen i stedet for i VICE (VICE-headless kan ikke optage lyd her).
 Per-title .cfg er en menu-ekспорт på enheden (F1 -> Configuration ->
 Save to File); `c64u config export/restore/import` er backup af hele
 enhedsconfigen, ikke per-title-filen. procedurer i c64/l2c64.cfg.
+## Paritet på ægte maskine (kriterie 62)
+
+1. Byg paritets-harnessen: `cd c64 && $HOME/tools/llvm-mos/bin/mos-c64-clang
+   -Oz -Iasm test/m1.c asm/*.s -o build/m1.prg`.
+2. `c64u runners run-prg build/m1.prg` med REU aktiv (Magic Desk-kort).
+3. Programmet skriver 1000 paritetsrækker (7 byte) til REU 0xB000 og
+   tegner teksten "M1 PARITET KOERT - LAES REU 0xB000" på skærmen.
+4. Læs REU'en hjem (C64U network-dump af REU-området eller SD-eksport)
+   og diff mod `crates/l2-sim/golden/`-rækkerne på hosten; eller kør
+   `sh c64/test/m1.sh` i VICE som referens.
+5. Skærmen skal vise paritetsbeskeden;-border i gul (5) bekræfter loop.
+
+## Bitmap-mode (kriterie 63)
+
+Kriterie 63 kræver VIC-II multicolour bitmap 160×200 med scrolling i
+trin af 16 px. Nuværende build kører char-mode (runde 227-pivot): den
+fysiske test af 63 afventer genoplivning af bitmap-forensics
+(runde 220-226: bitmap-write stier dokumenteret sunde; VIC-mode-setup
+parks). Indtil da afkrydses 63 ikke.
