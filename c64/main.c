@@ -110,6 +110,90 @@ static u8 load_data(void)
     return 0;
 }
 
+/* ---------- RLE banebillede fra disk til REU (gen-rle.py) ---------- */
+/* Regioner laeses chunk for chunk (6912 byte til $C100, altid fyldt
+   med padding) og dekomprimeres i bufferen paa $0400; fulde buffer
+   STASH'es til REU. Returnerer 0 = OK, 1 = ingen disk (brug
+   residente REU-billede), 2 = fejl midt i indlaesning. */
+static u8 rle_next_chunk(u8 level, char code, u8 idx)
+{
+    k_fname[0] = 'R';
+    k_fname[1] = (u8)('0' + level / 10);
+    k_fname[2] = (u8)('0' + level % 10);
+    k_fname[3] = (u8)code;
+    k_fname[4] = (u8)('0' + idx / 10);
+    k_fname[5] = (u8)('0' + idx % 10);
+    k_flen = 6;
+    return k_namload();
+}
+
+static u8 rle_decode_region(u8 level, char code, u32 reu_off, u32 reu_len)
+{
+    static u8 buf[1024];
+    u32 reu_pos = reu_off;
+    u32 left = reu_len;
+    u8 mode = 0; /* 0 = header, 1 = literal, 2 = count-lav, 3 = count-hoej, 4 = zero-run */
+    u16 count = 0;
+    u8 idx = 0, cpos = 6914, fill = 0, first = 1;
+    while (left) {
+        if (mode != 4) {
+            /* hent naeste indlaesningsbyte (chunk ved grænse) */
+            if (cpos >= 6914) {
+                if (rle_next_chunk(level, code, idx++)) return first ? 1 : 2;
+                first = 0;
+                cpos = 2; /* spring load-adresse-header over */
+            }
+            if (mode == 0) {
+                u8 b = P8(0xC100 + cpos++);
+                if (b == 0xFF) mode = 2;
+                else { mode = 1; count = b; }
+            } else if (mode == 2) {
+                count = P8(0xC100 + cpos++);
+                mode = 3;
+            } else if (mode == 3) {
+                count = (u16)(count | ((u16)P8(0xC100 + cpos++) << 8));
+                mode = 4;
+            } else {
+                buf[fill++] = P8(0xC100 + cpos++);
+                if (fill == 1024) {
+                    reu(STASH, buf, reu_pos, 1024);
+                    reu_pos += 1024; fill = 0;
+                }
+                left--;
+                if (--count == 0) mode = 0;
+            }
+        } else { /* zero-run: ingen input-byte */
+            buf[fill++] = 0;
+            if (fill == 1024) {
+                reu(STASH, buf, reu_pos, 1024);
+                reu_pos += 1024; fill = 0;
+            }
+            left--;
+            if (--count == 0) mode = 0;
+        }
+    }
+    if (fill) reu(STASH, buf, reu_pos, fill);
+    return 0;
+}
+
+static u8 load_level_rle(u8 level)
+{
+    static const struct { char code; u32 off; u32 len; } regions[] = {
+        { 'P', 0, 5 * 8192 * 2 },
+        { 'E', 0x41204, 32 },
+        { 'A', 0x7a600, 126 * 20 },
+        { 'M', 0x7f000, 0x60 },
+        { 'S', 0x7f200, 512 },
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(regions) / sizeof(regions[0]); ++i) {
+        u8 r = rle_decode_region(level, regions[i].code, regions[i].off, regions[i].len);
+        if (r == 2) return 2;
+        if (r == 1) return 1; /* ingen disk: residente REU-billede */
+    }
+    return 0;
+}
+
 static void pset(u16 x, u8 y, u8 c)
 {
     u8 *p;
@@ -781,6 +865,11 @@ int main(void)
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
+                if (load_level_rle(glevel) == 2) {
+                    data_err = 1;
+                    gstate = 1;
+                    break;
+                }
                 g_gen++;
                 reu(FETCH, &mbuf, 0x7f000, 1);
                 g_minutes = mbuf;

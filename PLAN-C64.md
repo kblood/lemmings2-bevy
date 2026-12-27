@@ -1979,3 +1979,40 @@ stammer ignoreres uden crash. Build 31109 byte; autplay 10/10 og
 m3 8/8 gronne med rettelserne. Mosefolket brugt som moenster for
 ended()/start_level; disk-loading (RLE + 6502-dekompressor) er
 naeste store stykke.
+
+## Turn 37: CRT-forskning - C64U booter kun via $FFFC reset-vektor
+
+CRT-formatet (VICE manual 17.14) er 64-byte header, BIG-ENDIAN:
+'C64 CARTRIDGE   ' + headerlaengde 64 + version $0100 + hardware-type
++ EXROM/GAME + subtype + 32-byte navn; derefter CHIP-paketter
+('CHIP', packet-laengde, type, bank, load-adresse, stoerrelse).
+Min foerste builder (C64-TRANS, little-endian, ingen CHIP-pakker)
+blev afvist med 415 'Error detected in file format'. Korrekt format
+accepteres (HTTP 200).
+
+Verificeret paa C64 Ultimate (firmware 1.2.1, c64u):
+- Type 0 Ultimax-CRT med reset-vektor paa $FFFC -> $8000 BOOTER
+  (markoer 'CRT!' i $0400 via readmem).
+- Type 19 Magic Desk booter IKKE via run_crt (og ikke via
+  Cartridge-config + reboot), selvom chip-strukturen er korrekt
+  (bank 0, $8000, 8 KiB, EXROM=0/GAME=1). Firmware booter aabenbart
+  kun via $FFFC-vektor, ikke via Kernal-EXROM-hop.
+- Type 85 Magic Desk 16: 501 'This command is not supported on
+  this architecture' - ikke understoettet paa 1.2.1.
+- RAM overlever reboot og poweroff (writemem-markoer 'TEST123'
+  bestod), saa RAM-indhold beviser ikke om en cart koerte.
+
+Magic Desk bank-skiftes via $DE00 (ikke $DF00) - derfor ingen
+REU-konflikt (brugers pointe). Type 19 rummer dog kun 16 banker
+(128 KiB); type 85 rummer 128 banker a 16 KiB = 2 MiB (alle 120
+baner RLE ca. 2,1 MiB) - men kraever nyere firmware end 1.2.1.
+
+Ogsaa bygget: RLE-dekompressor i main.c (6912-byte chunks til
+$C100, statemaskine over chunk-grænser), gen-rle.py og
+build-d71.sh. D71-kataloget er fuldt ved ca. 144 filer, saa
+chunks er hoejdet til 6912 byte (ca. 70 filer). Disk-vejen er
+ikke verificeret endnu.
+
+Maskinen blev slukket via /v1/machine:poweroff (ingen API til at
+taende igen) - skal taendes fysisk. Cartridge-config staar paa
+/Temp/mark0b.crt (booter ikke - ufarligt).
