@@ -354,7 +354,7 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         else if (button == HIT_FAST) fast ^= 1;
         else if (button == HIT_NUKE) {
             /* som i originalen skal der to tryk til */
-            if (armed) { sfx = 4; end_level(); }
+            if (armed) { sfx = 3; end_level(); }
             else armed = 100;
         } else if (target >= 0 && can && !pending && view_take(skill)) {
             core_give((u8)target, skill);
