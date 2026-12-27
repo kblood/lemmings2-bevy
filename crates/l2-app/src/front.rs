@@ -567,11 +567,11 @@ impl Run {
             (true, 0x26) => 0x25,
             (true, ..0x26) => self.fan + 1,
             (false, 0x27..) => (self.fan + 1).min(0x4b),
-            _ => (p.u16(SWITCH + self.fan * 2) as usize).min(0x4b),
+            _ => (p.u16((SWITCH + self.fan * 2) as u32) as usize).min(0x4b),
         };
     }
 
     fn fan_frame(&self, p: &Program) -> usize {
-        p.u8(0x384c8 + self.fan) as usize
+        p.u8((0x384c8 + self.fan) as u32) as usize
     }
 }

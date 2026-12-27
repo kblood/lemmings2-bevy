@@ -128,7 +128,7 @@ const BITS: [u8; 16] = [4, 2, 6, 7, 8, 9, 10, 11, 8, 9, 10, 11, 12, 13, 14, 15];
 /// The bits of an exploding lemming (`$11278`).
 fn particles(art: &Art, view: &mut Image, l: &Lem, ox: i32, oy: i32) {
     let at = 0x49f42 + (l.frame as usize - 0x10) * 0xa0;
-    let Ok(table) = art.prog.bytes(at, 0xa0) else { return };
+    let Ok(table) = art.prog.bytes(at as u32, 0xa0) else { return };
     for (i, p) in table.chunks_exact(2).enumerate().filter(|(_, p)| p[0] != 0x80) {
         dot(view, l.x as i32 - ox + p[0] as i8 as i32, l.y as i32 - oy + p[1] as i8 as i32, BITS[(0x4f - i) & 15]);
     }
@@ -175,7 +175,7 @@ fn panel(art: &Art, sim: &Sim, out: &mut Image) {
     out.blit(&Image::new(W, H - VIEW, 15), 0, top);
     let p = &art.prog;
     for i in 0..19 {
-        let [x, y, anim, frame] = std::array::from_fn(|k| p.s16(0xfcba + i * 8 + k * 2).max(0) as usize);
+        let [x, y, anim, frame] = std::array::from_fn(|k| p.s16((0xfcba + i * 8 + k * 2) as u32).max(0) as usize);
         draw(out, &art.panel, anim, frame, x as i32, top + y as i32);
     }
     for (i, (&id, &n)) in sim.skills.iter().zip(&sim.counts).enumerate() {
@@ -211,7 +211,7 @@ fn palettes(sim: &Sim) -> Vec<(usize, Palette)> {
     let mut view = [0; 32];
     view[..16].copy_from_slice(&sim.a.style.colours);
     for (i, c) in view[16..].iter_mut().enumerate() {
-        *c = p.u16(0x4ccfc + i * 2);
+        *c = p.u16((0x4ccfc + i * 2) as u32);
     }
     // The frame around the selected button is made of three colours that take turns (`$232`).
     let turn = if sim.frame_no > 8 { (sim.frame_no - 8) as usize % 3 } else { 0 };
@@ -220,7 +220,7 @@ fn palettes(sim: &Sim) -> Vec<(usize, Palette)> {
     panel[0] = 0;
     panel[15] = p.u16(0x4cd2a);
     for i in 2..15 {
-        panel[i] = p.u16(0x4cd2c + (i - 2) * 2);
+        panel[i] = p.u16((0x4cd2c + (i - 2) * 2) as u32);
     }
     panel[1] = p.u16(0x4cd46);
     vec![(0, view), (VIEW, panel)]

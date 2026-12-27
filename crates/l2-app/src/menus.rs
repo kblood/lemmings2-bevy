@@ -14,7 +14,7 @@ const TRIBE_OF_SECTOR: usize = 0xf026;
 const PREVIEW_SPLIT: usize = 56;
 
 fn script(art: &Art, out: &mut Canvas, at: usize) {
-    run(art, out, art.prog.tail(at), &[]);
+    run(art, out, art.prog.tail(at as u32), &[]);
 }
 
 /// Runs a script that starts with the number of its surface.
@@ -24,7 +24,7 @@ fn run(art: &Art, out: &mut Canvas, s: &[u8], numbers: &[u32]) {
 
 /// The first `n` bytes of a script, other text, and its end.
 fn filled(art: &Art, at: usize, n: usize, text: &[u8]) -> Vec<u8> {
-    let mut s = art.prog.bytes(at, n).unwrap_or(&[]).to_vec();
+    let mut s = art.prog.bytes(at as u32, n).unwrap_or(&[]).to_vec();
     s.extend(text.iter().take_while(|c| **c != 0));
     s.push(0);
     s
@@ -55,7 +55,7 @@ impl Map {
     pub fn new(art: &Art, results: &Results) -> Map {
         let mut m = Map { dist: [0x46; TRIBES], ..Default::default() };
         for tribe in 0..TRIBES {
-            let piece = art.prog.u16(TARGETS_OF_TRIBES + tribe * 2) as usize / 2;
+            let piece = art.prog.u16((TARGETS_OF_TRIBES + tribe * 2) as u32) as usize / 2;
             m.goal[piece % TRIBES] = 50 - 5 * results.done(tribe) as i32;
         }
         m
@@ -69,8 +69,8 @@ impl Map {
             let at = SCENERY + i * 12;
             *wait -= 1;
             if *wait < 0 {
-                *wait = art.prog.u16(at + 6) as i32;
-                *frame = (*frame + 1) % (art.prog.u16(at + 4) as usize).max(1);
+                *wait = art.prog.u16((at + 6) as u32) as i32;
+                *frame = (*frame + 1) % (art.prog.u16((at + 4) as u32) as usize).max(1);
             }
         }
     }
@@ -80,13 +80,13 @@ impl Map {
         let mut c = Canvas { px: w.screen.clone(), palettes: vec![(0, w.palette)], ..Default::default() };
         for (i, &(_, frame)) in self.scenery.iter().enumerate() {
             let at = SCENERY + i * 12;
-            draw(&mut c.px, &w.sprites, i + 1, frame, p.u16(at) as i32, p.u16(at + 2) as i32);
+            draw(&mut c.px, &w.sprites, i + 1, frame, p.u16(at as u32) as i32, p.u16((at + 2) as u32) as i32);
         }
         for (i, d) in self.dist.iter().enumerate() {
-            let [x, y, vx, vy] = std::array::from_fn(|k| p.s16(PIECES + i * 8 + k * 2) as i32);
+            let [x, y, vx, vy] = std::array::from_fn(|k| p.s16((PIECES + i * 8 + k * 2) as u32) as i32);
             draw(&mut c.px, &w.sprites, 0, i, x + (vx * d >> 8), y + (vy * d >> 8));
         }
-        let name = p.bytes(0xf04a + sector(mouse) * 8, 8).unwrap_or(b"");
+        let name = p.bytes((0xf04a + sector(mouse) * 8) as u32, 8).unwrap_or(b"");
         run(art, &mut c, &filled(art, 0xf0aa, 12, name), &[]);
         c
     }
@@ -107,7 +107,7 @@ fn sector((x, y): (i16, i16)) -> usize {
 }
 
 pub fn tribe_at(art: &Art, mouse: (i16, i16)) -> usize {
-    art.prog.u8(TRIBE_OF_SECTOR + sector(mouse)) as usize % TRIBES
+    art.prog.u8((TRIBE_OF_SECTOR + sector(mouse)) as u32) as usize % TRIBES
 }
 
 /// What the preview shows (`$d942`). `sim` is the level before its first pass.
@@ -180,7 +180,7 @@ fn minimap(sim: &Sim, out: &mut Image) {
     let mut map = Image::new(w * 2, h, 16);
     for y in 0..h {
         for x in 0..w {
-            let tile = sim.cells[(y0 + y) * sim.cols + x0 + x] & 0x3ff;
+            let tile = sim.cells.get((y0 + y) * sim.cols + x0 + x).unwrap_or(0) & 0x3ff;
             let Some(t) = sim.a.style.tiles.get(tile as usize).filter(|_| tile != 0) else { continue };
             for i in 0..2 {
                 let v = (0..4).fold(0, |v, p| v | (t[p * 8 + 3] >> (7 - i) & 1) << p);
@@ -233,13 +233,13 @@ pub fn result(art: &Art, o: &Outcome, frame: usize) -> Canvas {
         s[plural] = b' ';
     }
     run(art, &mut c, &s, &[o.saved as u32]);
-    script(art, &mut c, art.prog.u32(0xe71a + comment(o) * 4) as usize);
+    script(art, &mut c, art.prog.u32((0xe71a + comment(o) * 4) as u32) as usize);
     for x in [0x20, 0x80, 0xe0] {
         draw(&mut c.px, &art.menu, 5, 0, x, 0x98);
     }
     script(art, &mut c, if o.complete { 0xeae6 } else { 0xeab7 });
     for i in 0..32 {
-        let [x, y, anim, frame] = std::array::from_fn(|k| art.prog.s16(0xeb14 + i * 8 + k * 2) as i32);
+        let [x, y, anim, frame] = std::array::from_fn(|k| art.prog.s16((0xeb14 + i * 8 + k * 2) as u32) as i32);
         if x < 0 {
             break;
         }

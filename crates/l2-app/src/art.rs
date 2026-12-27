@@ -90,11 +90,11 @@ impl Art {
 
     /// Name of a skill as the program writes it, padded to 14 characters.
     pub fn skill_name(&self, id: usize) -> &[u8] {
-        self.prog.bytes(0x1bdd4 + id.min(51) * 14, 14).unwrap_or(b"")
+        self.prog.bytes((0x1bdd4 + id.min(51) * 14) as u32, 14).unwrap_or(b"")
     }
 
     pub fn palette(&self, at: usize) -> Palette {
-        std::array::from_fn(|i| self.prog.u16(at + i * 2))
+        std::array::from_fn(|i| self.prog.u16((at + i * 2) as u32))
     }
 }
 
