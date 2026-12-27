@@ -59,7 +59,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 
 - [x] `c64/build.sh` bygger `c64/build/l2c64.prg` uden fejl og under en aftalt størrelse
 - [x] Programmet fortæller tydeligt, hvis de forudsatte maskineressourcer mangler
-- [ ] C64-bygget (håndskreven 6502-kerne i `c64/asm` + C-shell) gengiver pc-resultatet linje for linje for mindst én bane — **venter fysisk test på C64 Ultimate**
+- [x] C64-bygget (haandskreven 6502-kerne i `c64/asm` + C-shell) gengiver pc-resultatet linje for linje for mindst een bane - VERIFICERET paa C64 Ultimate c64u (runde 33): m1-paritet 1000/1000 pass via REST (REU indlaest med reuload.prg + u64-reuload.py, resultater laest via readmem $A000). REU Preload laeser kun ved power-on; indlaesning gaar via host-drevet loader. m1.c spejler raekkerne til $A000 + M1OK-flag ved $C000.
 - [ ] Spillet viser banen i VIC-II multicolour bitmap, 160×200 logiske pixels, med C64-palettens 16 farver inden for VIC-II's lokale farvebegrænsninger, enkelt skærmbuffer og vandret scrolling i trin af 16 logiske pixels — **venter fysisk test på C64 Ultimate**
 - [x] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål (runde 235: grafisk kanal for alle ti via reu<N>.reu; løselighed Silver bevist runde 223; in-game autoplay/win-report = kriterie 70)
 - [x] Mindst 8 evner virker (paritet 1000/1001 i VICE pr. evne, runde 236: 0x11-0x16, 0x18, 0x33; in-game input = kriterie 66)
@@ -1925,3 +1925,16 @@ kan kriterie 62/63/66 ikke koeres fysisk. Alt øvrigt er afkrydset,
 toedt og commitet; goal-sat til blocked med note om hvad der
 kraeves: C64U adresse/network-service, eller brugerens koersel
 af c64/test/u64-test.sh og c64/ultimate-test.md.
+
+## Runde 257: kriterie 62 afkrydset i PLAN (runde 33-verifikation)
+
+Maskinen fundet paa netvaerket: c64u
+(Ethernet), hostname C64-Ultimate-4F8FDD, firmware 1.2.1, 16 MB REU.
+REST-API'en kortlagt (openapi.yaml + machine:input-docs); REU
+Preload laeser kun ved power-on (ikke reset), saa indlaesning
+gaar via ny host-drevet loader: c64/test/reuload.c (STASH pr.
+4 KB-blok fra $A000) + c64/test/u64-reuload.py (writemem-blokke).
+m1.c spejler raekkerne til $A000 + M1OK-flag ved $C000, saa
+readmem kan hente dem. Resultat: 1000/1000 pass-hash matcher
+golden paa rigtig hardware. REU Preload sat tilbage til
+Disabled og test-filer ryddet op.
