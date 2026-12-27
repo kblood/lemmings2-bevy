@@ -1915,3 +1915,13 @@ bane 8's 23 planposter + FIFO terræn-rækkefølge (bane 2-fejl ved
 pass 1700). Verifikation på main: plan.sh 10/10 baner 2400/2400
 passes, m3.sh all 8/8, autplay 10/10 VUNDET (32-59/60 reddet).
 Kriterie 70-note opdateret til 10/10.
+
+## Runde 255: naabarhedssoeget for C64U - goal sat til blocked
+
+Ping-soeg paa lokalnettet + port-proever (21/23/64/80/443/
+2000/6502): kun router-login (.65:80), HTTPS-webs (.17/.151:443)
+og FTP (.132:21) - ingen C64U-signatur. Uden brugerens adresse
+kan kriterie 62/63/66 ikke koeres fysisk. Alt øvrigt er afkrydset,
+toedt og commitet; goal-sat til blocked med note om hvad der
+kraeves: C64U adresse/network-service, eller brugerens koersel
+af c64/test/u64-test.sh og c64/ultimate-test.md.
