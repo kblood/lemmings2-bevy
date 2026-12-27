@@ -16,6 +16,7 @@ k_namload:
         ldx     #<k_fname         ; X = lav byte af filnavnsadresse
         ldy     #>k_fname         ; Y = høj byte
         jsr     $ffbd             ; SETNAM: A = længde, YX = pointer
+        lda     #0                ; A=0: load (A<>0 er verify, og så skrives intet)
         jsr     $ffd5             ; LOAD; carry sat ved fejl
         bcc     .lok
         lda     #1
