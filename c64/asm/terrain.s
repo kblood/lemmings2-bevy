@@ -325,6 +325,14 @@ erase_pixel:
 clipped:
     rts
 inside:
+    /* Rust gendanner stål efter sletning. Bevar det direkte her,
+     * også når kun kanten af masken rammer stål. */
+    lda paint
+    bne writable
+    lda t_y
+    jsr steel_row
+    bne clipped
+writable:
     ldx t_x
     lda #0
     sta flat_y,x
