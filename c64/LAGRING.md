@@ -1,7 +1,7 @@
 # Lagring på C64 Ultimate: mulighederne
 
-Slået op i dokumentationen 27/12 2026. Intet af det med Command Interface er prøvet på vores maskine
-(firmware 1.2.1; dokumentationen siger ikke, hvilken version kommandoerne kræver).
+Slået op i dokumentationen 27/12 2026. Load til REU gennem Command Interface er prøvet samme dag på vores
+C64 Ultimate (firmware 1.2.1) og virker.
 
 ## Datamængde (målt)
 
@@ -28,14 +28,22 @@ den banedata i REU'en (alle 10 baner tabte i den automatiske gennemspilning).
 | DNP (CMD native, op til 16 MB) | stor | Stor mappe-struktur | Ultimate emulerer kun 1541/1571/1581 som drev. DNP kan læses som filsystem; om Software IEC kan bruge den, står ikke |
 | Cartridge `.crt` | op til 4 MB (fra 1.2.0; EasyFlash 1 MB) | Selvstartende; pakkede baner kan formentlig være der | Uafprøvet hvilke typer der når 4 MB; kræver udpakker på 6502; type 85 afvist på 1.2.1 |
 
-## Anbefaling: REU + FAT
+## Sådan virker det nu
 
-1. Én pakkefil på SD/USB med fælles data og alle baner, tæt pakket.
-2. Spillet åbner den og lader Ultimate hente den ind i REU'en (`$01 $02` åbn, `$01 $21` load til REU,
-   med REU-adresse og længde). Alternativ for en hel REU-fil: `$04 $08 <filnavn>`.
-3. Ved banestart kopieres banens ca. 150 KB på plads via C64-RAM (REU kan ikke kopiere internt);
-   anslået 0,3 sekunder.
-4. Senere: gemte spil skrives til samme SD/USB.
+`l2levels.pak` (60 MB) er de 120 banebilleder a 512 KB i forlængelse af hinanden. Ved hver banestart åbner spillet
+filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i REU'en (`uci.c`). Ingen pakning
+og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
+
+1. `cargo run -p l2-sim --example c64-reu -- 120` (kræver L2_DATA), derefter `python3 c64/pack.py`.
+2. Læg `c64/build/l2levels.pak` i mappen `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik
+   (eller i `/Temp`).
+3. Slå "Command Interface" til (menuen "C64 and Cartridge Settings"), sæt REU til mindst 512 KB.
+4. Byg med `sh c64/build.sh` og start `c64/build/l2c64.prg`.
+
+Prøver på maskinen: `C64U_HOST=<adresse> python3 c64/test/ucitest.py` (load til REU) og
+`... c64/test/u64-play.py <mappe>` (starter spillet, vælger en bane og gemmer skærmbilleder).
+
+Ikke gjort: gemte spil på SD/USB, cartridge-udgave, måling af loadtiden.
 
 ## Kilder
 
