@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include "uci.h"
 #include "core.h"
 #include "reu.h"
 
@@ -78,52 +79,40 @@ static u8 reu_ok(void)
     return 1;
 }
 
-static void pset(u16 x, u8 y, u8 c)
+/* ---------- banedata fra SD/USB (pack.py, uci.c) ---------- */
+#define LEVEL_BYTES 0x80000ul
+static u8 data_missing;
+
+/* Henter banens REU-billede. Uden Command Interface (VICE, eller slaaet fra)
+   bruges det, der allerede ligger i REU'en. 0 = filen eller banen mangler. */
+static u8 load_level(u8 level)
 {
-    u8 *p;
-    u8 sh;
-    if (x >= 160 || y >= 200) return;
-    p = buf + rowofs[y] + ((x & 0xFC) << 1);
-    sh = (u8)((3 - (x & 3)) << 1);
-    *p = (u8)((*p & ~(3 << sh)) | (c << sh));
+    static const char *const paks[] = {
+        "/SD/lemmings2/l2levels.pak",        "/SD/C64/lemmings2/l2levels.pak",
+        "/USB0L0/lemmings2/l2levels.pak",    "/USB0L0/C64/lemmings2/l2levels.pak",
+        "/USB0L1/lemmings2/l2levels.pak",    "/USB0L1/C64/lemmings2/l2levels.pak",
+        "/Usb0/lemmings2/l2levels.pak",      "/Usb1/lemmings2/l2levels.pak",
+        "/Temp/l2levels.pak",
+    };
+    u8 i, ok;
+    if (!uci_present()) return 1;
+    for (i = 0; i < sizeof paks / sizeof paks[0]; ++i)
+        if (!uci_open(paks[i])) break;
+    if (i == sizeof paks / sizeof paks[0]) return 0;
+    ok = (u8)(!uci_seek(level * LEVEL_BYTES) && !uci_load_reu(0, LEVEL_BYTES));
+    uci_close();
+    return ok;
 }
 
 /* ---------- tekst ---------- */
-static u16 glyph(char c)
-{
-    static const u16 alpha[26] = {
-        025755, 065656, 034443, 065556, 074647, 074644, 034553, 055755, 072227, 011152,
-        055655, 044447, 057755, 065555, 025552, 065644, 025563, 065655, 034216, 072222,
-        055557, 055552, 055775, 055255, 055222, 071247 };
-    static const u16 digit[10] = { 075557, 026227, 061247, 061216, 055711, 074616, 034657, 071222, 075757, 075711 };
-    if (c >= 'A' && c <= 'Z') return alpha[c - 'A'];
-    if (c >= '0' && c <= '9') return digit[c - '0'];
-    switch (c) {
-    case '/': return 011244;
-    case '-': return 000700;
-    case '!': return 022202;
-    case '<': return 012421;
-    case '>': return 042124;
-    case ',': return 000024;
-    }
-    return 0;
-}
-
-/* et tegn fylder en celle; punkterne har farveværdi 3 */
+/* Titel, menu, resultat og pause er almindelig tekst: bank 0, skærm $0400. */
 static void chr(u8 col, u8 row, char c)
 {
-    u16 g = glyph(c);
-    u8 i, bits, b;
-    u8 *p = buf + (u16)row * 320 + (u16)col * 8;
-    p[0] = 0; p[6] = 0; p[7] = 0;
-    for (i = 5; i; --i) {
-        bits = (u8)g & 7; g >>= 3;
-        b = 0;
-        if (bits & 4) b |= 0xC0;
-        if (bits & 2) b |= 0x30;
-        if (bits & 1) b |= 0x0C;
-        p[i] = b;
-    }
+    u16 o;
+    if (col >= 40 || row >= 25) return;
+    o = (u16)row * 40 + col;
+    P8(0x0400 + o) = (u8)((c >= 'A' && c <= 'Z') ? c - 64 : c);
+    P8(0xD800 + o) = 1;
 }
 
 static void text(u8 col, u8 row, const char *s)
@@ -176,19 +165,6 @@ static u8 scan_keys(u8 *row, u8 *col)
 }
 
 /* en tegning fra assets.h: fire pixel pr. byte, to bit pr. pixel */
-static void draw_pic(const Picture *p, u16 x, u8 y)
-{
-    u8 r, i, v;
-    const unsigned char *row;
-    for (r = 0; r < p->h; ++r) {
-        row = p->rows + (u16)r * ((u16)(p->w + 3) >> 2);
-        for (i = 0; i < p->w; ++i) {
-            v = (u8)(row[i >> 2] >> (6 - ((i & 3) << 1))) & 3;
-            if (v) pset((u16)(x + i), (u8)(y + r), v);
-        }
-    }
-}
-
 /* farverne i en celle: screen-RAM i begge skærme og farve-RAM */
 static void colour_cells(u8 col, u8 row, u8 width, u8 rows, u8 screen, u8 third)
 {
@@ -215,13 +191,11 @@ static u8 dbg4[44];
 
 static void flip(void)
 {
-    /* frames kan doede (runda 224): pacing paa ren cykelspin i
-       stedet; CIA/raster-IRQ skal genoplivees, foer animationstakt
-        kan stoettes paa frames igen. */
-#ifndef AUTOTEST
+    #ifndef AUTOTEST
     {
-        unsigned int spin;
-        for (spin = 0; spin < 2400; ++spin) { volatile u8 v = (u8)spin; (void)v; }
+        /* ét skærmbillede pr. kald: vent til rasteren naar linje 251 */
+        while (P8(0xD012) == 251) ;
+        while (P8(0xD012) != 251) ;
     }
 #endif
     /* C64: $01 bit 1-0 = video (11 = bitmap), bit 3-2 = RAM-bank.
@@ -269,9 +243,9 @@ static void video_init(void)
     P8(0xD020) = 2; P8(0xD021) = 6;
 #ifndef NO_C128_REGS
     P8(0xDD02) |= 3;
-    P8(0xDD00) = (P8(0xDD00) & 0xFC) | 0x00;   /* vis A (bank 3) */
+    P8(0xDD00) |= 3;                       /* bits inverteret: 11 = bank 0 */
 #endif
-    P8(0xD011) = vic11; P8(0xD016) = vic16; P8(0xD018) = vic18;
+    P8(0xD011) = vic11; P8(0xD016) = vic16; P8(0xD018) = 0x15;
 #endif
     back = 1;
     buf = (u8 *)BITMAP_B;
@@ -567,9 +541,6 @@ int main(void)
     } else core_fast = 0;
 #endif
     wait_frames(10);                     /* musens taellere falder til ro, foer de bliver troet */
-    /* titelskaerm: foerste billede af otte animationer, og den foerste gaar */
-    static const u8 shown[8] = { 1, 2, 3, 4, 5, 7, 8, 11 };
-    u8 s, k;
     for (;;) {
         static u16 tick;
         u8 code = auto_key(tick++);
@@ -625,19 +596,26 @@ int main(void)
 #endif
         }
 #ifndef AUTOTEST
-        /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
-           joydev) giver tilfaeldige bit, saa kraev fire ens laesninger. */
+        /* Debounce: tre ens laesninger, og kun én handling pr. tryk. */
         {
             static u8 jlast, jrun;
             u8 jv = read_joy();
             if (jv == jlast && jv) {
-                if (++jrun >= 4) code |= joy_code(jv);
+                if (jrun < 255 && ++jrun == 2) code |= joy_code(jv);
             } else {
                 jlast = jv;
                 jrun = 0;
             }
         }
 #endif
+        {
+            static u8 shown_state = 255, shown_level = 255;
+            if (gstate != shown_state || glevel != shown_level) {
+                shown_state = gstate;
+                shown_level = glevel;
+                if (gstate != 2 && gstate != 3) memset((void *)0x0400, 32, 1000);
+            }
+        }
         switch (gstate) {
         case 0:
 #ifdef DIRECT_TITEL
@@ -651,7 +629,6 @@ int main(void)
             for (q = 0; q < 5; ++q) { sp[q] = (unsigned char)dt[q]; cp[q] = 6; }
         }
 #endif
-        memset(buf, 0, 8000);
 #ifdef NO_TITLE_DRAW
         if (code == AC_START) gstate = 1;
         break;
@@ -659,43 +636,7 @@ int main(void)
         centred(2, "LEMMINGS 2");
         centred(4, "PA C64");
         text(10, 6, "DATA OK");
-        k = (u8)(frames / 8 % A_1.n);
-        for (s = 0; s < 8; ++s) {
-            const Anim *a;
-            switch (shown[s]) {
-            case 1: a = &A_1; break;
-            case 2: a = &A_2; break;
-            case 3: a = &A_3; break;
-            case 4: a = &A_4; break;
-            case 5: a = &A_5; break;
-            case 7: a = &A_7; break;
-            case 8: a = &A_8; break;
-            default: a = &A_11; break;
-            }
-            draw_pic(a->frames[s == 0 ? k : 0], (u16)(8 + s * 20), 40);
-        }
-        num(16, 60, k, 2);
-        {
-            u8 jr = 0, jc = 0;
-            u8 jv = read_joy();
-            /* Laast: skae rm-billedet tages foerst ved exit, saa seneste
-               tast skal blive hængende imens (PLAN-C64 runde 36). */
-            static u8 lkr, lkc, seen;
-            if (scan_keys(&jr, &jc)) {
-                lkr = jr;
-                lkc = jc;
-                seen = 1;
-            }
-            if (seen) {
-                text(1, 20, "KEY");
-                num(5, 20, lkr, 1);
-                num(7, 20, lkc, 3);
-            } else {
-                text(1, 20, "KEY -");
-            }
-            text(1, 21, "JOY");
-            num(5, 21, jv, 2);
-        }
+        centred(8, "TRYK FIRE");
         if (code == AC_START) gstate = 1;
         if (code == AC_PLAY) { gstate = 2; gcore = 1; }
         break;
@@ -710,9 +651,9 @@ int main(void)
             };
             int i;
             u8 tribe = (u8)(glevel / 10), lev = (u8)(glevel % 10);
-            memset(buf, 0, 8000);
             centred(1, "VAEL BANE");
             centred(2, tribes[tribe]);
+            if (data_missing) centred(15, "INGEN BANEDATA PA SD/USB");
             for (i = 0; i < 10; ++i) {
                 text(4, 4 + i, (i == lev) ? ">" : " ");
                 text(6, 4 + i, "BANE ");
@@ -723,7 +664,7 @@ int main(void)
             if (code == AC_RIGHT) glevel = (u8)((glevel % 10 == 9) ? glevel - 9 : glevel + 1);
             if (code == AC_PAUSE) glevel = (u8)((glevel >= 100) ? glevel - 100 : glevel + 110);
             if (code == AC_REST) glevel = (u8)((glevel < 10) ? glevel + 10 : glevel - 10);
-            if (code == AC_START || code == AC_PLAY) { gstate = 2; ganim = 0; gcore = 1; }
+            if (code == AC_START || code == AC_PLAY) { gstate = 2; ganim = 0; gcore = 1; data_missing = 0; }
             break;
         }
 
@@ -731,6 +672,12 @@ int main(void)
             /* spilstoel: char-view (runde 228) + core_pass */
             u8 j;
             static u16 pcount;
+            if (gcore && !load_level(glevel)) {
+                data_missing = 1;
+                gcore = 0;
+                gstate = 1;
+                break;
+            }
             /* solid_at kraever en REU-DMA pr. celle: 40x25 celler er
                dyrt, saa char-view gen tegnes hver fjerde iteration
                (runde 241). Spillet styrer stadig varje iteration. */
@@ -856,22 +803,19 @@ int main(void)
                 text(7, 24, "AKT ");
                 num(11, 24, core_active, 2);
             }
-            draw_pic(A_1.frames[0], (u16)(20 + (ganim % 60)), 40);
             centred(0, "LEMMINGS 2 PA C64");
             text(0, 23, "STAMME ");
             num(9, 23, (u8)(glevel / 10 + 1), 2);
             text(12, 23, "BANE ");
             num(18, 23, (u8)(glevel % 10 + 1), 2);
-            text(8, 23, "TRIN ");
-            num(13, 23, (u8)(ganim / 8), 3);
             ganim++;
             if (code == AC_PAUSE) gstate = 3;
             if (code == AC_REST) { gstate = 2; gcore = 1; } /* start forfra */
             if (code == AC_LEFT) gstate = 1; /* tilbage til banevalg */
             if (gstate != 2 || gcore) {
                 P8(0xd015) = 0;
-                P8(0xdd00) &= 0xfc;
-                P8(0xd018) = vic18;
+                P8(0xdd00) |= 3; /* bank 0 */
+                P8(0xd018) = 0x15;
                 play_video = 0;
             }
             break;
@@ -889,7 +833,6 @@ int main(void)
                 else medal = "SOLV";
                 won = (medal[0] == 'G' || medal[0] == 'S');
             }
-            memset(buf, 0, 8000);
             centred(6, won ? "VUNDET" : "TABT");
             text(8, 10, "REDDT ");
             num(16, 10, g_saved, 2);
@@ -908,13 +851,7 @@ int main(void)
         }
 
         default: {
-            /* pause: spaerret skaerm over det frorente stoel */
-            int x, y;
-            memset(buf, 0, 8000);
-            for (x = 0; x < 160; x += 2) {
-                u8 h = (u8)(8 + ((x / 16) * 7) % 9);
-                for (y = h * 8; y < 176; ++y) pset(x, y, 1);
-            }
+            /* pause: tekst oven paa det sidste spilbillede */
             centred(10, "PAUSE");
             centred(12, "P VAERER  R FORFRA");
             if (code == AC_PAUSE) gstate = 2;
@@ -961,13 +898,12 @@ int main(void)
             static u8 sb[4];
             sb[0] = 5; reu(STASH, sb, 0x7e100, 1);
         }
-        flip();
+        flip(); /* takten: højst ét trin pr. skærmbillede */
         g_stage = 3;
         reu(STASH, dbg4, 0x7e500, 4);
         {
             static u8 sb[4];
             sb[0] = 6; reu(STASH, sb, 0x7e100, 1);
         }
-        wait_frames(4);
     }
 }
