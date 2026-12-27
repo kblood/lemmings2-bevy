@@ -481,6 +481,31 @@ static void start_play_video(void)
     play_video = 1;
 }
 
+/* Hent en pixel-raekke (164 byte) fra solid-planet til buf. */
+static u8 solid_row_buf[164];
+static void fetch_solid_row(int wy)
+{
+    extern unsigned char reu_cmd, reu_addr[3];
+    extern unsigned short reu_c64, reu_len;
+    void reu_transfer(void);
+    unsigned long off = (unsigned long)wy * 164UL + 125952UL;
+    reu_addr[0] = (unsigned char)off;
+    reu_addr[1] = (unsigned char)(off >> 8);
+    reu_addr[2] = (unsigned char)(off >> 16);
+    reu_c64 = (unsigned)solid_row_buf;
+    reu_len = 164;
+    reu_cmd = 0x91;
+    reu_transfer();
+}
+static int probe_solid_row(int wx)
+{
+    int wi = wx >> 4;
+    u8 wlo = solid_row_buf[wi * 2];
+    u8 whi = solid_row_buf[wi * 2 + 1];
+    int bit = wx & 15;
+    unsigned word = wlo | ((unsigned)whi << 8);
+    return (word & (0x8000u >> bit)) != 0;
+}
 static void char_view(void)
 {
     extern unsigned char lems[], so_res;
@@ -509,13 +534,15 @@ static void char_view(void)
         for (q = 0; q < 5; ++q)
             P8(SCREEN_A + (u16)12 * 40 + 18 + q) = hello[q];
     }
-    for (cy = 0; cy < 24; ++cy)
+    for (cy = 0; cy < 24; ++cy) {
+        wy = camy * 16 + cy * 8;
+        fetch_solid_row(wy);
         for (cx = 0; cx < 40; ++cx) {
-            wx = camx * 16 + cx * 8; wy = camy * 16 + cy * 8;
-            t_x = wx; t_y = wy; solid_at();
-            sol = so_res;
+            wx = camx * 16 + cx * 8;
+            sol = probe_solid_row(wx);
             colour_cells(cx, cy, 1, 1, sol ? 0x40 : 0xA0, sol ? 1 : 6);
         }
+    }
 #ifdef UNIFORM_TEST
     colour_cells(0, 0, 40, 25, 0xA0, 6);
 #endif
