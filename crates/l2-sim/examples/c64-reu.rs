@@ -85,7 +85,7 @@ fn main() {
         {
             let path = format!("c64/build/plan{n}.bin");
             if let Ok(bin) = std::fs::read(&path) {
-                let cap = bin.len().min(52);
+                let cap = bin.len().min(100);
                 reu[0x7f100..0x7f100 + cap].copy_from_slice(&bin[..cap]);
                 println!("bane {n}: plan {} byte indlejret", cap);
             }

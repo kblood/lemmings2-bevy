@@ -323,7 +323,7 @@ unsigned char g_stage;
 static unsigned long m1out[2];
 static unsigned char gcore;
 static unsigned char g_gen;
-static unsigned char g_pbuf[52];
+static unsigned char g_pbuf[100];
 static unsigned char g_pi;
 static unsigned char g_saved;
 static unsigned char g_total;
@@ -760,11 +760,15 @@ int main(void)
                 pcount = 0;
                 g_seen_exit = 0;
 #ifndef NO_PLAN
-                reu(FETCH, g_pbuf, 0x7f100, 52);
+                reu(FETCH, g_pbuf, 0x7f100, 100);
 #endif
             }
             do {
-                /* Afspil handlingsplanen: give evner paa planlagte passes. */
+                /* Afspil handlingsplanen: give evner paa planlagte
+                   passes. Replay ligger i do-loekket, saa core_fast's
+                   batching paa 32 passes pr. ydre iteration ikke
+                   springer ep over der ikke er delelig med 32
+                   (runde 252). */
                 {
                     u16 cnt;
                     u8 *e;
@@ -773,7 +777,7 @@ int main(void)
                     cnt = 0;
 #else
                     cnt = (u16)(g_pbuf[0] | ((u16)g_pbuf[1] << 8));
-                    if (cnt > 12) cnt = 12;
+                    if (cnt > 24) cnt = 24;
 #endif
                     while (g_pi < cnt) {
                         e = g_pbuf + 4 + g_pi * 4;
@@ -785,7 +789,7 @@ int main(void)
                 }
                 core_pass(m1out);
                 pcount++;
-            } while (core_fast && (pcount & 31) && !m1out[1]);
+            } while (core_fast && (pcount & 31) && !(core_status()[2] & 0xFF));
             if (core_fast) continue;
             walkers();
             {

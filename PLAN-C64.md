@@ -1888,3 +1888,16 @@ bane 9 @101 (diffs i /tmp/plan10c.log). Astra delegeret rodssag
 i worktree: spejl lems[] mod Rust, find rodssag (mistank:
 vandkontakt/exit-timing/slot-mapping), ret til alle ti baner
 passer 1000/1000.
+
+## Runde 252: core_fast-batching rettet; planer 3/6/8; bane 4/7 vundet
+
+- do-while'ens stop-betingelse !m1out[1] var forkert (status-word
+  er aldrig 0): batching døde efter eet pass pr. ydre iteration.
+  Nu: !(core_status()[2] & 0xFF) (over-flag).
+- g_pbuf 52 -> 100 byte, plan-cap 12 -> 24, c64-reu's plan-cap
+  52 -> 100: bane 8's 22-posters plan kan indlejres fuldt ud.
+- solve -- 3/6/8 90: nye Silver-planer; autplay: bane 4 VUNDET
+  40/60 og bane 7 VUNDET 44/60 (matcher Rust-medaljer); bane 9
+  forbliver SLUT 0/60: den fulde 22-posters plan afslorer
+  kernel-divergens uden for 12-entry-paritetens vindue -
+  delegeret.
