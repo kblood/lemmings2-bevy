@@ -1,5 +1,5 @@
 #!/bin/sh
-set -u
+set -eu
 cd "$(dirname "$0")/../.."
 mkdir -p c64/build
 for n in 0 1 2 3 4 5 6 7 8 9; do
@@ -14,22 +14,35 @@ for n in 0 1 2 3 4 5 6 7 8 9; do
 done
 cargo run -q -p l2-sim --example c64-reu
 cd c64
-"${MOS:-$HOME/tools/llvm-mos}/bin/mos-c64-clang" -DPLAN -DPASSES=1000 -Oz -Iasm test/m3.c asm/*.s -o build/plan.prg
-for n in 0 1 2 3 4 5 6 7 8 9; do
-    cp "build/reu$n.reu" build/trace.reu
-    VICE_EXTRA="-reuimage build/trace.reu -reuimagerw" test/run.sh build/plan.prg build/plan.png 200000000
-    python3 - <<'PY' > build/trace.txt
+"${MOS:-$HOME/tools/llvm-mos}/bin/mos-c64-clang" -DPLAN -DPASSES=2400 -Oz -Iasm test/m3.c asm/*.s -o build/plans.prg
+check_plan() {
+    n=$1
+    cp "build/reu$n.reu" build/trace$n.reu
+    VICE_EXTRA="-reuimage build/trace$n.reu -reuimagerw" test/run.sh build/plans.prg "build/plan$n.png" 500000000
+    python3 - "build/trace$n.reu" <<'PY' > "build/trace$n.txt"
 from pathlib import Path
 from struct import unpack_from
-data = Path('build/trace.reu').read_bytes()
-for i in range(1000):
-    h, active, saved, over = unpack_from('<IBBB', data, 0x7b000 + i * 7)
+import sys
+data = Path(sys.argv[1]).read_bytes()
+for i in range(2400):
+    h, active, saved, over = unpack_from('<IBBB', data, 0x50000 + i * 7)
     print(f'{i:4} {h:08x} {active:2} {saved:2} {("false", "true")[over]}')
 PY
-    if diff -u "../crates/l2-sim/golden/passhash-level$n-plan.txt" build/trace.txt > /dev/null; then
-        echo "Plan $n 1000/1000 pass"
+    if diff -u "../crates/l2-sim/golden/passhash-level$n-plan.txt" "build/trace$n.txt" > /dev/null; then
+        echo "Plan $n 2400/2400 pass"
     else
         echo "Plan $n DIVERGER: se diff herunder"
-        diff -u "../crates/l2-sim/golden/passhash-level$n-plan.txt" build/trace.txt | head -8
+        diff -u "../crates/l2-sim/golden/passhash-level$n-plan.txt" "build/trace$n.txt" | head -8
+        return 1
     fi
+}
+pids=
+for n in 0 1 2 3 4 5 6 7 8 9; do
+    check_plan "$n" &
+    pids="$pids $!"
 done
+failed=0
+for pid in $pids; do
+    wait "$pid" || failed=1
+done
+exit "$failed"
