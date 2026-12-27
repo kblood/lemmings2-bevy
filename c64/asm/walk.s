@@ -18,6 +18,140 @@ step:
     bne dispatch
     jmp step_walk
 dispatch:
+    cmp #0x50
+    bcc dispatch_other
+    cmp #0x5c
+    bcc exit_step
+dispatch_other:
+    jmp normal_step
+exit_step:
+    lda frame
+    clc
+    adc #1
+    cmp door+4
+    beq saved
+    sta frame
+    rts
+saved:
+    inc gone
+    inc status+4
+    rts
+
+.globl check_exit
+check_exit:
+    lda py
+    cmp door+2
+    bne water_contact
+    lda px
+    cmp door
+    bne no_exit
+    lda px+1
+    cmp door+1
+    bne no_exit
+    lda state
+    cmp #0x42
+    beq no_exit
+    cmp #0x5e
+    beq no_exit
+    sec
+    sbc #0x50
+    cmp #12
+    bcc no_exit
+    lda door+3
+    jmp load_anim
+no_exit:
+    rts
+water_contact:
+    ldx door+13
+    beq no_exit
+    cmp door+13
+    bcc no_exit
+    lda state
+    cmp #0x5d
+    beq no_exit
+    cmp #0x5e
+    beq no_exit
+    cmp #0x42
+    beq no_exit
+    lda px
+    jsr water_at
+    bcc no_exit
+    lda py
+    and #0xf8
+    sta py
+    lda #0x5d
+    jmp load_anim
+
+/* A = low x, X = high x (from px for contact). */
+water_at:
+    ldx px+1
+water_probe:
+    stx water_hi
+    lsr water_hi
+    ror
+    lsr water_hi
+    ror
+    lsr water_hi
+    ror
+    lsr water_hi
+    ror
+    sta water_col
+    lda py
+    and #0xf8
+    ldx #0
+water_run:
+    ldy door+13,x
+    beq dry
+    cmp door+13,x
+    bne next_run
+    ldy water_col
+    pha
+    tya
+    cmp door+14,x
+    bcc miss_run
+    cmp door+15,x
+    bcs miss_run
+    pla
+    sec
+    rts
+miss_run:
+    pla
+next_run:
+    inx
+    inx
+    inx
+    bne water_run
+dry:
+    clc
+    rts
+
+drown:
+    lda frame
+    cmp #15
+    bcc drift
+    inc gone
+    rts
+drift:
+    inc frame
+    jsr beside
+    lda dir
+    asl
+    asl
+    clc
+    adc px
+    pha
+    lda px+1
+    adc dir+1
+    tax
+    pla
+    jsr water_probe
+    bcs still_wet
+    jmp reverse
+still_wet:
+    rts
+normal_step:
+    cmp #0x5d
+    beq drown
     cmp #0x33
     bne check_burst
     jmp block
@@ -109,6 +243,17 @@ beside:
 step_walk:
     jsr advance_frame
     jsr beside
+    /* Cache a known solid foot pixel with air directly above it.
+     * Each terrain write invalidates its column in erase_pixel. */
+    ldx px
+    lda flat_y,x
+    beq walk_probe
+    cmp py
+    bne walk_probe
+    lda flat_page,x
+    cmp px+1
+    beq ground
+walk_probe:
     lda py
     sta old_y
     lda py + 1
@@ -158,13 +303,20 @@ ground:
     lda #0
     sta turned
     rts
+remember_floor:
+    ldx px
+    lda py
+    sta flat_y,x
+    lda px+1
+    sta flat_page,x
+    jmp ground
 below:
     lda #4
     sta tries
 lower:
     jsr down
     jsr probe
-    bne ground
+    bne remember_floor
     dec tries
     bne lower
     jsr ground
@@ -295,6 +447,11 @@ anim_copy:
     rts
 
 .section ".bss", "aw", @nobits
+.globl flat_y, flat_page
+flat_y: .space 256
+flat_page: .space 256
+water_hi: .space 1
+water_col: .space 1
 old_y: .space 2
 tries: .space 1
 anim_index: .space 1

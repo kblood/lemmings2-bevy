@@ -32,6 +32,38 @@ fn main() {
         }
         skills::write(&s, &mut reu);
         reu[0x7f000] = s.minutes as u8;
+        // Classic maps have one exact exit pixel (contact.rs, liquid link 0).
+        let mut door = None;
+        let mut water = 0x7f00e;
+        for y in (0..192).step_by(8) {
+            for x in (0..1312).step_by(16) {
+                let c = s.cell(x, y);
+                // Store contiguous runs of water cells as (row, first, end).
+                if c & 0x0fc0_1800 == 0x401000 {
+                    let col = (x / 16) as u8;
+                    if water > 0x7f00e && reu[water - 3] == y as u8 && reu[water - 1] == col {
+                        reu[water - 1] += 1;
+                    } else {
+                        assert!(water < 0x7f00e + 48);
+                        reu[water..water + 3].copy_from_slice(&[y as u8, col, col + 1]);
+                        water += 3;
+                    }
+                }
+                if c & 0x0fc0_1800 == 0x1000 {
+                    assert_eq!((c >> 20) & 3, 1);
+                    assert!(door.is_none());
+                    door = Some((x + ((c >> 13) & 15) as i16, y + ((c >> 17) & 7) as i16));
+                }
+            }
+        }
+        let (x, y) = door.unwrap();
+        reu[0x7f001..0x7f003].copy_from_slice(&x.to_le_bytes());
+        reu[0x7f003] = y as u8;
+        reu[0x7f004] = 0x50 + s.a.index as u8;
+        reu[0x7f005] = s.m.w(0xc02c + s.a.index as u32 * 2) as u8;
+        for (i, &skill) in s.level.skills.iter().enumerate() {
+            reu[0x7f006 + i] = skill as u8;
+        }
         // Handlingsplan fra solve.rs-dump (kriterie 70): u32 antal +
         // poster (u16 pass, u8 lemming, u8 slot) ved 0x7f100.
         {
