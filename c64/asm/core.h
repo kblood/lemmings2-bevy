@@ -15,11 +15,13 @@ void core_set_minutes(void); /* laesser g_minutes, sat af C i main.c */
 void core_pass(unsigned long *out);
 /* Giv evnen efter næste bevægelse, før hash. */
 void core_give(unsigned char lem_index, unsigned char skill);
+void core_plan(unsigned char lem_index, unsigned char slot);
 
 /* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
 unsigned long *core_status(void);
 
 extern unsigned char core_active;
+extern unsigned char core_fast; /* Skip hash work in headless autoplay. */
 
 /* Lem-record: 60 poster a 16 byte: X(i16), Y(i16), dir, state, frame. */
 extern unsigned char lems[];

@@ -325,6 +325,9 @@ erase_pixel:
 clipped:
     rts
 inside:
+    ldx t_x
+    lda #0
+    sta flat_y,x
     jsr solid_at
     lda #0xff
     sta so_cache_at

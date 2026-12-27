@@ -35,6 +35,11 @@
 core_init:
     lda #0
     sta blocker_count
+    tax
+clear_floor:
+    sta flat_y,x
+    inx
+    bne clear_floor
     ldx #ST_SIZE
 clear_state:
     dex
@@ -56,6 +61,23 @@ clear_status:
     lda #0xff
     sta so_cache_at
     sta so_cache_at + 1
+    lda #0x91
+    sta reu_cmd
+    lda #1
+    sta reu_addr
+    lda #0xf0
+    sta reu_addr+1
+    lda #7
+    sta reu_addr+2
+    lda #<door
+    sta reu_c64
+    lda #>door
+    sta reu_c64+1
+    lda #62
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    jsr reu_transfer
     jsr hash_init
     jsr clear_out
     ldy #2
@@ -261,11 +283,41 @@ next_done:
     rts
 store_record:
     ldy #15
-store_byte:
+    .rept 16
     lda current, y
     sta (__rc4), y
     dey
-    bpl store_byte
+    .endr
+    rts
+
+/* solve.rs assigns a slot before release and movement. */
+.globl core_plan
+core_plan:
+    cmp core_state + ST_COUNT
+    bcs plan_done
+    cpx #8
+    bcs plan_done
+    sta tick_index
+    lda door+5,x
+    sta requested_skill
+    jsr first_record
+    ldx tick_index
+    beq plan_load
+plan_next:
+    jsr next_record
+    dex
+    bne plan_next
+plan_load:
+    ldy #15
+plan_copy:
+    lda (__rc4),y
+    sta current,y
+    dey
+    bpl plan_copy
+    lda requested_skill
+    jsr assign_skill
+    jmp store_record
+plan_done:
     rts
 
 run_ticks:
@@ -277,19 +329,85 @@ run_ticks:
     sta tick_index
     lda core_state + ST_COUNT
     sta remaining
-    beq ticks_done
+    bne tick
+    jmp ticks_done
 tick:
+    lda core_fast
+    bne fast_record
+    jmp full_record
+fast_record:
+    ldy #13
+    lda (__rc4),y
+    beq live_record
+    jmp skip_record
+live_record:
+    /* Flat walk without side effects: update x, frame and turned in
+     * place. Defer contacts, blockers and timers to the full step. */
+    ldy #LEM_STATE
+    lda (__rc4),y
+    ora blocker_count
+    ldx tick_index
+    ora fuses,x
+    bne full_record
+    ldy #LEM_Y
+    lda (__rc4),y
+    beq full_record
+    cmp #184
+    bcs full_record
+    ldx door+13
+    beq flat_candidate
+    cmp door+13
+    bcs full_record
+flat_candidate:
+    ldy #LEM_DIR
+    lda (__rc4),y
+    ldy #0
+    clc
+    adc (__rc4),y
+    tax
+    ldy #LEM_DIR+1
+    lda (__rc4),y
+    ldy #1
+    adc (__rc4),y
+    cmp flat_page,x
+    bne full_record
+    cpx door
+    beq full_record
+    ldy #LEM_Y
+    lda (__rc4),y
+    cmp flat_y,x
+    bne full_record
+    ldy #0
+    txa
+    sta (__rc4),y
+    iny
+    lda flat_page,x
+    sta (__rc4),y
+    ldy #LEM_FRAME
+    lda (__rc4),y
+    clc
+    adc #1
+    and #7
+    sta (__rc4),y
+    ldy #12
+    lda #0
+    sta (__rc4),y
+    inc changed
+    inc core_active
+    jmp skip_record
+full_record:
     ldy #15
-load_byte:
+    .rept 16
     lda (__rc4), y
     sta current, y
     dey
-    bpl load_byte
+    .endr
     lda current + 13
     bne hash_record
     inc changed
     jsr step
     jsr steer
+    jsr check_exit
     jsr burn
     lda current + LEM_Y
     cmp #184
@@ -313,11 +431,15 @@ save_tick:
     bne hash_record
     inc core_active
 hash_record:
+    lda core_fast
+    bne skip_record
     jsr fold
+skip_record:
     inc tick_index
     jsr next_record
     dec remaining
-    bne tick
+    beq ticks_done
+    jmp tick
 ticks_done:
     lda #0
     sta core_state + ST_GIVE
@@ -404,9 +526,15 @@ t_hi:
 current: .space 16
 .globl core_active
 core_active: .space 1
+.globl core_fast
+core_fast: .space 1
 changed: .space 1
 remaining: .space 1
+.globl status, door
 status: .space 12
+/* REU 0x7f001: x (word), y, animation, frame limit, eight skills,
+ * then up to 16 water runs terminated by a zero row. */
+door: .space 62
 product: .space 4
 factor: .space 1
 

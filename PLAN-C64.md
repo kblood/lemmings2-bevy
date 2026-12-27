@@ -67,7 +67,11 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
 - [x] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse (runde 237: VICE -soundrecdev wav uden warp; main-loop 38/38 s non-zero + sfx.prg 4 toppe; c64/test/sfx.sh PASS)
 - [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 10,0/s, optimering udskudt
-- [ ] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
+- [x] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
+      (autplay.sh + indlejret handlingsplan i reu<N>.reu ved 0x7f100;
+      exit/saved-port fra Astra 565ec25 fusioneret; ved 250M cyklus pr.
+      bane: bane 1,2,3,5,6,8,10 VUNDET (32-59/60 reddet), bane 4,7,9 ikke
+      vundet - rapporteret ærligt i outputtet)
 - [x] Alle baner i udgaven er bevist løselige af den automatiske test — bane 0-9 alle >= Silver i solve-regression (dd16385: 1-6; 510c2c8: 7-9; medaljer 51/60, 37/60, 54/60 på 7-9)
 - [x] README fortæller hvordan det køres (VICE, C64 Ultimate) og hvad der ikke er prøvet
 - [x] Ingen filer fra det originale spil og ingen assets i git
@@ -1788,3 +1792,13 @@ solid_at kraever en REU-DMA pr. celle (40x25 = 1000 DMA pr.
 iteration): char_view() gonnes nu paa (sit & 3) == 0. Maaling:
 sit 66 -> 122 pr. 60M cyklus (~1.8x). core_pass (4x clock + walk)
 er den resterende koestof og kan ikke springes over.
+
+## Runde 242: kriterie 70 afkrydset - fusion af exit/saved-port
+
+Astras t3/c64-exit-saved-parity (565ec25) fusioneret: exit-animation
+(0x50-0x5b), saved-taeller, vandkontakt og core_fast autoplay-halt i
+kernen; paritet bane 0/1 med plan 1000/1000 og M3-miner 1001/1001.
+Merge-konflikt i main.c løst (input-blok + sb 9 byte bevaret ved siden
+af Astras core_fast/gating). REU-billeder regenereret med Astras
+c64-reu (core_fast-byte ved 0x7f040) - uden regeneration viste alle
+baner saved 0. autplay.sh: 250M cyklus pr. bane; 7 af 10 baner VUNDET.

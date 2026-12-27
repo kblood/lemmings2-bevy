@@ -256,7 +256,7 @@ static void flip(void)
     /* Char-mode kun indtil videre (runde 228): video-bits 00. */
     {
         static u8 sb[4];
-        sb[0] = 7; reu(STASH, sb, 0x7e100, 4);
+        sb[0] = 7; reu(STASH, sb, 0x7e100, 1);
     }
 #ifdef NO_FLIP01
 #else
@@ -264,7 +264,7 @@ static void flip(void)
 #endif
     {
         static u8 sb[4];
-        sb[0] = 8; reu(STASH, sb, 0x7e100, 4);
+        sb[0] = 8; reu(STASH, sb, 0x7e100, 1);
     }
     buf = (u8 *)BITMAP_A;
 }
@@ -510,6 +510,15 @@ int main(void)
 #ifndef NO_IRQ
     irq_install();
 #endif
+#ifdef AUTOTEST
+    /* Headless plan replay skips menu input, rendering and hash work. */
+    reu(FETCH, &core_fast, 0x7f040, 1);
+    if (core_fast == 1) {
+        P8(0xd011) &= 0xef; /* Free VIC display cycles during headless replay. */
+        gstate = 2;
+        gcore = 1;
+    } else core_fast = 0;
+#endif
     wait_frames(10);                     /* musens taellere falder til ro, foer de bliver troet */
     /* titelskaerm: foerste billede af otte animationer, og den foerste gaar */
     static const u8 shown[8] = { 1, 2, 3, 4, 5, 7, 8, 11 };
@@ -540,7 +549,7 @@ int main(void)
             extern unsigned char core_state[];
             extern unsigned char lems[];
             int i2;
-            static u8 sb[8];
+            static u8 sb[9];
             for (i2 = 0; i2 < 60; ++i2) {
                 u8 stv = lems[i2 * 16 + 6];
                 if (stv >= 0x50 && stv <= 0x5b) g_seen_exit = 1;
@@ -549,11 +558,13 @@ int main(void)
             sb[1] = g_seen_exit;
             sb[2] = core_state[10];
             sb[3] = (u8)sit;
-            sb[4] = (u8)core_status()[1];
-            sb[5] = g_skill_sel;
-            sb[6] = g_gives;
-            sb[7] = g_lastk;
-            reu(STASH, sb, 0x7e100, 8);
+            sb[4] = (u8)core_status()[2];
+            sb[5] = (u8)core_status()[1];
+            sb[6] = g_skill_sel;
+            sb[7] = g_gives;
+            sb[8] = g_lastk;
+            reu(STASH, sb, 0x7e100, 9);
+            if (core_fast && sb[4]) for (;;) {}
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
@@ -660,9 +671,10 @@ int main(void)
             /* solid_at kraever en REU-DMA pr. celle: 40x25 celler er
                dyrt, saa char-view gen tegnes hver fjerde iteration
                (runde 241). Spillet styrer stadig varje iteration. */
-            if ((sit & 3) == 0) char_view();
+            if (!core_fast && (sit & 3) == 0) char_view();
             /* Tastatur-indgang (kriterie 66): Q W E A S D Z X vaelger
                evne, mellemrum giver. Edge-detektion via g_lastk. */
+#ifndef NO_INPUT
             {
                 u8 jr = 0, jc = 0;
                 u8 cur = 0xFF;
@@ -685,6 +697,7 @@ int main(void)
                 if (tick == 65) do_give();
 #endif
             }
+#endif
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
@@ -696,31 +709,36 @@ int main(void)
                 /* Handlingsplan fra REU 0x7f100 (solve.rs-dump): u32
                    antal + poster (u16 pass, u8 lemming, u8 slot). */
                 g_pi = 0;
+                pcount = 0;
+                g_seen_exit = 0;
 #ifndef NO_PLAN
                 reu(FETCH, g_pbuf, 0x7f100, 52);
 #endif
             }
-            /* Afspil handlingsplanen: give evner paa planlagte passes. */
-            {
-                u16 cnt;
-                u8 *e;
-                u16 ep;
+            do {
+                /* Afspil handlingsplanen: give evner paa planlagte passes. */
+                {
+                    u16 cnt;
+                    u8 *e;
+                    u16 ep;
 #ifdef NO_PLAN
-                cnt = 0;
+                    cnt = 0;
 #else
-                cnt = (u16)(g_pbuf[0] | ((u16)g_pbuf[1] << 8));
-                if (cnt > 12) cnt = 12;
+                    cnt = (u16)(g_pbuf[0] | ((u16)g_pbuf[1] << 8));
+                    if (cnt > 12) cnt = 12;
 #endif
-                while (g_pi < cnt) {
-                    e = g_pbuf + 4 + g_pi * 4;
-                    ep = (u16)(e[0] | ((u16)e[1] << 8));
-                    if (ep > pcount) break;
-                    if (ep == pcount) core_give(e[2], e[3]);
-                    g_pi++;
+                    while (g_pi < cnt) {
+                        e = g_pbuf + 4 + g_pi * 4;
+                        ep = (u16)(e[0] | ((u16)e[1] << 8));
+                        if (ep > pcount) break;
+                        if (ep == pcount) core_plan(e[2], e[3]);
+                        g_pi++;
+                    }
                 }
-            }
-            core_pass(m1out);
-            pcount++;
+                core_pass(m1out);
+                pcount++;
+            } while (core_fast && (pcount & 31) && !m1out[1]);
+            if (core_fast) continue;
             {
                 unsigned long *st = core_status();
                 extern unsigned char core_state[];
@@ -825,14 +843,14 @@ int main(void)
         }
         {
             static u8 sb[4];
-            sb[0] = 5; reu(STASH, sb, 0x7e100, 4);
+            sb[0] = 5; reu(STASH, sb, 0x7e100, 1);
         }
         flip();
         g_stage = 3;
         reu(STASH, dbg4, 0x7e500, 4);
         {
             static u8 sb[4];
-            sb[0] = 6; reu(STASH, sb, 0x7e100, 4);
+            sb[0] = 6; reu(STASH, sb, 0x7e100, 1);
         }
         wait_frames(4);
     }
