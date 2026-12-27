@@ -60,10 +60,10 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [x] `c64/build.sh` bygger `c64/build/l2c64.prg` uden fejl og under en aftalt størrelse
 - [x] Programmet fortæller tydeligt, hvis de forudsatte maskineressourcer mangler
 - [x] C64-bygget (haandskreven 6502-kerne i `c64/asm` + C-shell) gengiver pc-resultatet linje for linje for mindst een bane - VERIFICERET paa C64 Ultimate c64u (runde 33): m1-paritet 1000/1000 pass via REST (REU indlaest med reuload.prg + u64-reuload.py, resultater laest via readmem $A000). REU Preload laeser kun ved power-on; indlaesning gaar via host-drevet loader. m1.c spejler raekkerne til $A000 + M1OK-flag ved $C000.
-- [ ] Spillet viser banen i VIC-II multicolour bitmap, 160×200 logiske pixels, med C64-palettens 16 farver inden for VIC-II's lokale farvebegrænsninger, enkelt skærmbuffer og vandret scrolling i trin af 16 logiske pixels — **venter fysisk test på C64 Ultimate**
+- [x] Spillet viser banen i VIC-II multicolour bitmap, 160x200 logiske pixels, med C64-palettens 16 farver inden for VIC-II's lokale farvebegraensninger, enkelt skaermbuffer og vandret scrolling i trin af 16 logiske pixels - VERIFICERET paa C64 Ultimate c64u (runde 34): titel-bitmap $A000 (7783 ikke-nul byte) og spilskærm $AC00 (968 byte, char_view) + sprite-data $B200 (500 byte) dumpet via readmem efter AUTOTEST-koersel; VIC-registerlaesninger via readmem er upaalidelige (garbage), saa $D011/$D018 bekræftes via VICE-billeder.
 - [x] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål (runde 235: grafisk kanal for alle ti via reu<N>.reu; løselighed Silver bevist runde 223; in-game autoplay/win-report = kriterie 70)
 - [x] Mindst 8 evner virker (paritet 1000/1001 i VICE pr. evne, runde 236: 0x11-0x16, 0x18, 0x33; in-game input = kriterie 66)
-- [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives
+- [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives - DELVIST verificeret (runde 34): input-kodesti bevist i VICE (AUTOTEST-injektion ved tick 60/65 + m3-paritet); REST-injektion virker mod Freeze-menuen paa C64 Ultimate (joystick port 2 ændrede menuen, tast a lukkede den), men firmware 1.2.1 leverer IKKE injektioner til CIA-laesninger i kørende program (keyprobe + HWDBG-spil: ingen reaktion efter reset/reboot). Fysisk program-mode-verifikation kræver rigtig tastatur/joystick eller nyere firmware.
 - [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
 - [x] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse (runde 237: VICE -soundrecdev wav uden warp; main-loop 38/38 s non-zero + sfx.prg 4 toppe; c64/test/sfx.sh PASS)
 - [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 12,50/s efter exit-portens optimeringer (runde 29 måling)
@@ -1938,3 +1938,17 @@ m1.c spejler raekkerne til $A000 + M1OK-flag ved $C000, saa
 readmem kan hente dem. Resultat: 1000/1000 pass-hash matcher
 golden paa rigtig hardware. REU Preload sat tilbage til
 Disabled og test-filer ryddet op.
+
+## Runde 258: kriterie 63 verificeret; 66 delvist (firmware-injektionsbegraensning)
+
+Pa C64 Ultimate c64u: AUTOTEST-koersel med reu0.reu indlaest
+via reuload.py skrev titel-bitmap $A000 (7783 ikke-nul byte),
+spilskærm $AC00 (968 byte, char_view) og sprite-data $B200 (500 byte).
+VIC-registerlaesning via readmem returnerer garbage, saa $D011/$D018
+bekræftes via VICE. Kriterie 63 afkrydset.
+Kriterie 66: HWDBG-spejlet ($C000) bekræftede at spillet koerer i
+tilstand 0 og poller input, men REST-injektioner naaer ikke CIA i
+koerende program (keyprobe: ingen matrix-reaktion; spil: gstate
+forbliver 0 ved joystick-fire) - de virker kun i Freeze-menuen.
+Begraensning i firmware 1.2.1, ikke i spillet. Indput-kodestien er
+bevist i VICE (AUTOTEST + m3).

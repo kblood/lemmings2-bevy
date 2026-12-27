@@ -610,6 +610,17 @@ int main(void)
             sb[8] = g_lastk;
             reu(STASH, sb, 0x7e100, 9);
             if (core_fast && sb[4]) for (;;) {}
+#ifdef HWDBG
+            /* Fysisk diagnosticering (C64 Ultimate): sb + tilstand til
+               C64-RAM $C000, som REST readmem kan hente. */
+            {
+                volatile unsigned char *dbg = (volatile unsigned char *)0xc000;
+                unsigned char q;
+                dbg[0] = 'H'; dbg[1] = 'W'; dbg[2] = 'D'; dbg[3] = 'G';
+                for (q = 0; q < 9; ++q) dbg[4 + q] = sb[q];
+                dbg[13] = gstate; dbg[14] = (u8)sit; dbg[15] = (u8)(sit >> 8);
+            }
+#endif
         }
 #ifndef AUTOTEST
         /* Joystickdebounce: floating stoel uden pull-ups (VICE uden
