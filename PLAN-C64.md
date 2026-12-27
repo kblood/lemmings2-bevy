@@ -69,9 +69,9 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 12,50/s efter exit-portens optimeringer (runde 29 måling)
 - [x] `build.sh test` spiller alle medfølgende baner selv og melder hvilke der blev vundet
       (autplay.sh + indlejret handlingsplan i reu<N>.reu ved 0x7f100;
-      exit/saved-port fra Astra 565ec25 fusioneret; ved 250M cyklus pr.
-      bane: bane 1,2,3,5,6,8,10 VUNDET (32-59/60 reddet), bane 4,7,9 ikke
-      vundet - rapporteret ærligt i outputtet)
+      exit/saved-port + FIFO terræn-rækkefølge + fuld plan-replay fra
+      Astra fusioneret; ved 250M cyklus pr. bane: alle ti baner VUNDET
+      (32-59/60 reddet) og plan-paritet 2400/2400 på alle ti baner)
 - [x] Alle baner i udgaven er bevist løselige af den automatiske test — bane 0-9 alle >= Silver i solve-regression (dd16385: 1-6; 510c2c8: 7-9; medaljer 51/60, 37/60, 54/60 på 7-9)
 - [x] README fortæller hvordan det køres (VICE, C64 Ultimate) og hvad der ikke er prøvet
 - [x] Ingen filer fra det originale spil og ingen assets i git
@@ -1907,3 +1907,11 @@ passer 1000/1000.
 Sprite-overlay: 25 gule sprite-pixels ved 60M (uændret); sfx.sh
 PASS; build212 (cap 24 i prg) grøn 30627 byte; autplay index 3/6
 bekræftet VUNDET med cap-24-prg.
+
+## Runde 254: alle ti baner vundet i autplay - kriterie 70 opdateret
+
+Astra t3/fix-plan8-kernel-parity (a7a0eba) fusioneret (36b7424):
+bane 8's 23 planposter + FIFO terræn-rækkefølge (bane 2-fejl ved
+pass 1700). Verifikation på main: plan.sh 10/10 baner 2400/2400
+passes, m3.sh all 8/8, autplay 10/10 VUNDET (32-59/60 reddet).
+Kriterie 70-note opdateret til 10/10.
