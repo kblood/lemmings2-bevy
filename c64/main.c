@@ -325,6 +325,7 @@ static u16 ganim;
 static inline void sei(void) { __asm__ volatile("sei"); }
 static inline void cli(void) { __asm__ volatile("cli"); }
 unsigned char g_minutes;
+unsigned short g_gold_loss;
 unsigned char g_dbg;
 unsigned char g_stage;
 static unsigned long m1out[2];
@@ -714,17 +715,28 @@ int main(void)
         break;
 
         case 1: {
-            /* banevalg: ti navne, pil-markoer paa den valgte */
+            /* banevalg: 12 stammer x 10 baner; pil-markoer paa den valgte.
+               Venstre/højre vaelger bane, op/ned (AC_PAUSE/AC_REST)
+               vaelger stamme. glevel = stamme * 10 + bane (0..119). */
+            static const char *const tribes[12] = {
+                "CLASSIC", "BEACH", "CAVELEM", "CIRCUS", "EGYPTIAN", "HIGHLAND",
+                "MEDIEVAL", "OUTDOOR", "POLAR", "SHADOW", "SPACE", "SPORTS"
+            };
             int i;
+            u8 tribe = (u8)(glevel / 10), lev = (u8)(glevel % 10);
             memset(buf, 0, 8000);
             centred(1, "VAEL BANE");
+            centred(2, tribes[tribe]);
             for (i = 0; i < 10; ++i) {
-                text(4, 4 + i, (i == glevel) ? ">" : " ");
+                text(4, 4 + i, (i == lev) ? ">" : " ");
                 text(6, 4 + i, "BANE ");
                 num(11, 4 + i, (u8)(i + 1), 2);
             }
-            if (code == AC_LEFT) glevel = glevel ? (u8)(glevel - 1) : 9;
-            if (code == AC_RIGHT) glevel = (u8)((glevel + 1) % 10);
+            text(4, 15, "OP/NED: STAMME");
+            if (code == AC_LEFT) glevel = (u8)((glevel % 10 == 0) ? glevel + 9 : glevel - 1);
+            if (code == AC_RIGHT) glevel = (u8)((glevel % 10 == 9) ? glevel - 9 : glevel + 1);
+            if (code == AC_PAUSE) glevel = (u8)((glevel >= 100) ? glevel - 100 : glevel + 110);
+            if (code == AC_REST) glevel = (u8)((glevel < 10) ? glevel + 10 : glevel - 10);
             if (code == AC_START || code == AC_PLAY) { gstate = 2; ganim = 0; gcore = 1; }
             break;
         }
@@ -772,6 +784,11 @@ int main(void)
                 g_gen++;
                 reu(FETCH, &mbuf, 0x7f000, 1);
                 g_minutes = mbuf;
+                {
+                    u8 gl[2];
+                    reu(FETCH, gl, 0x7f050, 2);
+                    g_gold_loss = (unsigned short)(gl[0] | ((unsigned short)gl[1] << 8));
+                }
                 core_init(m1out);
                 core_set_minutes();
                 /* Handlingsplan fra REU 0x7f100 (solve.rs-dump): u32
@@ -811,6 +828,7 @@ int main(void)
                 pcount++;
             } while (core_fast && (pcount & 31) && !(core_status()[2] & 0xFF));
             if (core_fast) continue;
+            if (core_status()[2] & 0xFF) gstate = 4; /* niveau slut: resultat */
             walkers();
             {
                 unsigned long *st = core_status();
@@ -853,8 +871,10 @@ int main(void)
             }
             draw_pic(A_1.frames[0], (u16)(20 + (ganim % 60)), 40);
             centred(0, "LEMMINGS 2 PA C64");
-            text(0, 23, "BANE ");
-            num(5, 23, (u8)(glevel + 1), 2);
+            text(0, 23, "STAMME ");
+            num(9, 23, (u8)(glevel / 10 + 1), 2);
+            text(12, 23, "BANE ");
+            num(18, 23, (u8)(glevel % 10 + 1), 2);
             text(8, 23, "TRIN ");
             num(13, 23, (u8)(ganim / 8), 3);
             ganim++;
@@ -867,6 +887,36 @@ int main(void)
                 P8(0xd018) = vic18;
                 play_video = 0;
             }
+            break;
+        }
+
+        case 4: {
+            /* resultat (efter Mosefolket's ended()): alle figurer er
+               forsvundet (over-flag); vis udbytte og medalje. */
+            unsigned lost = (unsigned)g_total - g_saved;
+            const char *medal = "-";
+            u8 won = 0;
+            if (g_saved) {
+                if (lost <= g_gold_loss) medal = "GULD";
+                else if (lost > g_total / 2) medal = "BRONZE";
+                else medal = "SOLV";
+                won = (medal[0] == 'G' || medal[0] == 'S');
+            }
+            memset(buf, 0, 8000);
+            centred(6, won ? "VUNDET" : "TABT");
+            text(8, 10, "REDDT ");
+            num(16, 10, g_saved, 2);
+            text(19, 10, "AF ");
+            num(23, 10, g_total, 2);
+            centred(12, medal);
+            centred(15, "FIRE: NAESTE BANE");
+            centred(17, "VENSTRE: MENU");
+            if (code == AC_START || code == AC_PLAY) {
+                glevel = (u8)((glevel + 1) % 120);
+                gstate = 2; gcore = 1; /* naeste banes data laeses af host/disk */
+            }
+            if (code == AC_LEFT) gstate = 1;
+            if (code == AC_REST) { gstate = 2; gcore = 1; } /* start forfra */
             break;
         }
 

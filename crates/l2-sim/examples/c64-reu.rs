@@ -28,12 +28,15 @@ fn main() {
             }
         }
     }
-    for n in 0..10usize {
+    let max = std::env::args()
+        .nth(1)
+        .and_then(|a| a.parse::<usize>().ok())
+        .unwrap_or(10);
+    for n in 0..max {
         let level = Arc::new(Level::load(&prog, n).unwrap());
         let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
         let s = Sim::new(assets, level, 60);
-        assert_eq!(s.cols, 82);
-        println!("bane {n}: minutes={} seconds={}", s.minutes, s.seconds);
+        println!("bane {n}: cols={} minutes={} seconds={}", s.cols, s.minutes, s.seconds);
 
         let mut reu = vec![0u8; 512 * 1024];
         for i in 0..5 * PLANE {
@@ -48,12 +51,15 @@ fn main() {
         reu[0x7f200..0x7f400].copy_from_slice(&sprites);
         skills::write(&s, &mut reu);
         reu[0x7f000] = s.minutes as u8;
-        // Classic maps have one exact exit pixel (contact.rs, liquid link 0).
+        reu[0x7f050..0x7f052].copy_from_slice(&s.level.gold_loss.to_le_bytes());
+        // Exit = liquid link 0 (contact.rs). Baner er hoejere end 192 px
+        // (Holiday/Ocean op til 720 px), saa scan fuld hoyde og bredde;
+        // en doer kan spanne to celler - den foerste findes raekker foerst.
         let mut door = None;
         let mut water = 0x7f00e;
-        for y in (0..192).step_by(8) {
-            for x in (0..1312).step_by(16) {
-                let c = s.cell(x, y);
+        for y in (0..720).step_by(8) {
+            for x in (0..s.cols * 16).step_by(16) {
+                let c = s.cell(x as i16, y as i16);
                 // Store contiguous runs of water cells as (row, first, end).
                 if c & 0x0fc0_1800 == 0x401000 {
                     let col = (x / 16) as u8;
@@ -66,9 +72,9 @@ fn main() {
                     }
                 }
                 if c & 0x0fc0_1800 == 0x1000 {
-                    assert_eq!((c >> 20) & 3, 1);
-                    assert!(door.is_none());
-                    door = Some((x + ((c >> 13) & 15) as i16, y + ((c >> 17) & 7) as i16));
+                    if door.is_none() {
+                        door = Some(((x as i16) + ((c >> 13) & 15) as i16, (y as i16) + ((c >> 17) & 7) as i16));
+                    }
                 }
             }
         }

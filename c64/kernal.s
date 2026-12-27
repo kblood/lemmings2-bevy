@@ -43,7 +43,7 @@ k_chrou:
         lda     k_chrv
         jsr     $ffd2
         rts
-; k_readst: KERNAL's READST: status字节 for det seneste I/O-kald
+; k_readst: KERNAL's READST: status for det seneste I/O-kald
         .global k_readst
         .section .text.k_readst,"ax",@progbits
 k_readst:

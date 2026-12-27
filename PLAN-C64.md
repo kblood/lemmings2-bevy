@@ -1964,3 +1964,18 @@ maalt paa hardware for q w e a s d z x + mellemrum. Paa maskinen:
 joystick port 2 fire: gstate 0 -> 1 -> 2; tast q: g_skill_sel
 = 0x11; mellemrum: g_gives = 1. Alle kriterier (60-73) er nu
 afkrydset, testede og commitede.
+
+## Turn 36 (nyt maal: det hele): slut-flow + 120 baner
+
+Resultat-skærm (case 4, efter Mosefolket's ended()): over-flag ->
+"VUNDET"/"TABT", REDDT x/y og medalje (GULD/SOLV/BRONZE fra
+gold_loss, nu skrevet til REU 0x7f050 af c64-reu.rs); fire = naeste
+bane, venstre = menu, restart. Stamme/bane-valg: 12 stammer x 10
+baner (glevel 0..119), op/ned skifter stamme. c64-reu.rs genererer
+nu alle 100 billeder (scan over fuld hoyde 720 px - Holiday/Ocean
+har udgange ved y=232-304; foerste doer ved to-celle-doere).
+assign_skill har sikker rejected-fallback: ukendte evner i andre
+stammer ignoreres uden crash. Build 31109 byte; autplay 10/10 og
+m3 8/8 gronne med rettelserne. Mosefolket brugt som moenster for
+ended()/start_level; disk-loading (RLE + 6502-dekompressor) er
+naeste store stykke.
