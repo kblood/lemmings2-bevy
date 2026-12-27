@@ -1803,7 +1803,7 @@ af Astras core_fast/gating). REU-billeder regenereret med Astras
 c64-reu (core_fast-byte ved 0x7f040) - uden regeneration viste alle
 baner saved 0. autplay.sh: 250M cyklus pr. bane; 7 af 10 baner VUNDET.
 
-## Runde 243: M3-paritet回归 på main + fysisk testparat
+## Runde 243: M3-paritet gen-pass paa main + fysisk testparat
 
 - m3.sh all på main efter fusion: alle otte evner 1000/1001 pass.
 - C64 Ultimate ikke nåbar fra N09 (ingen c64u-CLI/vært): 62/63/66
