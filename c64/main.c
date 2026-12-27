@@ -777,6 +777,7 @@ int main(void)
                 }
                 core_init(m1out);
                 core_set_minutes();
+                hash_on = 0; /* normal play: ingen hash (paritet-tester sætter den selv) */
                 /* Handlingsplan fra REU 0x7f100 (solve.rs-dump): u32
                    antal + poster (u16 pass, u8 lemming, u8 slot). */
                 g_pi = 0;

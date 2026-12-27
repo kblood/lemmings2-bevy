@@ -33,6 +33,8 @@
 
 .globl core_init
 core_init:
+    lda #1
+    sta hash_on
     lda #0
     sta blocker_count
     tax
@@ -431,8 +433,8 @@ save_tick:
     bne hash_record
     inc core_active
 hash_record:
-    lda core_fast
-    bne skip_record
+    lda hash_on
+    beq skip_record
     jsr fold
 skip_record:
     inc tick_index
@@ -528,6 +530,8 @@ current: .space 16
 core_active: .space 1
 .globl core_fast
 core_fast: .space 1
+.globl hash_on
+hash_on: .space 1
 changed: .space 1
 remaining: .space 1
 .globl status, door

@@ -22,6 +22,7 @@ unsigned long *core_status(void);
 
 extern unsigned char core_active;
 extern unsigned char core_fast; /* Skip hash work in headless autoplay. */
+extern unsigned char hash_on; /* 1 = compute state hash (parity tests); 0 = skip. */
 
 /* Lem-record: 60 poster a 16 byte: X(i16), Y(i16), dir, state, frame. */
 extern unsigned char lems[];
