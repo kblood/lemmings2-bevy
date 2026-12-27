@@ -35,6 +35,9 @@
 /* Packed Mem follows mem.rs REGIONS. Static ANIMS (enter.rs) lives
  * separately in the reserved area, followed by the M1 test trace. */
 .equ REU_ENTRANCES, REU_MEM + 0x1bb00 - OBJECTS
+/* Skaermbilledet (crates/l2-sim/examples/c64-gfx.rs, view.c). */
+.equ REU_GFX_BITMAP, 0x32000
+.equ REU_GFX_COLOUR, 0x3b000
 .equ ANIMS, 0xb54c
 .equ REU_ANIMS, REU_RESERVE + 5
 #endif

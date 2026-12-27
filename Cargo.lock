@@ -3312,6 +3312,7 @@ dependencies = [
  "crc32fast",
  "flate2",
  "l2-data",
+ "png",
  "serde_json",
 ]
 

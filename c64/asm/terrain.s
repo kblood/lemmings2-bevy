@@ -344,6 +344,7 @@ inside:
     jsr steel_row
     bne clipped
 writable:
+    jsr gfx_pixel
     ldx t_x
     lda #0
     sta flat_y,x
@@ -397,6 +398,104 @@ next_plane:
     dec plane
     bne erase_plane
     rts
+
+/* Samme pixel i skaermbilledet (view.c viser det): et multicolour-punkt
+ * er to pixels bredt. Gravet bliver baggrund (00), bygget bliver %11 med
+ * brofarven i farve-RAM. Kaldes kun for t_y < 192. */
+gfx_pixel:
+    lda #1
+    sta gfx_dirty
+    lda t_y
+    lsr
+    lsr
+    lsr
+    tax
+    lda t_x
+    and #0xf8
+    clc
+    adc gfx_rowlo,x
+    sta gfx_off
+    lda gfx_rowhi,x
+    adc t_x+1
+    sta gfx_off+1
+    lda t_y
+    and #7
+    ora gfx_off
+    sta gfx_off
+    /* REU_GFX_BITMAP + gfx_off */
+    sta reu_addr
+    lda gfx_off+1
+    clc
+    adc #>REU_GFX_BITMAP
+    sta reu_addr+1
+    lda #(REU_GFX_BITMAP >> 16)
+    adc #0
+    sta reu_addr+2
+    lda #<gfx_byte
+    sta reu_c64
+    lda #>gfx_byte
+    sta reu_c64+1
+    lda #1
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    lda #0x91
+    sta reu_cmd
+    jsr reu_transfer
+    lda t_x
+    lsr
+    and #3
+    tax
+    lda gfx_pair,x
+    ldy paint
+    bne gfx_set
+    eor #0xff
+    and gfx_byte
+    jmp gfx_store
+gfx_set:
+    ora gfx_byte
+gfx_store:
+    sta gfx_byte
+    dec reu_cmd
+    jsr reu_transfer
+    lda paint
+    beq gfx_done
+    /* cellens nummer er gfx_off / 8 */
+    ldx #3
+gfx_shift:
+    lsr gfx_off+1
+    ror gfx_off
+    dex
+    bne gfx_shift
+    lda gfx_off
+    sta reu_addr
+    lda gfx_off+1
+    clc
+    adc #>REU_GFX_COLOUR
+    sta reu_addr+1
+    lda #(REU_GFX_COLOUR >> 16)
+    adc #0
+    sta reu_addr+2
+    lda #<gfx_brick
+    sta reu_c64
+    lda #>gfx_brick
+    sta reu_c64+1
+    lda #0x90
+    sta reu_cmd
+    jsr reu_transfer
+gfx_done:
+    rts
+gfx_pair:
+    .byte 0xc0, 0x30, 0x0c, 0x03
+.section ".bss", "aw", @nobits
+.globl gfx_rowlo, gfx_rowhi, gfx_brick, gfx_dirty
+gfx_rowlo: .space 32
+gfx_rowhi: .space 32
+gfx_brick: .space 1
+gfx_dirty: .space 1
+gfx_off: .space 2
+gfx_byte: .space 1
+.section ".text", "ax", @progbits
 
 /* Trinnet fylder seks pixel med farve 7 og fast grund. */
 .globl queue_brick

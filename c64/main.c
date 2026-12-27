@@ -7,6 +7,7 @@
 #include "uci.h"
 #include "core.h"
 #include "reu.h"
+#include "view.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -187,7 +188,6 @@ u8 vic11, vic16, vic18;
 u8 g_state_dbg;
 u8 g_probe;
 u8 g_probe_a;
-static u8 dbg4[44];
 
 static void flip(void)
 {
@@ -198,26 +198,6 @@ static void flip(void)
         while (P8(0xD012) != 251) ;
     }
 #endif
-    /* C64: $01 bit 1-0 = video (11 = bitmap), bit 3-2 = RAM-bank.
-       Titel/menu tegner i charset; spillet i bitmap $2000/$4000. */
-    /* Enkelt skærmbuffer (kriterie 63): bitmap i HIRAM $8000-$9FFF,
-       bank 10 + video 11; char (titel/menu) med bank 00. */
-    /* RMW paa $0001 haengte CPU'en (runde 224/225): hold en software-
-       kopi i g_vic i stedet for at laese registeret. */
-    /* Char-mode kun indtil videre (runde 228): video-bits 00. */
-    {
-        static u8 sb[4];
-        sb[0] = 7; reu(STASH, sb, 0x7e100, 1);
-    }
-#ifdef NO_FLIP01
-#else
-    P8(0x01) = g_vic;   /* 0x34 (g_vic & 0xFC) draebte lo-RAM/CPU i flip */
-#endif
-    {
-        static u8 sb[4];
-        sb[0] = 8; reu(STASH, sb, 0x7e100, 1);
-    }
-    buf = (u8 *)BITMAP_A;
 }
 
 static void wait_frames(u8 n)
@@ -278,149 +258,7 @@ static unsigned char g_pi;
 static unsigned char g_saved;
 static unsigned char g_total;
 
-static int camx, camy;
-static u8 walk_rows[32][16];
 static u8 play_video;
-
-static void walkers(void)
-{
-    extern u8 core_state[];
-    static u8 ids[8];
-    static u16 distances[8];
-    u8 i, j, n = 0, enabled = 0, high = 0;
-    for (i = 0; i < core_state[8]; ++i) {
-        const u8 *l = lems + i * 16;
-        int x = (int)P16(l) - camx * 16, y = (int)P16(l + 2) - camy * 16;
-        u16 d;
-        /* step_walk bruger tilstand 0. Byte 13 markerer udgåede. */
-        if (l[13] || (l[6] && l[6] != 0x81 && l[6] != 0x82)) continue;
-        if ((u16)x >= 320 || (u16)y >= 192) continue;
-        d = (x < 160 ? 160 - x : x - 160) + (y < 96 ? 96 - y : y - 96);
-        /* Stabil indsættelse efter afstand til billedets centrum. */
-        for (j = n; j && d < distances[j - 1]; --j) {
-            if (j < 8) {
-                ids[j] = ids[j - 1];
-                distances[j] = distances[j - 1];
-            }
-        }
-        if (j < 8) {
-            ids[j] = i;
-            distances[j] = d;
-            if (n < 8) ++n;
-        }
-    }
-    for (i = 0; i < n; ++i) {
-        const u8 *l = lems + ids[i] * 16;
-        int x = (int)P16(l) - camx * 16 + 24 - 4;
-        int y = (int)P16(l + 2) - camy * 16 + 50 - 16;
-        const u8 *rows = walk_rows[((l[0] - 2) & 15) + (l[5] ? 16 : 0)];
-        /* VIC læser tre byte pr. række og 64 byte pr. plads. */
-        for (j = 0; j < 16; ++j) P8(PLAY_SPRITES + i * 64 + j * 3) = rows[j];
-        P8(0xd000 + i * 2) = x;
-        P8(0xd001 + i * 2) = y;
-        if (x >= 256) high |= 1 << i;
-        enabled |= 1 << i;
-    }
-    P8(0xd010) = high;
-    P8(0xd015) = enabled;
-}
-
-static void start_play_video(void)
-{
-    u8 i;
-    reu(FETCH, walk_rows[0], 0x7f200, sizeof walk_rows);
-    memset((void *)PLAY_SPRITES, 0, 8 * 64);
-    for (i = 0; i < 8; ++i) {
-        P8(PLAY_SCREEN + 0x3f8 + i) = ((PLAY_SPRITES & 0x3fff) >> 6) + i;
-        P8(0xd027 + i) = 7;
-    }
-    P8(0xdd00) = (P8(0xdd00) & 0xfc) | 1;
-    P8(0xd018) = 0xb4;
-    play_video = 1;
-}
-
-/* Hent en pixel-raekke (164 byte) fra solid-planet til buf. */
-static u8 solid_row_buf[164];
-static void fetch_solid_row(int wy)
-{
-    extern unsigned char reu_cmd, reu_addr[3];
-    extern unsigned short reu_c64, reu_len;
-    void reu_transfer(void);
-    unsigned long off = (unsigned long)wy * 164UL + 125952UL;
-    reu_addr[0] = (unsigned char)off;
-    reu_addr[1] = (unsigned char)(off >> 8);
-    reu_addr[2] = (unsigned char)(off >> 16);
-    reu_c64 = (unsigned)solid_row_buf;
-    reu_len = 164;
-    reu_cmd = 0x91;
-    reu_transfer();
-}
-static int probe_solid_row(int wx)
-{
-    int wi = wx >> 4;
-    u8 wlo = solid_row_buf[wi * 2];
-    u8 whi = solid_row_buf[wi * 2 + 1];
-    int bit = wx & 15;
-    unsigned word = wlo | ((unsigned)whi << 8);
-    return (word & (0x8000u >> bit)) != 0;
-}
-static void char_view(void)
-{
-    extern unsigned char lems[], so_res;
-    extern unsigned short t_x, t_y;
-    void solid_at(void);
-    extern u8 core_state[];
-    int i, cx, cy, lx, ly, an = 0, wx, wy, sol;
-    u32 ax = 0, ay = 0;
-    for (i = 0; i < core_state[8]; ++i) {
-        if (lems[i * 16 + 13]) continue;
-        lx = (int)(lems[i * 16] | (lems[i * 16 + 1] << 8));
-        ly = (int)(lems[i * 16 + 2] | (lems[i * 16 + 3] << 8));
-        if (!lx && !ly) continue;
-        ax += lx; ay += ly; ++an;
-    }
-    if (!an) { ax = 160; ay = 160; } else { ax /= an; ay /= an; }
-    camx = (int)(ax >> 4) - 10; if (camx < 0) camx = 0; if (camx > 62) camx = 62;
-    camy = (int)(ay >> 4) - 6; if (camy < 0) camy = 0; if (camy > 29) camy = 29;
-    {
-        static const char hello[] = "HELLO";
-#ifdef CV_PUTS
-        if (g_dbg == 0) puts("CV");
-#endif
-        int q;
-        for (q = 0; q < 5; ++q) colour_cells((u8)(18 + q), 12, 1, 1, (u8)hello[q], 1);
-        for (q = 0; q < 5; ++q)
-            P8(SCREEN_A + (u16)12 * 40 + 18 + q) = hello[q];
-    }
-    for (cy = 0; cy < 24; ++cy) {
-        wy = camy * 16 + cy * 8;
-        fetch_solid_row(wy);
-        for (cx = 0; cx < 40; ++cx) {
-            wx = camx * 16 + cx * 8;
-            sol = probe_solid_row(wx);
-            colour_cells(cx, cy, 1, 1, sol ? 0x40 : 0xA0, sol ? 1 : 6);
-        }
-    }
-#ifdef UNIFORM_TEST
-    colour_cells(0, 0, 40, 25, 0xA0, 6);
-#endif
-    colour_cells(0, 24, 40, 1, 0x23, 2);
-    P8(0xD020) = 2;
-    memcpy((void *)PLAY_SCREEN, (void *)SCREEN_A, 1000);
-#ifdef LIVE_PROBE
-    {
-        volatile unsigned char *sp;
-        volatile unsigned char *cp;
-        static const char lv[] = "LIVE";
-        int q;
-        sp = (volatile unsigned char *)0x0400 + 12 * 40 + 18;
-        cp = (volatile unsigned char *)0xD800 + 12 * 40 + 18;
-        for (q = 0; q < 4; ++q) { sp[q] = (unsigned char)lv[q]; cp[q] = 6; }
-    }
-#endif
-}
-
-
 
 /* AUTOTEST: skript der styrer automaten saa build.sh test kan verificeres
    udenoenet i VICE: valg bane, spil, pause, genoptag, start forfra. */
@@ -469,6 +307,7 @@ static void do_give(void)
         u8 st = lems[k * 16 + 6];
         if (st == 0x81 || st == 0x82) { i = (u8)k; break; }
     }
+    if (!view_take(g_skill_sel)) return;
     core_give(i, g_skill_sel);
     ++g_gives;
 }
@@ -651,7 +490,7 @@ int main(void)
             };
             int i;
             u8 tribe = (u8)(glevel / 10), lev = (u8)(glevel % 10);
-            centred(1, "VAEL BANE");
+            centred(1, "VAELG BANE");
             centred(2, tribes[tribe]);
             if (data_missing) centred(15, "INGEN BANEDATA PA SD/USB");
             for (i = 0; i < 10; ++i) {
@@ -660,6 +499,8 @@ int main(void)
                 num(11, 4 + i, (u8)(i + 1), 2);
             }
             text(4, 15, "OP/NED: STAMME");
+            /* kernen har kun Classic-evnerne og deres banebredde */
+            centred(18, tribe ? "KUN CLASSIC KAN SPILLES ENDNU" : "                             ");
             if (code == AC_LEFT) glevel = (u8)((glevel % 10 == 0) ? glevel + 9 : glevel - 1);
             if (code == AC_RIGHT) glevel = (u8)((glevel % 10 == 9) ? glevel - 9 : glevel + 1);
             if (code == AC_PAUSE) glevel = (u8)((glevel >= 100) ? glevel - 100 : glevel + 110);
@@ -677,13 +518,6 @@ int main(void)
                 gcore = 0;
                 gstate = 1;
                 break;
-            }
-            /* solid_at kraever en REU-DMA pr. celle: 40x25 celler er
-               dyrt, saa char-view gen tegnes hver fjerde iteration
-               (runde 241). Spillet styrer stadig varje iteration. */
-            if (!core_fast) {
-                if (!play_video || !(sit & 3)) char_view();
-                if (!play_video) start_play_video();
             }
             /* Tastatur-indgang (kriterie 66): Q W E A S D Z X vaelger
                evne, mellemrum giver. Edge-detektion via g_lastk. */
@@ -763,11 +597,12 @@ int main(void)
             } while (core_fast && (pcount & 31) && !(core_status()[2] & 0xFF));
             if (core_fast) continue;
             if (core_status()[2] & 0xFF) gstate = 4; /* niveau slut: resultat */
-            walkers();
+            if (!play_video) play_video = view_start();
+            if (play_video) view_frame(g_skill_sel);
+            else centred(12, "INGEN GRAFIK I BANEDATA");
             {
                 unsigned long *st = core_status();
                 extern unsigned char core_state[];
-                P8(0xD020) = st[2] ? 6 : 2;
                 g_saved = (unsigned char)st[1];
                 g_total = core_state[10];
                 /* Spejl status til REU, saa VICE-loeb kan verificeres
@@ -798,26 +633,11 @@ int main(void)
                     }
                     reu(STASH, mir, 0x7c000, 32);
                 }
-                text(0, 24, "SAV ");
-                num(4, 24, (u8)st[1], 2);
-                text(7, 24, "AKT ");
-                num(11, 24, core_active, 2);
             }
-            centred(0, "LEMMINGS 2 PA C64");
-            text(0, 23, "STAMME ");
-            num(9, 23, (u8)(glevel / 10 + 1), 2);
-            text(12, 23, "BANE ");
-            num(18, 23, (u8)(glevel % 10 + 1), 2);
             ganim++;
             if (code == AC_PAUSE) gstate = 3;
             if (code == AC_REST) { gstate = 2; gcore = 1; } /* start forfra */
             if (code == AC_LEFT) gstate = 1; /* tilbage til banevalg */
-            if (gstate != 2 || gcore) {
-                P8(0xd015) = 0;
-                P8(0xdd00) |= 3; /* bank 0 */
-                P8(0xd018) = 0x15;
-                play_video = 0;
-            }
             break;
         }
 
@@ -850,60 +670,17 @@ int main(void)
             break;
         }
 
-        default: {
-            /* pause: tekst oven paa det sidste spilbillede */
-            centred(10, "PAUSE");
-            centred(12, "P VAERER  R FORFRA");
+        default:
+            /* pause: skrives i panelet under det sidste spilbillede */
+            view_pause();
             if (code == AC_PAUSE) gstate = 2;
             if (code == AC_REST) { gstate = 2; ganim = 0; gcore = 1; } /* start forfra */
             break;
         }
-        }
-        {
-            static u8 sm2[4];
-            sm2[0] = 6;
-            reu(STASH, sm2, 0x7e100, 1);
-        }
-        {
-            static u8 hist[256];
-            static u16 hi;
-            g_stage = 1;
-            if (hi < 256) {
-                hist[hi] = (u8)(0x80 | (gstate & 15) | ((g_gen << 4) & 0x70));
-                hi++;
-                reu(STASH, hist, 0x7e000, hi * 1);
-                {
-                    int q;
-                    dbg4[0] = (u8)(0x80 | (tick & 0x7F));
-                    dbg4[1] = g_state_dbg;
-                    dbg4[2] = g_dbg;
-                    dbg4[3] = vic18;
-                    dbg4[36] = P8(0x0411); dbg4[37] = P8(0xC411); dbg4[38] = P8(0x8411); dbg4[39] = P8(0x4411);
-                    for (q = 0; q < 16; ++q) dbg4[4 + q] = P8(0x0400 + q);
-                    for (q = 0; q < 16; ++q) dbg4[20 + q] = P8(0xD800 + q);
-                    for (q = 0; q < 8; ++q) dbg4[36 + q] = P8(0x0400 + 960 + q);
-                    g_stage = 2;
-#ifdef KEEP_DB4
-                reu(STASH, dbg4, 0x7e400, 44);
-#endif
-                {
-                    static u8 dbg8[4];
-                    dbg8[0] = 0x80 | 0x60; dbg8[1] = 0xA1; dbg8[2] = 0xA2; dbg8[3] = 0xA3;
-                    reu(STASH, dbg8, 0x7e404, 4);
-                }
-                }
-            }
-        }
-        {
-            static u8 sb[4];
-            sb[0] = 5; reu(STASH, sb, 0x7e100, 1);
+        if (play_video && (gcore || (gstate != 2 && gstate != 3))) {
+            view_off(vic11, vic16);
+            play_video = 0;
         }
         flip(); /* takten: højst ét trin pr. skærmbillede */
-        g_stage = 3;
-        reu(STASH, dbg4, 0x7e500, 4);
-        {
-            static u8 sb[4];
-            sb[0] = 6; reu(STASH, sb, 0x7e100, 1);
-        }
     }
 }

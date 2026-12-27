@@ -1,0 +1,317 @@
+//! Spilskaermen til C64: lægger banens billede, panelet og lemmingernes
+//! sprites i c64/build/reu<N>.reu (efter c64-reu). Se c64/asm/gfx.inc for
+//! REU-kortet. Med `--png <mappe>` skrives ogsaa et proevebillede.
+use l2_data::{gfx::CLEAR, level::Level, program::Program, source::find_folder};
+use l2_sim::{Assets, Input, Sim, terrain::PLANE};
+use std::sync::Arc;
+
+// Pc'ens tegning af panelet, uden vinduesbiblioteket.
+#[allow(dead_code)]
+#[path = "../../l2-app/src/art.rs"]
+mod art;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/canvas.rs"]
+mod canvas;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/level_view.rs"]
+mod level_view;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/text.rs"]
+mod text;
+use art::Art;
+use canvas::Canvas;
+
+const HEADER: usize = 0x30000;
+const PANEL_BITMAP: usize = 0x30400;
+const PANEL_SCREEN: usize = 0x30a40;
+const PANEL_COLOUR: usize = 0x30b08;
+const BITMAP: usize = 0x32000;
+const SCREEN: usize = 0x3a000;
+const COLOUR: usize = 0x3b000;
+const ANIM_TABLE: usize = 0x5c000;
+const SPRITES: usize = 0x5c400;
+const SPRITES_END: usize = 0x7a400;
+
+/// Colodore-paletten.
+const C64: [[u8; 3]; 16] = [
+    [0x00, 0x00, 0x00], [0xff, 0xff, 0xff], [0x81, 0x33, 0x38], [0x75, 0xce, 0xc8],
+    [0x8e, 0x3c, 0x97], [0x56, 0xac, 0x4d], [0x2e, 0x2c, 0x9b], [0xed, 0xf1, 0x71],
+    [0x8e, 0x50, 0x29], [0x55, 0x38, 0x00], [0xc4, 0x6c, 0x71], [0x4a, 0x4a, 0x4a],
+    [0x7b, 0x7b, 0x7b], [0xa9, 0xff, 0x9f], [0x70, 0x6d, 0xeb], [0xb2, 0xb2, 0xb2],
+];
+
+/// Oklab, saa afstande svarer nogenlunde til det oejet ser.
+fn lab(c: [f32; 3]) -> [f32; 3] {
+    let lin = |v: f32| {
+        let v = v / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    let [r, g, b] = c.map(lin);
+    let l = (0.4122215 * r + 0.5363325 * g + 0.0514460 * b).cbrt();
+    let m = (0.2119035 * r + 0.6806995 * g + 0.1073970 * b).cbrt();
+    let s = (0.0883025 * r + 0.2817188 * g + 0.6299787 * b).cbrt();
+    [
+        0.2104543 * l + 0.7936178 * m - 0.0040720 * s,
+        1.9779985 * l - 2.4285922 * m + 0.4505937 * s,
+        0.0259040 * l + 0.7827718 * m - 0.8086758 * s,
+    ]
+}
+
+/// Kuloer vejer tungere end lyshed, ellers bliver guld til graat og lyseroedt.
+fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let d = [0, 1, 2].map(|i| (a[i] - b[i]) * (a[i] - b[i]));
+    0.6 * d[0] + 2.5 * (d[1] + d[2])
+}
+
+fn rgb(c: u16) -> [f32; 3] {
+    [c >> 8, c >> 4, c].map(|v| ((v & 15) * 17) as f32)
+}
+
+fn near(p: [f32; 3]) -> usize {
+    let p = lab(p);
+    let d = |c: usize| dist(p, lab(C64[c].map(f32::from)));
+    (0..16).min_by(|&a, &b| d(a).total_cmp(&d(b))).unwrap()
+}
+
+/// En multicolour-skaerm: 8 byte bitmap, en skaerm- og en farvebyte pr. celle.
+struct Mc {
+    bitmap: Vec<u8>,
+    screen: Vec<u8>,
+    colour: Vec<u8>,
+}
+
+/// `px` er 320-pixel-billedet (farver i RGB), `w` x `h` pixels.
+fn convert(px: &[[f32; 3]], w: usize, h: usize, shared: Option<usize>) -> (Mc, usize) {
+    let c64 = C64.map(|c| lab(c.map(f32::from)));
+    // To kildepixels bliver til een; farven er gennemsnittet.
+    let half: Vec<[f32; 3]> = px.chunks_exact(2)
+        .map(|p| lab([0, 1, 2].map(|i| (p[0][i] + p[1][i]) / 2.0)))
+        .collect();
+    let mut count = [0usize; 16];
+    for &p in &half {
+        count[(0..16).min_by(|&a, &b| dist(p, c64[a]).total_cmp(&dist(p, c64[b]))).unwrap()] += 1;
+    }
+    let bg = shared.unwrap_or_else(|| (0..16).max_by_key(|&c| count[c]).unwrap());
+    let mw = w / 2;
+    let mut out = Mc { bitmap: Vec::new(), screen: Vec::new(), colour: Vec::new() };
+    for cy in 0..h / 8 {
+        for cx in 0..mw / 4 {
+            let d: Vec<[f32; 16]> = (0..32)
+                .map(|i| half[(cy * 8 + i / 4) * mw + cx * 4 + i % 4])
+                .map(|p| c64.map(|c| dist(p, c)))
+                .collect();
+            let mut best = (f32::MAX, [0; 3]);
+            for a in 0..16 {
+                for b in a..16 {
+                    for c in b..16 {
+                        let e: f32 = d.iter().map(|d| d[bg].min(d[a]).min(d[b]).min(d[c])).sum();
+                        if e < best.0 {
+                            best = (e, [a, b, c]);
+                        }
+                    }
+                }
+            }
+            let pick = |d: &[f32; 16], c: [usize; 4]| (0..4).min_by(|&a, &b| d[c[a]].total_cmp(&d[c[b]])).unwrap();
+            // Den mindst brugte farve i farve-RAM: en bygget bro overskriver den.
+            let mut set = best.1;
+            let used = |k: usize| d.iter().filter(|d| pick(d, [bg, set[0], set[1], set[2]]) == k + 1).count();
+            let least = (0..3).min_by_key(|&k| used(k)).unwrap();
+            set.swap(least, 2);
+            let four = [bg, set[0], set[1], set[2]];
+            for y in 0..8 {
+                out.bitmap.push((0..4).fold(0u8, |b, x| b << 2 | pick(&d[y * 4 + x], four) as u8));
+            }
+            out.screen.push((set[0] << 4 | set[1]) as u8);
+            out.colour.push(set[2] as u8);
+        }
+    }
+    (out, bg)
+}
+
+/// Lemmingpixel: 0 klar, 1 = $D025, 2 = spritens farve, 3 = $D026.
+/// `px` er 24x21 (farvenumre, 0 klar); to pixels bliver til een.
+fn sprite(px: &[u8; 24 * 21]) -> [u8; 64] {
+    let mut out = [0u8; 64];
+    for y in 0..21 {
+        for x in 0..12 {
+            let (a, b) = (px[y * 24 + x * 2], px[y * 24 + x * 2 + 1]);
+            // Haar foer hud foer krop, saa farverne overlever halveringen.
+            let rank = |v: u8| [0, 1, 3, 2][v as usize];
+            let v = if rank(a) >= rank(b) { a } else { b };
+            out[y * 3 + x / 4] |= v << (6 - x % 4 * 2);
+        }
+    }
+    out
+}
+
+/// Laegger et lemmingbillede i vinduet; (ox, oy) er billedets hjoerne der.
+fn window(w: usize, img: &[u8], ox: i32, oy: i32) -> [u8; 24 * 21] {
+    let mut out = [0u8; 24 * 21];
+    for (i, &v) in img.iter().enumerate() {
+        let (x, y) = (ox + (i % w) as i32, oy + (i / w) as i32);
+        if v != CLEAR && (0..24).contains(&x) && (0..21).contains(&y) {
+            // Som pc'en: to planer, medmindre pixlen kun findes i de oevrige.
+            out[(y * 24 + x) as usize] = if v & 3 != 0 { v & 3 } else { 2 };
+        }
+    }
+    out
+}
+
+fn main() {
+    let src = find_folder().expect("set L2_DATA to the game directory");
+    let prog = Arc::new(Program::load(&src).unwrap());
+    let art = Art::load(&src, prog.clone()).unwrap();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let png = args.iter().position(|a| a == "--png").map(|i| {
+        let dir = args.remove(i + 1);
+        args.remove(i);
+        dir
+    });
+    let levels: Vec<usize> = if args.is_empty() { (0..120).collect() } else { args.iter().map(|a| a.parse().unwrap()).collect() };
+    for n in levels {
+        let path = format!("c64/build/reu{n}.reu");
+        let mut reu = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e} (run c64-reu first)"));
+        let level = Level::load(&prog, n).unwrap();
+        let (skills, counts) = (level.skills, level.counts);
+        // Tallene i panelet tegner C64'en selv.
+        let mut level = level;
+        level.counts = Default::default();
+        let level = Arc::new(level);
+        let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
+        let mut s = Sim::new(assets, level, 60);
+        // Lad klappen aabne, saa den staar som under spillet.
+        for _ in 0..40 {
+            s.pass(&Input::default());
+        }
+        s.counts = Default::default();
+        let (w, h) = (s.cols * 16, s.rows * 8);
+        let mut img = vec![0u8; w * h];
+        for (i, v) in img.iter_mut().enumerate() {
+            let (x, y) = (i % w, i / w);
+            let (at, bit) = (y * s.cols + x / 16, 15 - x % 16);
+            *v = (0..4).fold(0, |v, p| v | (s.planes.read((p * PLANE + at) as u32) >> bit & 1) << p) as u8;
+        }
+        // Luger, udgange og andre faste ting. Sprites staar i banens koordinater.
+        for sp in s.sprites.iter().filter(|sp| sp.bank == l2_sim::Bank::Style) {
+            let Some(f) = s.a.style.sprites.frame(sp.anim as usize, sp.frame.max(0) as usize) else { continue };
+            let (left, top) = (sp.x as i32 + f.dx as i32, sp.y as i32 + f.dy as i32);
+            for (i, &v) in f.image.px.iter().enumerate() {
+                let (x, y) = (left + (i % f.image.w) as i32, top + (i / f.image.w) as i32);
+                if v != CLEAR && (0..w as i32).contains(&x) && (0..h as i32).contains(&y) {
+                    img[y as usize * w + x as usize] = v;
+                }
+            }
+        }
+        let colours = s.a.style.colours;
+        let px: Vec<[f32; 3]> = img.iter().map(|&v| rgb(colours[v as usize])).collect();
+        let (mc, bg) = convert(&px, w, h, None);
+        assert!(mc.bitmap.len() <= SCREEN - BITMAP);
+
+        // Panelet: de nederste 40 linjer af pc'ens skaerm; linjen med tekst
+        // skriver C64'en selv.
+        let mut canvas = Canvas::default();
+        level_view::render(&art, &s, (-64, -64), 0, &mut canvas);
+        let pal = canvas.palettes.last().unwrap().1;
+        // C64'en har kun én baggrundsfarve, banens: panelets egen bund bliver til den.
+        let shown = &canvas.px.px[171 * 320..200 * 320];
+        let ground = (0..=255u8).max_by_key(|&v| shown.iter().filter(|&&p| p == v).count()).unwrap();
+        let black = C64[bg].map(f32::from);
+        let panel: Vec<[f32; 3]> = (160 * 320..200 * 320)
+            .map(|i| {
+                let v = canvas.px.px[i];
+                if i / 320 < 171 || v == ground { black } else { rgb(pal[v as usize]) }
+            })
+            .collect();
+        let (pm, _) = convert(&panel, 320, 40, Some(bg));
+
+        let lemming = [1, 2, 3].map(|i| near(rgb(colours[i])) as u8);
+        reu[HEADER..HEADER + 112].fill(0);
+        for (i, &id) in skills.iter().enumerate() {
+            for (j, &c) in art.skill_name(id as usize).iter().take(10).enumerate() {
+                reu[HEADER + 32 + i * 10 + j] = c.to_ascii_uppercase();
+            }
+        }
+        println!("bane {n}: evner {}", String::from_utf8_lossy(&reu[HEADER + 32..HEADER + 112]));
+        reu[HEADER..HEADER + 4].copy_from_slice(b"L2GF");
+        reu[HEADER + 4..HEADER + 12].copy_from_slice(&[
+            (s.cols * 2) as u8, s.rows as u8, bg as u8, near(rgb(colours[7])) as u8,
+            lemming[0], lemming[1], lemming[2], 0,
+        ]);
+        for i in 0..8 {
+            reu[HEADER + 12 + i] = skills[i] as u8;
+            reu[HEADER + 20 + i] = counts[i] as u8;
+        }
+        for (at, data) in [
+            (BITMAP, &mc.bitmap), (SCREEN, &mc.screen), (COLOUR, &mc.colour),
+            (PANEL_BITMAP, &pm.bitmap), (PANEL_SCREEN, &pm.screen), (PANEL_COLOUR, &pm.colour),
+        ] {
+            reu[at..at + data.len()].copy_from_slice(data);
+        }
+
+        // Lemmingerne: et vindue paa 24x21 med hjoernet i (x-12, y-18).
+        reu[ANIM_TABLE..SPRITES_END].fill(0);
+        let mut next = 0;
+        let mut put = |reu: &mut [u8], state: usize, frames: Vec<[u8; 64]>, left: usize| {
+            let at = ANIM_TABLE + state * 4;
+            reu[at..at + 2].copy_from_slice(&(next as u16).to_le_bytes());
+            reu[at + 2] = frames.len().min(255) as u8;
+            reu[at + 3] = left as u8;
+            for f in frames {
+                let to = SPRITES + next * 64;
+                assert!(to + 64 <= SPRITES_END);
+                reu[to..to + 64].copy_from_slice(&f);
+                next += 1;
+            }
+        };
+        let walk = art.walker.iter().enumerate()
+            .map(|(i, f)| sprite(&window(f.w, &f.px, 10 - (i & 15) as i32, 8)))
+            .collect();
+        let walk: Vec<[u8; 64]> = walk;
+        let mut next_frames = walk.len() * 64;
+        put(&mut reu, 0, walk, 16);
+        // Tilstandene og deres haandtag staar i tabellen over animationer.
+        let mut seen = [false; 128];
+        seen[0] = true;
+        // C64-kernens egne tilstande foerst; resten til der ikke er mere plads.
+        const FIRST: [u32; 17] = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x33, 0x40, 0x5d, 0x6b, 0x7b, 0x7d, 1, 3, 4];
+        for i in FIRST.into_iter().chain(1..126) {
+            let t = 0xb54c + i * 20;
+            let [hx, hy] = [2, 4].map(|k| s.m.w(t + k) as i32);
+            let state = s.m.w(t + 14) as u16 as usize & 0x7f;
+            if std::mem::replace(&mut seen[state], true) {
+                continue;
+            }
+            let Some(anim) = art.lemmings.get(state) else { continue };
+            let frames: Vec<_> = anim.frames.iter()
+                .map(|f| sprite(&window(f.w, &f.px, hx + 12, hy + 18)))
+                .collect();
+            if frames.len() * 64 > SPRITES_END - SPRITES - next_frames {
+                continue;
+            }
+            next_frames += frames.len() * 64;
+            put(&mut reu, state, frames, anim.left);
+        }
+        std::fs::write(&path, &reu).unwrap();
+        println!("bane {n}: {}x{} tegn, baggrund {bg}, {next} lemmingbilleder, lemmingfarver {lemming:?}", s.cols * 2, s.rows);
+
+        if let Some(dir) = &png {
+            let mut out = vec![0u8; 320 * 200 * 3];
+            let parts = [(&mc, s.cols * 2, 20, 0, bg), (&pm, 40, 5, 160, bg)];
+            for (m, cols, rows, top, bg) in parts {
+                for i in 0..rows * 8 * 160 {
+                    let (x, y) = (i % 160, i / 160);
+                    let cell = y / 8 * cols + x / 4;
+                    let v = m.bitmap[cell * 8 + y % 8] >> (6 - x % 4 * 2) & 3;
+                    let c = [bg, (m.screen[cell] >> 4) as usize, (m.screen[cell] & 15) as usize, m.colour[cell] as usize][v as usize];
+                    for k in 0..2 {
+                        out[((top + y) * 320 + x * 2 + k) * 3..][..3].copy_from_slice(&C64[c]);
+                    }
+                }
+            }
+            let file = std::fs::File::create(format!("{dir}/gfx{n}.png")).unwrap();
+            let mut enc = png::Encoder::new(file, 320, 200);
+            enc.set_color(png::ColorType::Rgb);
+            enc.write_header().unwrap().write_image_data(&out).unwrap();
+        }
+    }
+}

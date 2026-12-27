@@ -34,7 +34,9 @@ den banedata i REU'en (alle 10 baner tabte i den automatiske gennemspilning).
 filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i REU'en (`uci.c`). Ingen pakning
 og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
 
-1. `cargo run -p l2-sim --example c64-reu -- 120` (kræver L2_DATA), derefter `python3 c64/pack.py`.
+1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
+   (begge kræver L2_DATA), derefter `python3 c64/pack.py`. `c64-reu` skriver filerne forfra, så kør
+   altid `c64-gfx` efter den (`test/plan.sh` kalder `c64-reu`).
 2. Læg `c64/build/l2levels.pak` i mappen `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik
    (eller i `/Temp`).
 3. Slå "Command Interface" til (menuen "C64 and Cartridge Settings"), sæt REU til mindst 512 KB.
@@ -56,3 +58,24 @@ Ikke gjort: gemte spil på SD/USB, cartridge-udgave, måling af loadtiden.
 - https://downloads.commodore-international.com/documentation/changelog-1.2.1.txt
 
 Det samme i bredere form til andre spil: `bevy-retro/docs/C64-STORAGE.md`.
+
+## Spilskærmen
+
+Skærmen er multicolour-bitmap (`view.c`) og regnes om på pc'en (`crates/l2-sim/examples/c64-gfx.rs`):
+banens billede med klap og udgang, pc'ens panel og lemmingernes billeder som multicolour-sprites.
+C64'en henter de 40 x 20 tegn, kameraet ser, og gravning og broer retter billedet i REU'en
+(`asm/terrain.s`, `gfx_pixel`).
+
+| REU | indhold |
+|---|---|
+| `0x30000` | hoved: `L2GF`, mål, farver, evner og antal |
+| `0x30400` | panelet (bitmap, skærm- og farveram) |
+| `0x32000` | banens bitmap |
+| `0x3a000`, `0x3b000` | banens skærm- og farveram |
+| `0x5c000` | tabel over lemmingbilleder pr. tilstand |
+| `0x5c400` | lemmingbillederne, 64 byte pr. billede |
+
+Mangler endnu: kun otte lemminger kan vises ad gangen (hardwaresprites; de gående skiftes til det),
+baggrundsfigurer står stille, der er intet sigtekorn til at vælge en bestemt lemming, og kameraet
+følger flokken selv. Kun Classic-stammen kan spilles; de andre kan vælges og ses, men kernen mangler
+deres evner og kender kun banebredden 82.

@@ -11,6 +11,7 @@ l2-data.workspace = true
 [dev-dependencies]
 crc32fast = "1"
 flate2 = "1"
+png = "0.18"
 serde_json = "1"
 
 [features]

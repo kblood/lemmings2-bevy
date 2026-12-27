@@ -110,6 +110,9 @@ Byg (kræver docker og llvm-mos):
 
     cd c64 && ./build.sh          ->  c64/build/l2c64.prg
 
+Spilskærmen (bane, panel, lemminger) laves af `crates/l2-sim/examples/c64-gfx.rs`, se
+[c64/LAGRING.md](c64/LAGRING.md).
+
 Tegninger laves af `crates/l2-data/examples/c64-art.rs` (skriver farvenumre pr. pixel plus
 klassens palet) og pakkes af `c64/gen.py`, som også reducerer paletten til C64's multicolour-
 farver med OKLab (se `bevy-retro/c64/picture/src/colours.rs`).
