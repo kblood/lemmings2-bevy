@@ -1811,3 +1811,13 @@ baner saved 0. autplay.sh: 250M cyklus pr. bane; 7 af 10 baner VUNDET.
 - m1.c tegner nu "M1 PARITET KOERT - LAES REU 0xB000" på skærmen
   (verificeret i VICE-screenshot) så pariten kan aflæses på ægte
   maskine; ultimate-test.md har nu sektion for 62 og 63.
+
+## Runde 244: sprite-overlay delegeret (maalpunkt 1)
+
+Maalet "sprites fra lem-posterne i lems[]" tolkes som VIC-II
+hardware-sprites (8 stk, single-colour 8x16) der foelger de 8
+naermeste gaende lemminger i camera-vinduet; char-celler ('*')
+forbliver som fallback/panel. Astra arbejder i worktree paa
+featuren med VICE-screenshot-verifikation; paritet/autplay skal
+forblive groenne. Resultat flettes naar paritet og screenshot er
+bekraeftet.
