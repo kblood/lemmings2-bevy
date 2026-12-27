@@ -22,7 +22,19 @@ int main(void) {
         reu_len = sizeof row;
         reu_cmd = 0x90;
         reu_transfer();
+        /* RAM-spejl til $A000: REST-API'en (C64 Ultimate) kan ikke
+           laese REU, men kan DMA-laese C64-RAM via readmem. Paa
+           VICE er spejlet ufarligt. */
+        {
+            unsigned char *mir = (unsigned char *)0xa000 + i * 7;
+            unsigned char j;
+            for (j = 0; j < 7; ++j) mir[j] = row[j];
+        }
     }
+    *(volatile unsigned char *)0xc000 = 'M';
+    *(volatile unsigned char *)0xc001 = '1';
+    *(volatile unsigned char *)0xc002 = 'O';
+    *(volatile unsigned char *)0xc003 = 'K';
     *(volatile unsigned char *)0xd020 = 5;
     /* Skærmbesked: paritetsraekkerne ligger i REU ved 0xB000 - paa
        ægte maskine laeses de med C64U, her sammenlignes de host-side
