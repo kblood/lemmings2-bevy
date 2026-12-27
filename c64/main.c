@@ -78,122 +78,6 @@ static u8 reu_ok(void)
     return 1;
 }
 
-/* ---------- banedata fra disk til REU ---------- */
-/* levels.bin (c64-level-eksemplet) er delt i chunk-PRG'er af gen-chunks.py: hver fil
-   loades til $0400 og stases i REU'en. Tallene svarer til det nuværende build; kør
-   gen-chunks.py igen hvis dataen ændrer størrelse. */
-#define DATA_BYTES 108027u
-#define DATA_CHUNKS 106
-unsigned char k_fname[8];
-unsigned char k_flen;
-extern unsigned char k_namload(void);
-static u8 data_err;
-
-static u8 load_data(void)
-{
-    u8 i;
-    for (i = 0; i < DATA_CHUNKS; ++i) {
-        u32 off = (u32)i * 1024;
-        u32 rem = DATA_BYTES - off;
-        k_fname[0] = 'L';
-        k_fname[1] = '2';
-        k_fname[2] = 'D';
-        k_fname[3] = (u8)('0' + i / 100);
-        k_fname[4] = (u8)('0' + i / 10 % 10);
-        k_fname[5] = (u8)('0' + i % 10);
-        k_flen = 6;
-        if (k_namload()) return (u8)(i + 1);
-        reu(STASH, (const u8 *)0x0400, off, (u16)(rem > 1024 ? 1024 : rem));
-    }
-    reu(FETCH, (u8 *)0x0400, 0, 2); /* magien skal komme tilbage fra REU'en */
-    if (P8(0x400) != 'L' || P8(0x401) != '2') return 200;
-    return 0;
-}
-
-/* ---------- RLE banebillede fra disk til REU (gen-rle.py) ---------- */
-/* Regioner laeses chunk for chunk (6912 byte til $C100, altid fyldt
-   med padding) og dekomprimeres i bufferen paa $0400; fulde buffer
-   STASH'es til REU. Returnerer 0 = OK, 1 = ingen disk (brug
-   residente REU-billede), 2 = fejl midt i indlaesning. */
-static u8 rle_next_chunk(u8 level, char code, u8 idx)
-{
-    k_fname[0] = 'R';
-    k_fname[1] = (u8)('0' + level / 10);
-    k_fname[2] = (u8)('0' + level % 10);
-    k_fname[3] = (u8)code;
-    k_fname[4] = (u8)('0' + idx / 10);
-    k_fname[5] = (u8)('0' + idx % 10);
-    k_flen = 6;
-    return k_namload();
-}
-
-static u8 rle_decode_region(u8 level, char code, u32 reu_off, u32 reu_len)
-{
-    static u8 buf[1024];
-    u32 reu_pos = reu_off;
-    u32 left = reu_len;
-    u8 mode = 0; /* 0 = header, 1 = literal, 2 = count-lav, 3 = count-hoej, 4 = zero-run */
-    u16 count = 0;
-    u8 idx = 0, cpos = 6914, fill = 0, first = 1;
-    while (left) {
-        if (mode != 4) {
-            /* hent naeste indlaesningsbyte (chunk ved grænse) */
-            if (cpos >= 6914) {
-                if (rle_next_chunk(level, code, idx++)) return first ? 1 : 2;
-                first = 0;
-                cpos = 2; /* spring load-adresse-header over */
-            }
-            if (mode == 0) {
-                u8 b = P8(0xC100 + cpos++);
-                if (b == 0xFF) mode = 2;
-                else { mode = 1; count = b; }
-            } else if (mode == 2) {
-                count = P8(0xC100 + cpos++);
-                mode = 3;
-            } else if (mode == 3) {
-                count = (u16)(count | ((u16)P8(0xC100 + cpos++) << 8));
-                mode = 4;
-            } else {
-                buf[fill++] = P8(0xC100 + cpos++);
-                if (fill == 1024) {
-                    reu(STASH, buf, reu_pos, 1024);
-                    reu_pos += 1024; fill = 0;
-                }
-                left--;
-                if (--count == 0) mode = 0;
-            }
-        } else { /* zero-run: ingen input-byte */
-            buf[fill++] = 0;
-            if (fill == 1024) {
-                reu(STASH, buf, reu_pos, 1024);
-                reu_pos += 1024; fill = 0;
-            }
-            left--;
-            if (--count == 0) mode = 0;
-        }
-    }
-    if (fill) reu(STASH, buf, reu_pos, fill);
-    return 0;
-}
-
-static u8 load_level_rle(u8 level)
-{
-    static const struct { char code; u32 off; u32 len; } regions[] = {
-        { 'P', 0, 5 * 8192 * 2 },
-        { 'E', 0x41204, 32 },
-        { 'A', 0x7a600, 126 * 20 },
-        { 'M', 0x7f000, 0x60 },
-        { 'S', 0x7f200, 512 },
-    };
-    unsigned i;
-    for (i = 0; i < sizeof(regions) / sizeof(regions[0]); ++i) {
-        u8 r = rle_decode_region(level, regions[i].code, regions[i].off, regions[i].len);
-        if (r == 2) return 2;
-        if (r == 1) return 1; /* ingen disk: residente REU-billede */
-    }
-    return 0;
-}
-
 static void pset(u16 x, u8 y, u8 c)
 {
     u8 *p;
@@ -630,14 +514,11 @@ int main(void)
 {
     u16 i;
     u8 c;
-    /* 1541-transporten er død og begravet (PLAN runde ~100): REU-
-       billedet bringes ind af host-værktøjet (c64-reu), ikke via
-       disketten. load_data()'s KERNAL LOAD smurte desuden $0400. */
+    /* Banedata ligger i REU'en, før spillet starter (c64-reu). */
     if (!reu_ok()) {
         puts("LEMMINGS 2 KRAEVER EN REU\nPAA MINDST 512 KB.");
         for (;;) ;
     }
-    data_err = 0;
     for (i = 0; i < 200; ++i) rowofs[i] = (i >> 3) * 320 + (i & 7);
     i = 0;
     do {
@@ -777,13 +658,7 @@ int main(void)
 #endif
         centred(2, "LEMMINGS 2");
         centred(4, "PA C64");
-        text(10, 6, "DATA");
-        if (data_err) {
-            text(15, 6, "MGL");
-            num(19, 6, data_err, 3);
-        } else {
-            text(15, 6, "OK");
-        }
+        text(10, 6, "DATA OK");
         k = (u8)(frames / 8 % A_1.n);
         for (s = 0; s < 8; ++s) {
             const Anim *a;
@@ -892,11 +767,6 @@ int main(void)
             if (gcore) {
                 static u8 mbuf;
                 gcore = 0;
-                if (load_level_rle(glevel) == 2) {
-                    data_err = 1;
-                    gstate = 1;
-                    break;
-                }
                 g_gen++;
                 reu(FETCH, &mbuf, 0x7f000, 1);
                 g_minutes = mbuf;
