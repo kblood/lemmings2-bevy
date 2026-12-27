@@ -178,7 +178,9 @@ static void num(u8 col, u8 row, u16 n, u8 digits)
  * ligger på $DC00 bits 1/2/4/8/16 (1 op, 2 ned, 4 venstre, 8 højre, 16 fire). */
 static u8 read_joy(void)
 {
-    P8(0xDC02) = 0xFF;
+    /* $DC00 (port A) skal vaere inputs ($DC02 = 0), ellers maskeres
+       joystick 2's bits - fundet paa C64 Ultimate (runde 35). */
+    P8(0xDC02) = 0x00;
     P8(0xDC03) = 0x00;
     return (u8)(~P8(0xDC00) & 0x1F);
 }
@@ -186,6 +188,11 @@ static u8 read_joy(void)
 static u8 scan_keys(u8 *row, u8 *col)
 {
     u8 r;
+    /* Kolonner paa $DC00 skal vaere inputs ($DC02 = 0) og raekker
+       paa $DC01 outputs ($DC03 = $FF) - uden DDR-setup maskeres
+       tastetryk (fundet paa C64 Ultimate, runde 35). */
+    P8(0xDC02) = 0x00;
+    P8(0xDC03) = 0xFF;
     for (r = 0; r < 8; ++r) {
         P8(0xDC01) = (u8)(255 - (1 << r));
         P8(0xDC00) = 0xFF;
@@ -475,8 +482,10 @@ static u8 auto_key(u16 f)
 /* Tastatur-matricen (CIA1): row = driven $DC01-bit, col = laest $DC00-bit.
    Kæden Q W E A S D Z X vaelger evne 0-7; mellemrum giver til foerste
    gaande lemming (state 0x81/0x82) (PLAN-C64 kriterie 66). */
-static const u8 keyrow[8] = { 7, 1, 1, 1, 1, 2, 2, 7 };
-static const u8 keycol[8] = { 6, 1, 6, 2, 5, 2, 4, 7 };
+/* Maalt paa C64 Ultimate via keyprobe (runde 35): matricen er
+   scrambled, ikke fysiske raekker. */
+static const u8 keyrow[8] = { 6, 1, 6, 2, 5, 2, 4, 7 };
+static const u8 keycol[8] = { 7, 1, 1, 1, 1, 2, 1, 2 };
 static const u8 keyskill[8] = { 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x18, 0x33 };
 static u8 g_skill_sel, g_gives, g_lastk;
 
@@ -743,7 +752,7 @@ int main(void)
                     while (jc && !(jc & 1)) { jc = (u8)(jc >> 1); ++col; }
                     for (k = 0; k < 8; ++k)
                         if (jr == keyrow[k] && col == keycol[k]) cur = (u8)k;
-                    if (jr == 7 && col == 4) cur = 8; /* mellemrum */
+                    if (jr == 4 && col == 7) cur = 8; /* mellemrum (maalt, runde 35) */
                 }
                 if (cur != 0xFF && cur != g_lastk) {
                     if (cur == 8) do_give();

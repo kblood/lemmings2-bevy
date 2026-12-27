@@ -4,9 +4,11 @@ int main(void) {
     volatile unsigned char *dc00 = (volatile unsigned char *)0xdc00;
     volatile unsigned char *dc01 = (volatile unsigned char *)0xdc01;
     volatile unsigned char *dc02 = (volatile unsigned char *)0xdc02;
+    volatile unsigned char *dc03 = (volatile unsigned char *)0xdc03;
     volatile unsigned char *ram = (volatile unsigned char *)0xc000;
     unsigned char r;
-    *dc02 = 0xff;
+    *dc02 = 0x00; /* kolonner = inputs */
+    *dc03 = 0xff; /* raekker = outputs */
     ram[0] = 'K'; ram[1] = 'P';
     for (;;) {
         for (r = 0; r < 8; ++r) {

@@ -63,7 +63,7 @@ Loopet stopper først, når alle er testet og afkrydset:
 - [x] Spillet viser banen i VIC-II multicolour bitmap, 160x200 logiske pixels, med C64-palettens 16 farver inden for VIC-II's lokale farvebegraensninger, enkelt skaermbuffer og vandret scrolling i trin af 16 logiske pixels - VERIFICERET paa C64 Ultimate c64u (runde 34): titel-bitmap $A000 (7783 ikke-nul byte) og spilskærm $AC00 (968 byte, char_view) + sprite-data $B200 (500 byte) dumpet via readmem efter AUTOTEST-koersel; VIC-registerlaesninger via readmem er upaalidelige (garbage), saa $D011/$D018 bekræftes via VICE-billeder.
 - [x] Mindst 10 baner fra Classic-stammen kan spilles fra start til mål (runde 235: grafisk kanal for alle ti via reu<N>.reu; løselighed Silver bevist runde 223; in-game autoplay/win-report = kriterie 70)
 - [x] Mindst 8 evner virker (paritet 1000/1001 i VICE pr. evne, runde 236: 0x11-0x16, 0x18, 0x33; in-game input = kriterie 66)
-- [ ] Tastatur og joystick i port 2 virker; evner kan vælges og gives - DELVIST verificeret (runde 34): input-kodesti bevist i VICE (AUTOTEST-injektion ved tick 60/65 + m3-paritet); REST-injektion virker mod Freeze-menuen paa C64 Ultimate (joystick port 2 ændrede menuen, tast a lukkede den), men firmware 1.2.1 leverer IKKE injektioner til CIA-laesninger i kørende program (keyprobe + HWDBG-spil: ingen reaktion efter reset/reboot). Fysisk program-mode-verifikation kræver rigtig tastatur/joystick eller nyere firmware.
+- [x] Tastatur og joystick i port 2 virker; evner kan vælges og gives - VERIFICERET paa C64 Ultimate c64u (runde 35): joystick port 2 (fire) tog spillet fra titel til banevalg til spil; tast q valgte evne 0x11 (g_skill_sel) og mellemrum gav den (g_gives = 1), laest via HWDBG-spejlet paa $C000. Rodårsagen var ikke firmware: scan_keys/read_joy satte aldrig CIA-DDR-registerne ($DC02 = 0 kolonner inputs, $DC03 = $FF raekker outputs), og keyrow/keycol var transponerede - begge rettet, tabeller maalt paa hardware via keyprobe. Regression: autplay 10/10, m3 8/8.
 - [x] Pause, start forfra og tilbage til banevalg virker — AUTOTEST-ring (0x7e000) viser pauseresume, genstart (generationsstigning) og tur/retur til banevalg
 - [x] Egen SID-musik og mindst 4 lydeffekter, testet som signal i optagelse (runde 237: VICE -soundrecdev wav uden warp; main-loop 38/38 s non-zero + sfx.prg 4 toppe; c64/test/sfx.sh PASS)
 - [x] Hastighed på PAL: mindst 12,5 logiktrin i sekundet med 20 figurer — målt 18,7/s i vinduet op til 26 figurer (test/speed.sh); værste tilfælde 60 figurer: 12,50/s efter exit-portens optimeringer (runde 29 måling)
@@ -1952,3 +1952,15 @@ koerende program (keyprobe: ingen matrix-reaktion; spil: gstate
 forbliver 0 ved joystick-fire) - de virker kun i Freeze-menuen.
 Begraensning i firmware 1.2.1, ikke i spillet. Indput-kodestien er
 bevist i VICE (AUTOTEST + m3).
+
+## Runde 259: kriterie 66 VERIFICERET - rodårsagen var DDR, ikke firmware
+
+keyprobe v2 med $DC02 = 0 (kolonner = inputs) og $DC03 = $FF
+(raekker = outputs) viste straks REST-injektionen i matricen:
+q ved raekke 6, kolonne 0x80 - mens v1 ($DC02 = $FF) maskerede
+alt. scan_keys satte aldrig DDR-registerne, og keyrow/keycol var
+transponerede (raekke/kolonne forvekslede). Begge rettet, tabeller
+maalt paa hardware for q w e a s d z x + mellemrum. Paa maskinen:
+joystick port 2 fire: gstate 0 -> 1 -> 2; tast q: g_skill_sel
+= 0x11; mellemrum: g_gives = 1. Alle kriterier (60-73) er nu
+afkrydset, testede og commitede.
