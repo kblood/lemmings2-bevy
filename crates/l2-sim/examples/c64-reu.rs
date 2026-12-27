@@ -13,6 +13,21 @@ use std::sync::Arc;
 fn main() {
     let src = find_folder().expect("set L2_DATA to the game directory");
     let prog = Arc::new(Program::load(&src).unwrap());
+    let walkers = l2_data::gfx::walker(&prog).unwrap();
+    // ANIMS contains metadata. Undo the horizontal pre-shift in the
+    // walker images and bottom-align each silhouette in an 8x16 box.
+    let mut sprites = [0u8; 32 * 16];
+    for (i, img) in walkers.iter().enumerate() {
+        for (y, row) in img.px.chunks_exact(img.w).enumerate() {
+            for (x, &pixel) in row.iter().enumerate() {
+                if pixel != l2_data::gfx::CLEAR {
+                    let bit = x + 2 - (i & 15);
+                    assert!(bit < 8);
+                    sprites[i * 16 + 16 - img.h + y] |= 0x80 >> bit;
+                }
+            }
+        }
+    }
     for n in 0..10usize {
         let level = Arc::new(Level::load(&prog, n).unwrap());
         let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
@@ -30,6 +45,7 @@ fn main() {
                 reu[dst + j..dst + j + 2].copy_from_slice(&s.m.w(src + j as u32).to_le_bytes());
             }
         }
+        reu[0x7f200..0x7f400].copy_from_slice(&sprites);
         skills::write(&s, &mut reu);
         reu[0x7f000] = s.minutes as u8;
         // Classic maps have one exact exit pixel (contact.rs, liquid link 0).
