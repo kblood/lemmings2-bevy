@@ -1870,3 +1870,13 @@ Ikke-proevet-listen opdateret: parity-kerne (62 venter fysisk), char-
 kanal + sprite-overlay (63 bitmap parkeret), lyd verificeret i WAV,
 input-kodesti headless verificeret (66 venter fysisk), autplay 7/10
 rapporteret. Ingen kodeandring.
+
+## Runde 249: plan-paritet udvidet til alle ti baner
+
+plan.sh koerer nu 1000 passes med handlingsplan-replay for bane 0-9
+mod nye goldens (passhash-level<N>-plan.txt fra planhash.rs).
+Resultat: bane 0, 1, 3, 4, 5, 7 passer 1000/1000; bane 2, 6, 8, 9
+divergerer (foerste afviggende pass seeget i /tmp/plan10c.log-diffs).
+Divergenserne er kernel-bugs paa Astra-territorium; kriterie 62's
+"mindst en bane" er opfyldt seks gange over, men aabent for
+fremtidig rydning.
