@@ -1,8 +1,7 @@
-/* Twister ($56ea, states_a.rs 0x2e): borer nedad med maske 11.
- *
- * Paa pc'en flytter kun viften den (wind_push; v28/v2a = farten). Uden vifte er
- * farten nul, og det er alt, der er her: lib/wind (gruppe E) mangler, og med den
- * skal figuren flyttes foer stemplet og saettes tilbage, naar den rammer staal. */
+/* Twister ($56ea, states_a.rs 0x2e): borer nedad med maske 11; viften skubber
+ * den (wind_push; v28/v2a = farten). Rammer den staal, gaar den fra det sted,
+ * den stod foer trinnet. */
+/* needs: lib/wind */
 .include "layout.inc"
 .include "tribe.inc"
 
@@ -27,6 +26,14 @@ step2e:
     sta frame
     lda #0
     sta frame+1
+    ldx #3
+4:  lda px,x
+    sta was,x
+    dex
+    bpl 4b
+    ldy #5
+    lda #4
+    jsr wind_push
     lda hot_x
     ldy hot_y
     jsr point
@@ -49,8 +56,14 @@ step2e:
     ldy #4
     jsr steel_table
     beq 3f
+    ldx #3
+5:  lda was,x
+    sta px,x
+    dex
+    bpl 5b
     jmp enter_walk
 3:  rts
 
 .section ".data", "aw", @progbits
 twist_i: .byte 0
+was: .space 4

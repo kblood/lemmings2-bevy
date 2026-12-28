@@ -439,6 +439,27 @@ Ikke begyndt.
   `mus`-linjer kan afvige i jorden, når pc'en scroller. Ved et krater i stål
   tegner pc'en også ventende celler uden for billedet; det gør C64'en ikke.
 
+Flyttet: 04, 25, 2b, 28, 32, 31, 0e, og vinden i surferen (26) og twisteren
+(2e). `lib/wind.s` (kraften i et punkt og `wind_push`), `lib/drift.s` (maal,
+`height`, `drift`), `lib/move.s`; tabellerne paa REU `$53900`-`$53CB5`.
+`KERN` er `$5800` (tabellen under "RAM"), for bane 96 loeb over. Programmet har
+derefter ca. 1650 byte til stak og ny resident kode (`__heap_start` `$517E`).
+Efter `plads.py` mangler der stadig plads paa fire baner, naar skud og reb
+kommer: 96 (-1949), 70 (-443), 89 (-377) og 20 (-118). Bane 96 kraever baade et
+delt `common/objects.s` og eventuelt mere (`KERN` `$5400`).
+
+Paa stammebaner med `--mus` stemmer alle syv; surferen med et script, der
+graver figurer i vandet. `stammer.sh` har 04, 2b, 28, 32, 31, 0e, men ikke 25:
+uden mus staar pc'ens mus paa `scroll + 16` og C64'ens paa (0, 0), saa
+superlemmen flyver forskellige steder hen (9 baner; med mus stemmer de).
+Retningen er at skrive `scroll + 16` i `mouse.bin` i `c64-paritet.rs`, naar der
+ingen mus er.
+
+Mangler: pile og skud prikker ikke hul paa ballonen; superlemmen taeller ikke de
+andres skud blandt de seks pladser; skaerm, ballon og roeg tegnes ikke; spillet
+saetter stadig ikke `kmouse_*` og har ingen vifteknap. Gynger, kontakter og
+kanoner: ikke i denne omgang.
+
 **Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) og tegning af faldende dråber mangler.
 
 **Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`, `xrec` byte 13-14. Stangen tegnes ikke.

@@ -1161,6 +1161,7 @@ near: .space 1
 cell_buf: .space 4
 prog_buf: .space 16
 xrec: .space 16
+.globl level_header
 level_header: .space 20
 ovl_header: .space 16
 list_at: .space 2
