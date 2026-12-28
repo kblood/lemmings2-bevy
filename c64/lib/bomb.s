@@ -30,18 +30,6 @@ throw_bomb:
     jsr store_shot
     clc
 9:  rts
-/* (TH_X, TH_Y) = (t_x, t_y) */
-.globl hand
-hand:
-    lda t_x
-    sta sv+TH_X
-    lda t_x+1
-    sta sv+TH_X+1
-    lda t_y
-    sta sv+TH_Y
-    lda t_y+1
-    sta sv+TH_Y+1
-    rts
 bomb_tip:
     lda #0xc6           /* tabellen $40c6 */
     sta t_tab

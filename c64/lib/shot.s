@@ -480,6 +480,18 @@ throw_speed:
     lda keep_x
     ldx #TH_VY
     jmp sets
+/* (TH_X, TH_Y) = (t_x, t_y) */
+.globl hand
+hand:
+    lda t_x
+    sta sv+TH_X
+    lda t_x+1
+    sta sv+TH_X+1
+    lda t_y
+    sta sv+TH_Y
+    lda t_y+1
+    sta sv+TH_Y+1
+    rts
 /* posten kastes fra TH_X, TH_Y med farten TH_VX, TH_VY (pc throw) */
 .globl throw_s
 throw_s:
