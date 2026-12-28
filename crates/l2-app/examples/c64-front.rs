@@ -232,9 +232,7 @@ fn chunky(pal: &Palette, rgba: &[u8], multi: bool) -> Chunky {
         let mut cost = [0f32; 16];
         for j in at..at + step {
             let src = [rgba[j * 4], rgba[j * 4 + 1], rgba[j * 4 + 2]];
-            // Med C64'ens faste farver er maalet stadig farvetabellens (ellers bliver groent
-            // til brunt); med egne farver er det kildens egen farve.
-            let want = if pal.own {
+            let want = if !pal.table {
                 let p = lab(src);
                 pal.c64.map(|c| pal.d(p, c))
 
@@ -324,6 +322,10 @@ struct Palette {
     rgb: [[u8; 3]; 16],
     /// Egne farver: pc'ens farve tages som den naermeste i stedet for `colour`s tabel.
     own: bool,
+    /// Multicolour med C64'ens farver: ram `colour`s tabel. Menuen goer det ikke: uden den
+    /// bliver fladerne rolige og bogstaverne tydelige (lilla bliver graat, roedt lyseroedt).
+    /// Kortet skal bruge tabellen, ellers bliver det groenne brunt.
+    table: bool,
     chroma: f32,
     c64: [[f32; 3]; 16],
     dist: [[f32; 16]; 16],
@@ -332,7 +334,7 @@ struct Palette {
 impl Palette {
     fn new(rgb: [[u8; 3]; 16], own: bool, chroma: f32) -> Palette {
         let c64 = rgb.map(lab);
-        Palette { rgb, own, chroma, c64, dist: std::array::from_fn(|a| std::array::from_fn(|b| weighed(c64[a], c64[b], chroma))) }
+        Palette { rgb, own, table: !own, chroma, c64, dist: std::array::from_fn(|a| std::array::from_fn(|b| weighed(c64[a], c64[b], chroma))) }
     }
 
     fn d(&self, a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -973,7 +975,8 @@ fn main() {
     if let Some(d) = &colodore {
         std::fs::create_dir_all(d).unwrap();
     }
-    let mut entries = build(&src, &prog, &art, [&fixed, &fixed, &fixed], colodore.as_deref());
+    let fixed_menu = Palette { table: false, ..Palette::new(C64, false, CHROMA) };
+    let mut entries = build(&src, &prog, &art, [&fixed_menu, &fixed, &fixed], colodore.as_deref());
     entries[PALETTES] = Vec::new();
     let mut second = build(&src, &prog, &art, [&own[0], &own[1], &own[2]], dir.as_deref());
     second[PALETTES] = own.iter().flat_map(|p| p.rgb.concat()).collect();
