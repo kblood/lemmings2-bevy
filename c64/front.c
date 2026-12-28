@@ -326,7 +326,7 @@ static void touch(const struct stamp *s)
 }
 
 /* Cellen i C64-farver (32 punkter) bliver til multicolour: baggrunden og cellens tre
-   hyppigste andre farver. Et stykkes punkter taeller fire gange, saa det kan ses. */
+   hyppigste andre farver. Stykkernes og navnets punkter taeller fire gange, saa de ses. */
 static void cell_out(u16 c, u8 ab, u32 stuck)
 {
     u8 count[16], code[16], set[4], n, i, k;
@@ -377,7 +377,7 @@ static void compose(u8 ab)
                 for (i = 0; i < 32; ++i)
                     if (ROW[i] != 255) {
                         CELL[i] = ROW[i];
-                        if (k < TRIBES) stuck |= (u32)1 << i;
+                        stuck |= (u32)1 << i;
                     }
             }
             cell_out(c, ab, stuck);

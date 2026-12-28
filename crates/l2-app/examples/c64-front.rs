@@ -533,6 +533,49 @@ fn pointer(art: &Art, palette: &l2_app::canvas::Palette) -> Vec<u8> {
     out
 }
 
+/// En skrift til multicolour: store bogstaver, tre punkter brede (M og W fem) og fem linjer,
+/// der tegnes dobbelt saa hoeje. `name` skrives midt om `at`.
+fn narrow(img: &mut [u8], name: &str, at: (usize, usize), colour: u8) {
+    let glyph = |c: char| -> [&str; 5] {
+        match c {
+            'A' => [".#.", "#.#", "###", "#.#", "#.#"],
+            'B' => ["##.", "#.#", "##.", "#.#", "##."],
+            'C' => [".##", "#..", "#..", "#..", ".##"],
+            'D' => ["##.", "#.#", "#.#", "#.#", "##."],
+            'E' => ["###", "#..", "##.", "#..", "###"],
+            'G' => [".##", "#..", "#.#", "#.#", ".##"],
+            'H' => ["#.#", "#.#", "###", "#.#", "#.#"],
+            'I' => ["###", ".#.", ".#.", ".#.", "###"],
+            'L' => ["#..", "#..", "#..", "#..", "###"],
+            'M' => ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+            'N' => ["##.", "#.#", "#.#", "#.#", "#.#"],
+            'O' => [".#.", "#.#", "#.#", "#.#", ".#."],
+            'P' => ["##.", "#.#", "##.", "#..", "#.."],
+            'R' => ["##.", "#.#", "##.", "#.#", "#.#"],
+            'S' => [".##", "#..", ".#.", "..#", "##."],
+            'T' => ["###", ".#.", ".#.", ".#.", ".#."],
+            'U' => ["#.#", "#.#", "#.#", "#.#", "###"],
+            'V' => ["#.#", "#.#", "#.#", "#.#", ".#."],
+            'W' => ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
+            'Y' => ["#.#", "#.#", ".#.", ".#.", ".#."],
+            _ => panic!("no glyph for {c}"),
+        }
+    };
+    let width: usize = name.chars().map(|c| glyph(c)[0].len() + 1).sum::<usize>() - 1;
+    let mut x = at.0 - width / 2;
+    for c in name.chars() {
+        let g = glyph(c);
+        for y in 0..10 {
+            for (i, b) in g[y / 2].bytes().enumerate() {
+                if b == b'#' {
+                    img[(at.1 - 5 + y) * W / 2 + x + i] = colour;
+                }
+            }
+        }
+        x += g[0].len() + 1;
+    }
+}
+
 /// Alle numrene, regnet til paletterne for menu, kort og sider.
 fn build(src: &l2_data::source::Folder, prog: &Arc<Program>, art: &Art, pals: [&Palette; 3], dir: Option<&str>) -> Vec<Vec<u8>> {
     let [menu_pal, map_pal, page_pal] = pals;
@@ -621,11 +664,26 @@ fn build(src: &l2_data::source::Folder, prog: &Arc<Program>, art: &Art, pals: [&
             });
         }
     }
-    let named: Vec<Vec<u8>> = (0..TRIBES).map(|t| {
+    // pc'ens navne finder skiltets plads; i multicolour er punkterne dobbelt saa brede, og
+    // pc'ens bogstaver bliver ulaeselige, saa navnene skrives med `narrow` i stedet.
+    let pc_names: Vec<Vec<u8>> = (0..TRIBES).map(|t| {
         let p = (0..200).flat_map(|y| (0..320).map(move |x| (x, y))).find(|&p| menus::tribe_at(&art, p) == t).unwrap();
         let mut c = ground_canvas.clone();
         menus::name(&art, &mut c, p);
         Palette::shown(&map_pal.encode(&chunky(&map_pal, &c.rgba(), true), map.bg)).px
+    }).collect();
+    let marked: Vec<usize> = (0..W / 2 * H).filter(|&i| pc_names.iter().any(|n| n[i] != ground[i])).collect();
+    let middle = |f: fn(usize) -> usize| {
+        (marked.iter().map(|&i| f(i)).min().unwrap() + marked.iter().map(|&i| f(i)).max().unwrap() + 1) / 2
+    };
+    let (mx, my) = (middle(|i| i % 160), middle(|i| i / 160));
+    let named: Vec<Vec<u8>> = (0..TRIBES).map(|t| {
+        // navnet staar i programmet, et pr. felt paa kortet (menus.rs: name)
+        let sector = (0..TRIBES as u32).find(|&s| art.prog.u8(0xf026 + s) as usize % TRIBES == t).expect("a sector");
+        let name = String::from_utf8_lossy(art.prog.bytes(0xf04a + sector * 8, 8).expect("a name")).to_uppercase();
+        let mut n = ground.clone();
+        narrow(&mut n, name.trim_matches(|c: char| !c.is_ascii_uppercase()), (mx, my), map_pal.like(1));
+        n
     }).collect();
     // Rektanglet, der rummer alle navnene.
     let marked: Vec<usize> = (0..W / 2 * H).filter(|&i| named.iter().any(|n| n[i] != ground[i])).collect();
