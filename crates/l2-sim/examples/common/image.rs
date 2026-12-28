@@ -12,6 +12,7 @@ const REU_PROG: usize = 0x4a000;
 /// De faerdige kast ($2a8c, 16 ord) ligger under PROG.
 const REU_THROWS: usize = 0x53000;
 const REU_PARTFRAMES: usize = 0x54800;
+const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
 const REU_MASKS: usize = 0x57000;
@@ -57,6 +58,7 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
         reu[REU_THROWS + a] = prog.u8(0x2a8c + a as u32);
     }
     masks(s, &mut reu);
+    pour_rules(s, &mut reu);
     part_frames(s, &mut reu);
     header(s, &mut reu);
     record(s, &mut reu);
@@ -150,6 +152,25 @@ fn part_frames(s: &Sim, reu: &mut [u8]) {
             reu[REU_PARTFRAMES + ((p - OBJECTS) / 2) as usize] = len.unwrap_or(1) as u8;
         }
         r += s.m.u(r + 2) as u32;
+    }
+}
+
+/// Haeldningens regeltabeller (filler, sand, lim: $fe44, $ff44, $10044), hver 64
+/// grene i programmet, oversat til en kode pr. opslag (c64/lib/pour.s).
+fn pour_rules(s: &Sim, reu: &mut [u8]) {
+    for (t, table) in [0xfe44u32, 0xff44, 0x10044].into_iter().enumerate() {
+        for i in 0..64 {
+            let at = table + i * 4;
+            let disp = if s.m.b(at + 1) == 0 { s.m.w(at + 2) as i32 } else { s.m.b(at + 1) as i8 as i32 };
+            reu[REU_POURRULES + t * 64 + i as usize] = match (at as i32 + 2 + disp) as u32 {
+                0x10244 => 0,
+                0x10252 => 1,
+                0x10254 => 2,
+                0x10266 => 3,
+                0x10268 => 4,
+                _ => 5,
+            };
+        }
     }
 }
 
