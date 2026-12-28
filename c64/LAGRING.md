@@ -35,10 +35,10 @@ filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i RE
 og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
 
 1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
-   (begge kræver L2_DATA), musikken med `cargo run --release -- reu` i `c64/musik/`, og til sidst
-   `python3 c64/pack.py`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
+   (begge kræver L2_DATA) og musikken med `cargo run --release -- reu` i `c64/musik/`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
    (`test/plan.sh` kalder `c64-reu`).
-2. `sh c64/build.sh`.
+2. `sh c64/build.sh`, og **derefter** `python3 c64/pack.py`: bygningen skriver stammernes overlay ind i
+   banebillederne ([STAMMER.md](STAMMER.md)).
 3. Læg tre filer i `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik:
    `build/l2levels.pak`, `build/l2c64.prg` omdøbt til `lemmings2.prg`, og `lemmings2.cfg`.
 4. Start `lemmings2.prg` fra Ultimatens filoversigt. Firmwaren sætter selv indstillingerne i

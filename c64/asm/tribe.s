@@ -1,0 +1,1057 @@
+/* Det faelles for alle stammer: banens maal, tabellerne over tilstande,
+ * overlayet og det almindelige trin (spejler l2-sim: game.rs run_ticks,
+ * contact.rs, enter.rs). Classic (stamme 0) gaar sin egen vej i core.s og
+ * bruger kun tabellerne og maalene herfra. */
+.include "layout.inc"
+.include "tribe.inc"
+
+.equ ST_ENTRANCES, 14
+.equ ST_TOTAL, 10
+.equ ST_RATE, 12
+.equ ST_SECONDS, 2
+.equ ST_GIVE, 18
+.equ ST_COUNT, 8
+
+/* hent/gem med konstant adresse */
+.macro dma cmd, c64, reu, len
+    lda #<(\c64)
+    sta reu_c64
+    lda #>(\c64)
+    sta reu_c64+1
+    lda #<(\reu)
+    sta reu_addr
+    lda #>(\reu)
+    sta reu_addr+1
+    lda #((\reu) >> 16)
+    sta reu_addr+2
+    lda #<(\len)
+    sta reu_len
+    lda #>(\len)
+    sta reu_len+1
+    lda #\cmd
+    sta reu_cmd
+    jsr reu_transfer
+.endm
+
+.section ".zp.bss", "aw", @nobits
+lptr: .space 2
+
+.section ".text", "ax", @progbits
+
+/* Kaldes sidst i core_init. */
+.globl tribe_init
+tribe_init:
+    lda #0
+    sta core_missing
+    sta assigned
+    sta tribe
+    dma 0x91, level_header, REU_LEVEL, 20
+    ldx #3
+1:  lda level_header,x
+    cmp level_magic,x
+    bne no_header
+    dex
+    bpl 1b
+    lda level_header+4
+    sta map_cols
+    lda level_header+5
+    sta map_rows
+    lda level_header+6
+    sta tribe
+    lda level_header+7
+    sta core_state+ST_RATE
+    lda level_header+8
+    sta core_state+ST_SECONDS
+    lda level_header+9
+    sta core_state+ST_ENTRANCES
+    lda level_header+10
+    sta core_state+ST_TOTAL
+    jmp tables
+/* gamle billeder og proever uden hoved: en Classic-bane */
+no_header:
+    lda #82
+    sta map_cols
+    lda #24
+    sta map_rows
+
+/* rowlo/rowhi[i] = i * cols*2 (ord -> byte), cellrow[i] = i * cols*16 */
+tables:
+    lda map_cols
+    asl
+    sta row_stride
+    ldx #0
+    lda #0
+    sta lptr
+    sta lptr+1
+1:  lda lptr
+    sta rowlo,x
+    clc
+    adc row_stride
+    sta lptr
+    lda lptr+1
+    sta rowhi,x
+    adc #0
+    sta lptr+1
+    inx
+    bne 1b
+    /* cols*16 = stride*8 */
+    lda row_stride
+    sta map_w
+    lda #0
+    sta map_w+1
+    .rept 3
+    asl map_w
+    rol map_w+1
+    .endr
+    lda map_rows
+    sta map_h
+    lda #0
+    sta map_h+1
+    .rept 3
+    asl map_h
+    rol map_h+1
+    .endr
+    lda #0
+    sta lptr
+    sta lptr+1
+    tax
+2:  lda lptr
+    sta cellrow_lo,x
+    clc
+    adc map_w
+    sta lptr
+    lda lptr+1
+    sta cellrow_hi,x
+    adc map_w+1
+    sta lptr+1
+    inx
+    cpx #CELL_ROWS
+    bne 2b
+    dma 0x91, mask_first, REU_MASKFIRST, 16
+
+    /* alle tilstande: ikke flyttet */
+    ldx #NSTATES
+3:  lda #<step_missing
+    sta step_lo-1,x
+    lda #>step_missing
+    sta step_hi-1,x
+    lda #<enter_missing
+    sta enter_lo-1,x
+    lda #>enter_missing
+    sta enter_hi-1,x
+    dex
+    bne 3b
+    lda #<res_states
+    ldx #>res_states
+    jsr apply_list
+    lda #<res_enters
+    ldx #>res_enters
+    jsr apply_list
+    lda tribe
+    bne 4f
+    rts
+4:  lda #<tribe_states
+    ldx #>tribe_states
+    jsr apply_list
+    jmp load_overlay
+
+/* A/X = liste af {tilstand, trin, indgang}, slut ved $FF; 0 = lad staa. */
+apply_list:
+    sta lptr
+    stx lptr+1
+apply_next:
+    ldy #0
+    lda (lptr),y
+    cmp #0xff
+    beq apply_done
+    tax
+    ldy #1
+    lda (lptr),y
+    iny
+    ora (lptr),y
+    beq 1f
+    lda (lptr),y
+    sta step_hi,x
+    dey
+    lda (lptr),y
+    sta step_lo,x
+1:  ldy #3
+    lda (lptr),y
+    iny
+    ora (lptr),y
+    beq 2f
+    lda (lptr),y
+    sta enter_hi,x
+    dey
+    lda (lptr),y
+    sta enter_lo,x
+2:  clc
+    lda lptr
+    adc #5
+    sta lptr
+    bcc apply_next
+    inc lptr+1
+    bne apply_next
+apply_done:
+    rts
+
+/* Kopierer stammens kode fra REU'en og melder den til. */
+load_overlay:
+    dma 0x91, ovl_header, REU_OVERLAY, 16
+    ldx #3
+1:  lda ovl_header,x
+    cmp ovl_magic,x
+    bne 2f
+    lda ovl_header+6,x
+    cmp ovl_id,x
+    bne 2f
+    dex
+    bpl 1b
+    lda ovl_header+4
+    cmp tribe
+    beq 3f
+2:  lda #MISSING_OVERLAY
+    jmp missing
+3:  lda #<OVL1
+    sta reu_c64
+    lda #>OVL1
+    sta reu_c64+1
+    lda #<(REU_OVERLAY+16)
+    sta reu_addr
+    lda #>(REU_OVERLAY+16)
+    sta reu_addr+1
+    lda #(REU_OVERLAY >> 16)
+    sta reu_addr+2
+    lda #0x91
+    sta reu_cmd
+    lda ovl_header+10
+    sta reu_len
+    lda ovl_header+11
+    sta reu_len+1
+    ora reu_len
+    beq 4f
+    jsr reu_transfer
+4:  lda ovl_header+12
+    sta reu_len
+    lda ovl_header+13
+    sta reu_len+1
+    ora reu_len
+    beq 5f
+    lda #<OVL2
+    sta reu_c64
+    lda #>OVL2
+    sta reu_c64+1
+    clc
+    lda #<(REU_OVERLAY+16)
+    adc ovl_header+10
+    sta reu_addr
+    lda #>(REU_OVERLAY+16)
+    adc ovl_header+11
+    sta reu_addr+1
+    lda #(REU_OVERLAY >> 16)
+    sta reu_addr+2
+    jsr reu_transfer
+5:  lda OVL1
+    ldx OVL1+1
+    jsr apply_list
+    lda OVL1+2
+    ldx OVL1+3
+    jmp run_list
+
+/* A/X = liste af rutiner, slut ved 0. */
+run_list:
+    sta list_at
+    stx list_at+1
+1:  lda list_at
+    sta lptr
+    lda list_at+1
+    sta lptr+1
+    ldy #0
+    lda (lptr),y
+    sta call_vec
+    iny
+    lda (lptr),y
+    sta call_vec+1
+    ora call_vec
+    beq 2f
+    clc
+    lda list_at
+    adc #2
+    sta list_at
+    bcc 3f
+    inc list_at+1
+3:  jsr call
+    jmp 1b
+2:  rts
+call:
+    jmp (call_vec)
+
+/* ---------- indgang i en tilstand (PC: start_state) ---------- */
+/* A = tilstanden/evnen. assigned = 1, naar spilleren giver den; ent_ok
+ * nulstilles af rutinen, hvis den afvises. */
+.globl enter_state
+enter_state:
+    sta ent_state
+    tax
+    lda #1
+    sta ent_ok
+    cpx #NSTATES
+    bcs enter_missing
+    lda enter_lo,x
+    sta enter_vec
+    lda enter_hi,x
+    sta enter_vec+1
+    txa
+    jmp (enter_vec)
+enter_missing:
+    lda #0
+    sta ent_ok
+    lda ent_state
+    jmp missing
+step_missing:
+    lda state
+/* Foerste mangel huskes. */
+.globl missing
+missing:
+    ldx core_missing
+    bne 1f
+    sta core_missing
+1:  rts
+
+e_walk:
+    jmp enter_walk
+e_plain:
+    jmp load_anim
+e_fall:
+    jmp enter_fall
+e_climb:
+    ldy #8
+    ldx assigned
+    bne grant
+    jmp load_anim
+e_float:
+    ldy #4
+    ldx assigned
+    bne grant
+    ldx #0
+    stx v28
+    stx v28+1
+    jmp load_anim
+/* PC grant(): en permanent evne; afvises, hvis den allerede haves. */
+.globl grant
+grant:
+    sty grant_bit
+    tya
+    and abilities
+    beq 1f
+    lda #0
+    sta ent_ok
+1:  lda abilities
+    ora grant_bit
+    sta abilities
+    rts
+e_build:
+    ldx #12
+    stx counter
+    stx v28
+    jmp load_anim
+e_explode:
+    ldx assigned
+    beq e_plain
+    ldx tick_index
+    lda fuses,x
+    bne 1f
+    lda #75
+    sta fuses,x
+    rts
+1:  lda #0
+    sta ent_ok
+    rts
+e_stun:
+    ldx #1
+    stx v28+1
+    jmp load_anim
+e_exit:
+    lda tribe
+    clc
+    adc #0x50
+    jmp load_anim
+/* $47a4: vandoverfladen er det oeverste vandpunkt hoejst 8 over punktet. */
+e_water:
+    lda #0
+    sta surf_n
+1:  lda px
+    sta t_x
+    lda px+1
+    sta t_x+1
+    sec
+    lda py
+    sbc surf_n
+    sta t_y
+    lda py+1
+    sbc #0
+    sta t_y+1
+    jsr cell_fetch
+    lda cell_buf+1
+    and #0x18
+    cmp #0x10
+    bne 2f
+    inc surf_n
+    lda surf_n
+    cmp #9
+    bne 1b
+    jmp enter_walk
+2:  lda surf_n
+    bne 3f
+    jmp enter_walk
+3:  sec
+    lda py
+    sbc surf_n
+    sta py
+    lda py+1
+    sbc #0
+    sta py+1
+    inc py
+    bne 4f
+    inc py+1
+4:  lda #0x5d
+    jmp load_anim
+
+/* Faelles for alle stammer undtagen Classic: drukning (PC 0x5d). */
+drown_tribe:
+    lda frame
+    cmp #15
+    bcc 1f
+    inc gone
+    inc no_contact
+    rts
+1:  inc frame
+    jsr beside
+    lda dir
+    asl
+    asl
+    ldy #0
+    jsr point
+    jsr liquid
+    cmp #1
+    beq 2f
+    jmp reverse
+2:  rts
+
+/* ---------- hjaelpere til stammernes kode ---------- */
+/* Som point, men dx spejles, naar figuren gaar til venstre (x + dx*dir). */
+.globl point_dir
+point_dir:
+    bit dir+1
+    bpl point
+    eor #0xff
+    clc
+    adc #1
+/* t_x = px + A, t_y = py + Y (begge fortegnsbytes) */
+.globl point
+point:
+    ldx #0
+    cmp #0x80
+    bcc 1f
+    dex
+1:  clc
+    adc px
+    sta t_x
+    txa
+    adc px+1
+    sta t_x+1
+    ldx #0
+    tya
+    bpl 2f
+    dex
+2:  clc
+    adc py
+    sta t_y
+    txa
+    adc py+1
+    sta t_y+1
+    rts
+
+/* cell_buf = cellen ved (t_x, t_y), som PC cell(): raekker over 89 er
+ * raekke 0; udenfor banen er den tom. */
+.globl cell_fetch
+cell_fetch:
+    /* raekken = y >> 3 */
+    lda t_y+1
+    cmp #3              /* >= 768: som negative tal, raekke 0 */
+    bcs cell_row0
+    sta lptr+1
+    lda t_y
+    lsr lptr+1
+    ror
+    lsr lptr+1
+    ror
+    lsr lptr+1
+    ror
+    cmp map_rows
+    bcs cell_none
+    tax
+    jmp cell_col
+cell_row0:
+    ldx #0
+cell_col:
+    lda t_x+1
+    bmi cell_none
+    lda t_x
+    and #0xf0
+    clc
+    adc cellrow_lo,x
+    sta reu_addr
+    lda cellrow_hi,x
+    adc t_x+1
+    sta reu_addr+1
+    lsr reu_addr+1
+    ror reu_addr
+    lsr reu_addr+1
+    ror reu_addr
+    clc
+    lda reu_addr+1
+    adc #>REU_CELLS
+    sta reu_addr+1
+    lda #(REU_CELLS >> 16)
+    sta reu_addr+2
+    lda #<cell_buf
+    sta reu_c64
+    lda #>cell_buf
+    sta reu_c64+1
+    lda #4
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    lda #0x91
+    sta reu_cmd
+    jmp reu_transfer
+cell_none:
+    lda #0
+    ldx #3
+1:  sta cell_buf,x
+    dex
+    bpl 1b
+    rts
+
+/* A = vaeskens art ved (t_x, t_y): 0 doedelig, 1 vand, 2 is; $FF ingen. */
+.globl liquid
+liquid:
+    jsr cell_fetch
+    lda cell_buf+1
+    and #0x18
+    cmp #0x10
+    bne 1f
+    jmp cell_link
+1:  lda #0xff
+    rts
+/* bit 22-27: cellens laenke */
+cell_link:
+    lda cell_buf+3
+    and #0x0f
+    sta lptr
+    lda cell_buf+2
+    asl
+    rol lptr
+    asl
+    rol lptr
+    lda lptr
+    rts
+
+/* A/X = programadresse ($4000-$CFFF), Y = antal (hoejst 16) -> prog_buf.
+ * Ord i programmet har hoej byte foerst. */
+.globl prog_fetch
+prog_fetch:
+    sta reu_addr
+    txa
+    clc
+    adc #>(REU_PROG - 0x4000)
+    sta reu_addr+1
+    lda #((REU_PROG - 0x4000) >> 16)
+    adc #0
+    sta reu_addr+2
+    sty reu_len
+    lda #0
+    sta reu_len+1
+    lda #<prog_buf
+    sta reu_c64
+    lda #>prog_buf
+    sta reu_c64+1
+    lda #0x91
+    sta reu_cmd
+    jmp reu_transfer
+
+/* PC steel(): A/X = tabel med punkter (dx, dy), Y = antal. A = 1, hvis et
+ * af dem rammer staal (dx spejles, naar figuren gaar til venstre). */
+.globl steel_table
+steel_table:
+    sta steel_at_prog
+    stx steel_at_prog+1
+    sty steel_left
+steel_point:
+    lda steel_at_prog
+    ldx steel_at_prog+1
+    ldy #4
+    jsr prog_fetch
+    bit dir+1
+    bmi 1f
+    clc
+    lda px
+    adc prog_buf+1
+    sta t_x
+    lda px+1
+    adc prog_buf
+    sta t_x+1
+    jmp 2f
+1:  sec
+    lda px
+    sbc prog_buf+1
+    sta t_x
+    lda px+1
+    sbc prog_buf
+    sta t_x+1
+2:  clc
+    lda py
+    adc prog_buf+3
+    sta t_y
+    lda py+1
+    adc prog_buf+2
+    sta t_y+1
+    jsr cell_fetch
+    lda cell_buf+3
+    and #0x50          /* NOT_SOLID, STEEL */
+    cmp #0x10
+    beq steel_hit
+    clc
+    lda steel_at_prog
+    adc #4
+    sta steel_at_prog
+    bcc 3f
+    inc steel_at_prog+1
+3:  dec steel_left
+    bne steel_point
+    lda #0
+    rts
+steel_hit:
+    lda #1
+    rts
+
+/* ---------- kontakt (PC contact) ---------- */
+/* C sat, hvis a >= b (16 bit med fortegn) */
+.macro ge a, b
+    lda \a
+    cmp \b
+    lda \a+1
+    sbc \b+1
+    bvc 9f
+    eor #0x80
+9:  eor #0x80
+    asl
+.endm
+
+contact:
+    ge level_header+12, px        /* x <= venstre */
+    bcs lost
+    ge level_header+14, py        /* y <= top */
+    bcs lost
+    ge px, level_header+16        /* x >= hoejre */
+    bcs lost
+    ge py, level_header+18        /* y >= bund */
+    bcs lost
+    lda state
+    cmp #0x42
+    beq contact_done
+    cmp #0x5e
+    beq contact_done
+    ldy #0
+    lda #0
+    jsr point
+    jsr cell_fetch
+    lda cell_buf+1
+    and #0x18
+    beq contact_done
+    jsr exact
+    bcc contact_done
+    lda cell_buf+1
+    and #0x18
+    cmp #0x10
+    beq touch_liquid
+    cmp #0x08
+    beq touch_object
+contact_done:
+    rts
+lost:
+    inc gone
+    rts
+touch_liquid:
+    jsr cell_link
+    beq to_exit
+    cmp #1
+    beq to_water
+    cmp #2
+    bne contact_done
+    lda #MISSING_ICE
+    jmp missing
+to_exit:
+    lda state
+    cmp #0x50
+    bcc 1f
+    cmp #0x5c
+    bcc contact_done
+1:  lda #0x50
+    jmp enter_state
+to_water:
+    lda state
+    cmp #0x0b
+    beq contact_done
+    cmp #0x26
+    beq contact_done
+    lda abilities
+    and #2
+    beq 1f
+    lda #0x0c
+    bne 2f
+1:  lda #0x5d
+2:  cmp state
+    beq contact_done
+    jmp enter_state
+/* Faelder og andre objekter: ikke flyttet endnu. */
+touch_object:
+    lda state
+    cmp #0x5f
+    beq contact_done
+    cmp #0x7e
+    bcc 1f
+    cmp #0x81
+    bcc contact_done
+1:  lda #MISSING_OBJECT
+    jmp missing
+
+/* Nogle celler virker kun taet paa et af deres punkter ($9aaa). C = virker. */
+exact:
+    lda cell_buf+2
+    lsr
+    lsr
+    lsr
+    lsr
+    and #3
+    beq exact_yes
+    tax
+    lda near_of-1,x
+    sta near
+    /* (x & 15) - (c >> 13 & 15) */
+    lda cell_buf+2
+    lsr
+    lda cell_buf+1
+    ror
+    lsr
+    lsr
+    lsr
+    lsr
+    sta lptr
+    lda px
+    and #15
+    jsr within
+    bcc exact_no
+    /* (y & 7) - (c >> 17 & 7) */
+    lda cell_buf+2
+    lsr
+    and #7
+    sta lptr
+    lda py
+    and #7
+    jsr within
+    rts
+exact_yes:
+    sec
+exact_no:
+    rts
+/* C sat, hvis |A - lptr| <= near */
+within:
+    sec
+    sbc lptr
+    bpl 1f
+    eor #0xff
+    clc
+    adc #1
+1:  sta lptr
+    lda near
+    cmp lptr
+    rts
+
+/* ---------- et trin for stamme 1-11 ---------- */
+.globl tribe_ticks
+tribe_ticks:
+    jsr hash_init
+    jsr first_record
+    lda #0
+    sta changed
+    sta core_active
+    sta tick_index
+    lda core_state+ST_COUNT
+    sta remaining
+    beq ticks_end
+tick:
+    jsr load_current
+    lda gone
+    bne next
+    jsr xrec_fetch
+    inc changed
+    lda #0
+    sta no_contact
+    jsr step
+    lda gone
+    bne 1f
+    lda no_contact
+    bne 1f
+    jsr contact
+1:  jsr burn_tribe
+    jsr store_record
+    jsr xrec_store
+    lda gone
+    bne next
+    inc core_active
+next:
+    inc tick_index
+    jsr next_record
+    dec remaining
+    bne tick
+ticks_end:
+    lda tribe
+    beq 1f
+    lda core_missing
+    cmp #MISSING_OVERLAY
+    beq 1f
+    lda OVL1+4
+    ldx OVL1+5
+    jsr run_list
+1:  jsr flush_digs
+    jsr give_tribe
+    lda hash_on
+    beq hashed
+    /* hash til sidst: evnen gives efter alle trin, som paa pc'en */
+    jsr first_record
+    lda core_state+ST_COUNT
+    sta remaining
+    beq hashed
+2:  jsr load_current
+    jsr fold
+    jsr next_record
+    dec remaining
+    bne 2b
+hashed:
+    lda #0
+    sta core_state+ST_GIVE
+    rts
+
+load_current:
+    ldy #15
+1:  lda (__rc4),y
+    sta current,y
+    dey
+    bpl 1b
+    rts
+
+burn_tribe:
+    ldx tick_index
+    lda fuses,x
+    beq 1f
+    lda gone
+    bne 1f
+    dec fuses,x
+    bne 1f
+    lda #MISSING_EXPLODE
+    jmp missing
+1:  rts
+
+/* xrec for lemming nr. tick_index */
+.globl xrec_fetch, xrec_store
+xrec_fetch:
+    lda #0x91
+    bne xrec_dma
+xrec_store:
+    lda #0x90
+xrec_dma:
+    sta reu_cmd
+    lda tick_index
+    asl
+    asl
+    asl
+    asl
+    sta reu_addr
+    lda tick_index
+    lsr
+    lsr
+    lsr
+    lsr
+    clc
+    adc #>REU_XREC
+    sta reu_addr+1
+    lda #(REU_XREC >> 16)
+    sta reu_addr+2
+    lda #<xrec
+    sta reu_c64
+    lda #>xrec
+    sta reu_c64+1
+    lda #16
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    jmp reu_transfer
+
+/* core_give: efter trinnene, foer hash (PC: assign). Tabellen paa $b104
+ * siger, hvilke evner hver tilstand kan faa. */
+give_tribe:
+    lda core_state+ST_GIVE
+    beq give_end
+    sec
+    sbc #1
+    sta tick_index
+    tax
+    jsr first_record
+    cpx #0
+    beq 2f
+1:  jsr next_record
+    dex
+    bne 1b
+2:  jsr load_current
+    jsr xrec_fetch
+    lda requested_skill
+    jsr can_take
+    beq give_end
+    lda #1
+    sta assigned
+    lda requested_skill
+    jsr enter_state
+    lda #0
+    sta assigned
+    jsr store_record
+    jsr xrec_store
+give_end:
+    rts
+
+/* A = evne: A != 0, hvis tilstanden kan faa den. */
+.globl can_take
+can_take:
+    sta grant_bit
+    /* $b104 + state*8, +4 for evne < 32 */
+    lda state+1
+    sta lptr+1
+    lda state
+    asl
+    rol lptr+1
+    asl
+    rol lptr+1
+    asl
+    rol lptr+1
+    ldx grant_bit
+    cpx #32
+    bcs 1f
+    ora #4
+1:  clc
+    adc #<0xb104
+    pha
+    lda lptr+1
+    adc #>0xb104
+    tax
+    pla
+    ldy #4
+    jsr prog_fetch
+    lda grant_bit
+    and #7
+    tax
+    lda bits,x
+    sta lptr
+    lda grant_bit
+    and #31
+    lsr
+    lsr
+    lsr
+    eor #3
+    tax
+    lda prog_buf,x
+    and lptr
+    rts
+
+.section ".rodata.tribe", "a", @progbits
+level_magic: .ascii "L2RL"
+ovl_magic: .ascii "L2OV"
+bits: .byte 1,2,4,8,16,32,64,128
+near_of: .byte 0,2,4
+/* faelles indgange: tilstand, trin (0 = lad staa), indgang */
+.macro in id, rout
+    .byte \id
+    .word 0, \rout
+.endm
+res_enters:
+    in 0x00, e_walk
+    in 0x11, e_plain
+    in 0x12, e_climb
+    in 0x13, e_build
+    in 0x14, e_plain
+    in 0x15, e_plain
+    in 0x16, e_float
+    in 0x18, e_explode
+    in 0x40, e_fall
+    in 0x42, e_stun
+    in 0x50, e_exit
+    in 0x5d, e_water
+    in 0x5e, e_plain
+    in 0x6b, e_plain
+    in 0x7b, e_plain
+    in 0x7d, e_plain
+    .byte 0xff
+tribe_states:
+    .byte 0x5d
+    .word drown_tribe, 0
+    .byte 0xff
+
+/* "L2OV"-bygningsnummeret; c64/ovl.py skriver det i prg'en og overlayene. */
+.section ".data.ovl_id", "aw", @progbits
+.globl ovl_id
+ovl_id: .byte 0, 0, 0, 0
+
+.section ".bss.tribe", "aw", @nobits
+.globl core_missing, tribe, assigned, ent_ok, no_contact, cell_buf, prog_buf, xrec
+core_missing: .space 1
+tribe: .space 1
+assigned: .space 1
+ent_ok: .space 1
+ent_state: .space 1
+no_contact: .space 1
+grant_bit: .space 1
+surf_n: .space 1
+near: .space 1
+cell_buf: .space 4
+prog_buf: .space 16
+xrec: .space 16
+level_header: .space 20
+ovl_header: .space 16
+list_at: .space 2
+steel_at_prog: .space 2
+steel_left: .space 1
+.balign 2
+call_vec: .space 2
+enter_vec: .space 2
+.globl step_vec
+step_vec: .space 2
+.globl step_lo, step_hi
+step_lo: .space NSTATES
+step_hi: .space NSTATES
+enter_lo: .space NSTATES
+enter_hi: .space NSTATES
+
+/* banens maal (terrain.s) */
+.globl row_stride, map_cols, map_rows, map_w, map_h, mask_first
+.globl rowlo, rowhi, cellrow_lo, cellrow_hi
+row_stride: .space 1
+map_cols: .space 1
+map_rows: .space 1
+map_w: .space 2
+map_h: .space 2
+mask_first: .space 16
+rowlo: .space 256
+rowhi: .space 256
+.equ CELL_ROWS, 84
+cellrow_lo: .space CELL_ROWS
+cellrow_hi: .space CELL_ROWS

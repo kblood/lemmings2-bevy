@@ -80,6 +80,7 @@ clear_status:
     lda #0
     sta reu_len+1
     jsr reu_transfer
+    jsr tribe_init
     jsr hash_init
     jsr clear_out
     ldy #2
@@ -90,8 +91,6 @@ clear_status:
 .weak g_minutes
 .globl core_give
 core_give:
-    cpx #0x11
-    bcc give_done
     stx requested_skill
     cmp core_state + ST_COUNT
     bcs give_done
@@ -262,9 +261,22 @@ copy_pos:
     dex
     bpl copy_pos
     inc current + LEM_DIR
+    ldx #15
+    lda #0
+clear_xrec:
+    sta xrec, x
+    dex
+    bpl clear_xrec
     jsr enter_walk
     jsr store_record
-    inc core_state + ST_COUNT
+    lda tribe
+    beq 1f
+    lda #0x14                   /* v28 = 0x1400 */
+    sta xrec + 1
+    lda core_state + ST_COUNT
+    sta tick_index
+    jsr xrec_store
+1:  inc core_state + ST_COUNT
 rel_ret:
     rts
 
@@ -323,6 +335,10 @@ plan_done:
     rts
 
 run_ticks:
+    lda tribe
+    beq classic_ticks
+    jmp tribe_ticks
+classic_ticks:
     jsr hash_init
     jsr first_record
     lda #0
@@ -511,6 +527,7 @@ shift_term:
     sta status + 3
     rts
 
+.globl hash_init, fold, first_record, next_record, store_record, changed, remaining, requested_skill
 .section ".bss", "aw", @nobits
 .globl core_state
 core_state:

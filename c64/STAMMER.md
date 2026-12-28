@@ -1,0 +1,238 @@
+# Stammerne på C64: sådan flytter man en evne
+
+Referencen er altid pc-reglerne i `crates/l2-sim`. Målet er samme tilstand
+trin for trin, og samme faste jord.
+
+## Status
+
+- Kernen spiller alle banemål (22×84 til 82×24, 1–4 indgange).
+- Classic er uændret: `sh c64/build.sh test` 10/10 vundet, `test/m3.sh all`
+  8/8, `test/plan.sh` 10/10.
+- Flyttet som prøve: scooper (08), clubbasher (0f), fencer (1c), stomper (1d).
+- circus:4 med de fire og basher: 1500/1500 trin og samme jord.
+- Alle 120 baner, 800 trin, tildelinger kun af
+  `11,12,13,14,15,16,18,33,08,0f,1c,1d`: 80 af de 110 stammebaner stemmer.
+  De 30 andre: 23 fælder/objekter, 6 eksplosion, 1 jord, som pc'en ændrer via
+  objekter (bane 69). Mange baner får få eller ingen tildelinger på den måde,
+  så tallet siger mest om den fælles kerne.
+
+## Det fælles arbejde, som ikke er gjort
+
+Tag dette **før** stammerne deles ud. Det ligger i kernen, og alle har brug for det.
+
+1. **Fælder og objekter** (`core_missing` = F1): `contact` i `asm/tribe.s`
+   (`touch_object`), pc: `contact.rs` `touch_kind` (art 2, 5–12), objekternes
+   animation (som også kan ændre jorden) og tilstandene de sender figuren i.
+   Listen `ovl_objects` i overlayet er reserveret, men kernen læser den ikke.
+2. **Eksplosionens krater** for stammerne (F3): `burn_tribe` i `asm/tribe.s`.
+3. **Is** (F2): `touch_liquid`, sammen med skater (0a).
+4. **Flugt** (pc: `set_velocity`/`plan`, tilstand 0x41 m.fl.): jumper og mange
+   andre bygger på den. Lav den sammen med jumper som resident kode eller i
+   `lib/`.
+5. **view.c `takes()`** kender kun Classics regler. Kernen afgør selv med
+   tabellen på `$b104` (`can_take`), men markøren kan vise forkert og afvise en
+   lovlig tildeling i spillet.
+6. **Menuen** vælger kun Classic (menu/kort laves et andet sted). Ingen
+   stammebane er prøvet i selve spillet, kun i paritetsprogrammet, og der er
+   ikke set på figurernes billeder i de nye tilstande.
+
+Kendt fra før og ikke rettet: Classic afviger fra pc'en, når flere evner
+blandes (bane 1, 3, 4, 6, 9, 10 i ovennævnte kørsel). Kernen fra før dette
+arbejde giver samme hash i samme trin. `m3.sh` prøver kun én evne ad gangen.
+
+## Opbygning
+
+| Hvor | Hvad |
+|---|---|
+| `asm/tribe.s`, `asm/tribe.inc` | banestart, tabeller, kontakt, stammernes trin, hjælpere |
+| `asm/walk.s`, `terrain.s`, `core.s` | gang/fald m.m., jord og stempler, Classics trin |
+| `skills/XX-navn.s` | én evne (XX = tilstandsnummeret i hex) |
+| `lib/navn.s` | kode, flere evner deler |
+| `tribes/<stamme>/parts` | evnerne i stammens baner, fra spildata |
+| `tribes/<stamme>/*.s` | kode, kun den stamme har |
+| `ovl/head.s`, `tail.s`, `ovl.sh`, `ovl.py` | bygger overlays |
+
+`ovl.sh` bygger ét overlay pr. stamme af filerne i `parts`, der findes. Alt
+linkes i én omgang med kernen, så overlayet kalder kernens rutiner direkte.
+`ovl.py` tager koden ud af `.elf`-filen og lægger den i hver banes REU-billede
+på `$3C000` (16 KB). Ved banestart henter `tribe_init` den ind.
+
+Et overlay hører til netop den `.prg`, det blev bygget med (et id tjekkes, F0
+ellers). **Efter `sh build.sh` skal pakken laves igen med `pack.py`.**
+
+Classic (stamme 0) har sit eget trinforløb i `core.s`. Stammerne bruger
+`tribe_ticks`. Rør ikke Classics forløb.
+
+## Sådan flytter man en evne
+
+1. Find tilstanden i `states_a.rs`/`states_b.rs` (trinnet) og i `enter.rs`
+   `start_state` (indgangen). Læs også, hvilke andre tilstande den går til.
+2. Lav `skills/XX-navn.s`. Navnet skal være det, `parts` bruger.
+3. Skriv en post pr. tilstand:
+
+```asm
+.include "layout.inc"
+.include "tribe.inc"
+
+.section ".ovl.states", "a", @progbits
+    .byte 0x1d
+    .word step1d, load_anim     /* trin, indgang (0 = behold den residente) */
+
+.section ".text", "ax", @progbits
+step1d:
+    ...
+    rts
+```
+
+4. Kør `python3 c64/test/paritet.py circus:4 --skills 1d`.
+
+Gode forbilleder: `skills/1d-stomper.s` (kortest), `08-scooper.s` (masker og
+pc-tabeller), `0f-clubbasher.s` og `1c-fencer.s` (`lib/digstep.s`).
+
+Regler:
+
+- **Ingen `.bss`** i overlayfiler. Variable lægges i `.data` (kopieres ind ved
+  banestart og er derfor nulstillet for hver bane). Data pr. lemming skal ligge
+  i `xrec` (v26–v2e, hot_x, hot_y, stat), for rutinen deles af alle lemminger.
+- Fælles kode: `/* needs: lib/navn */` i filen.
+- Banestart: `.section ".ovl.init"` + `.word rutine`. Kode hvert trin efter
+  lemmingerne, før stemplerne: `.ovl.tick`.
+- Ting, pc'en kan, men overlayet ikke kan endnu: `lda #kode; jsr missing`, så
+  paritetsprogrammet siger det i stedet for bare at afvige.
+
+### Grænsefladen til kernen
+
+Figuren, der regnes på: `px py dir state frame fall turned gone abilities
+counter` (`current`) og `v26 v28 v2a v2c v2e hot_x hot_y stat` (`xrec`).
+Ordene er 16 bit; `hot_x`/`hot_y` er fortegnsbytes.
+
+| Rutine | Gør |
+|---|---|
+| `load_anim` (A = tilstand) | skift tilstand, animation og hotspot |
+| `enter_state` (A) | pc `start_state` via tabellen; `assigned`, `ent_ok` |
+| `enter_walk`, `enter_fall` | tilbage til gang/fald |
+| `probe` | jord under figuren? (NE = ja) |
+| `up`, `down`, `beside`, `reverse`, `advance_frame` | flyt og vend |
+| `point` (A = dx, Y = dy) | `t_x/t_y` = figuren + (dx, dy) |
+| `point_dir` | som `point`, men dx spejles med retningen |
+| `solid_at` | fast jord i `t_x/t_y`? |
+| `queue_stamp` (A = maske, Y = billede) | grav med en af pc'ens masker i `t_x/t_y` |
+| `steel_table` (A/X = tabel, Y = antal) | pc `steel()`: A = 1 ved stål |
+| `steel_up` (A = k) | stål i (`t_x`, py − k)? |
+| `prog_fetch` (A/X = adresse, Y = antal) | programmets tabeller `$4000`–`$CFFF` til `prog_buf` (høj byte først) |
+| `cell_fetch`, `liquid` | cellen og væsken i `t_x/t_y` |
+
+Se kommentaren ved hver rutine for, hvad den ødelægger. Kræver en evne noget
+nyt i kernen (nye stempler, der *bygger*, skud, objekter), så lav det i `asm/`
+som en særskilt commit, ikke i et overlay. `queue_stamp` kan i dag kun slette.
+
+## Paritet
+
+```sh
+export L2_DATA=... VICE_ROMS=...
+python3 c64/test/paritet.py circus:4                    # banens evner på skift
+python3 c64/test/paritet.py circus:4 --skills 08,0f     # kun disse
+python3 c64/test/paritet.py 34 35 36 --passes 2000      # flere baner på én gang
+python3 c64/test/paritet.py circus:4 --script fil       # linjer: trin evne [lemming]
+```
+
+Melder det første trin, der afviger, felterne for de lemminger, det gælder,
+de seneste tildelinger og hvad C64'en mangler (`core_missing`). Efter sidste
+trin sammenlignes den faste jord også (hashen ser den ikke). Filer:
+`c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis programmet ikke
+når igennem. Kør ikke to `paritet.py` samtidig i samme worktree (fælles
+byggemappe); giv den i stedet flere baner.
+
+Før commit: `sh c64/build.sh test`, `c64/test/m3.sh all`, `c64/test/plan.sh`.
+I et nyt worktree mangler de ignorerede filer: `c64/trial/rust6502/build`,
+`c64/rs/src/data` og `c64/build` (spildata; må aldrig i git).
+
+## RAM
+
+| Område | Brug |
+|---|---|
+| `$0801`–`$87FF` | kernen, data, stak (ca. 1,4 KB fri) |
+| `$9000`–`$9FFF` | overlay, del 1: 4096 byte |
+| `$C480`–`$CFFF` | overlay, del 2: 2944 byte (`.ovl2.*`-sektioner) |
+
+Hver stamme har sine egne 7040 byte; `ovl.py` skriver forbruget ved hvert byg.
+De fire flyttede evner fylder tilsammen 809 byte. **Det bliver trangt:** beach
+har 27 evner, outdoor 32. Med ca. 200 byte pr. evne er det 5,4–6,4 KB, og flere
+evner er større end de fire prøver. Del kode i `lib/`, læg tabeller i REU'en
+(`prog_fetch`), og læg hele filer i del 2 (`.section ".ovl2.text"`) når del 1
+er fuld. Del 2 er ikke prøvet med indhold endnu. Kernen har næsten ingen plads
+til mere resident kode: det fælles arbejde ovenfor kræver sandsynligvis, at
+noget flyttes ud af kernen først.
+
+## Hvem bruger hvad
+
+Allerede i kernen: digger 11, climber 12, builder 13, basher 14, miner 15,
+floater 16, exploder 18 (uden stammernes krater), blocker 33.
+
+Stammens fulde liste står i `tribes/<stamme>/parts`
+(`cargo run -p l2-sim --example c64-survey` regner den ud igen).
+
+Mangler, fælles først (en evne laves **én** gang og deles):
+
+| Evne | Stammer | Baner | Hvilke (hvis få) |
+|---|---|---|---|
+| 01 jumper | 11 | 78 | |
+| 22 platformer | 11 | 57 | |
+| 03 filler | 11 | 38 | |
+| 2d roper | 11 | 31 | |
+| 06 attractor | 11 | 27 | |
+| 30 gluepourer | 11 | 22 | |
+| 04 ballooner | 10 | 18 | |
+| 07 bomber | 10 | 18 | |
+| 17 laser | 10 | 15 | |
+| 02 runner | 9 | 32 | |
+| 1f stacker | 9 | 31 | |
+| 24 flamethrower | 9 | 15 | |
+| 1a bazooker | 8 | 13 | |
+| 2e twister | 8 | 11 | |
+| 2a rockclimber | 7 | 14 | |
+| 09 hopper | 7 | 12 | |
+| 05 archer | 6 | 16 | |
+| 25 superlem | 6 | 11 | |
+| 2c shimmier | 6 | 10 | |
+| 20 polevaulter | 6 | 10 | |
+| 29 slider | 6 | 9 | |
+| 21 mortar | 6 | 8 | |
+| 2b jetpack | 6 | 7 | |
+| 0d roller | 6 | 6 | |
+| 2f sandpourer | 4 | 6 | beach, egyptian, medieval, outdoor |
+| 23 diver | 4 | 5 | beach, outdoor, space, sports |
+| 28 parachute | 4 | 5 | cavelem, egyptian, medieval, outdoor |
+| 1b spearer | 4 | 5 | medieval, outdoor, space, sports |
+| 32 hangglider | 4 | 4 | beach, cavelem, highland, outdoor |
+| 31 icaruswings | 4 | 4 | highland, medieval, outdoor, polar |
+| 0b kayaker | 3 | 5 | beach, outdoor, sports |
+| 0c swimmer | 3 | 3 | beach, egyptian, shadow |
+| 0e carpet | 3 | 3 | beach, circus, sports |
+| 19 magnoboots | 3 | 3 | polar, space, sports |
+| 10 thrower | 2 | 5 | highland, polar |
+| 26 surfer | 2 | 2 | highland, medieval |
+| 27 planter | 2 | 2 | outdoor, shadow |
+| 0a skater | 1 | 3 | polar |
+| 1e skier | 1 | 2 | polar |
+
+## Forslag til deling
+
+En agent pr. stamme giver dobbeltarbejde: næsten alle evner bruges af flere
+stammer. Del i stedet efter evnefamilie, så hver agent ejer sine
+`skills/`-filer (grupperingen er skønnet ud fra navnene, ikke koden):
+
+1. Først, én agent: fælder/objekter. Derefter eller samtidig: flugt + jumper,
+   og mere plads i kernen.
+2. Byggere: platformer, stacker, filler, gluepourer, sandpourer, planter
+   (kræver stempler, der bygger).
+3. Ødelæggere: bomber/krater, laser, flamethrower, twister.
+4. Skud og kast (efter flugt): bazooker, mortar, archer, spearer, roper, thrower.
+5. Vægge og fart: runner, rockclimber, slider, shimmier, hopper, polevaulter,
+   superlem, jetpack.
+6. Luft (efter flugt): ballooner, parachute, hangglider, icaruswings, carpet.
+7. Vand, is og resten: swimmer, kayaker, surfer, diver, skater, skier, roller,
+   magnoboots, attractor.
+
+Til sidst en agent pr. et par stammer, der spiller stammens ti baner igennem
+med `paritet.py` og retter det, der kun findes der.

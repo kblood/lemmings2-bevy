@@ -355,6 +355,11 @@ static void start_level(void)
     reu(FETCH, b, 0x7f050ul, 2);
     gold_loss = (u16)(b[0] | (u16)b[1] << 8);
     core_init(m1out);
+    if (core_missing == CORE_NO_OVERLAY) {  /* stammens kode mangler */
+        data_missing = 1;
+        state = S_MENU;
+        return;
+    }
     core_set_minutes();
     hash_on = 0;                /* hash bruges kun af paritetsproeverne */
     /* proever kan bede om flere end stammens 60 (hoejst 100) */
