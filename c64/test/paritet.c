@@ -3,7 +3,9 @@
  * REU: $5C000 u16 trin, u16 tildelinger, u16 dumptrin, u16 "faerdig";
  * $5D000 tildelinger {u16 trin, u8 lemming, u8 evne};
  * $60000 spor a 8 byte; $70000 lemmingposter i dumptrinnet og trinnet foer;
- * $80000 musen pr. trin a 8 byte {x, y, taster}; $90000 viftens styrke pr. trin. */
+ * $90000 viftens styrke pr. trin;
+ * $C0000 cyklusser pr. trin (u32);
+ * $A0000 musen og billedets sted pr. trin a 16 byte {x, y, taster, -, vx, vy}. */
 #include "core.h"
 #include "reu.h"
 
@@ -12,6 +14,22 @@ static unsigned char row[8];
 static unsigned head[4];
 static struct { unsigned pass; unsigned char lemming, skill; } give;
 unsigned char g_minutes;
+
+/* CIA2: timer B taeller underloeb af A: 32 bit cyklusser (ogsaa DMA'ens) */
+static unsigned long cycles(void)
+{
+    volatile unsigned char *cia = (volatile unsigned char *)0xdd00;
+    unsigned char hi;
+    unsigned a, b;
+    do {
+        b = (unsigned)(cia[6] | cia[7] << 8);
+        do {
+            hi = cia[5];
+            a = (unsigned)(cia[4] | hi << 8);
+        } while (hi != cia[5]);
+    } while (b != (unsigned)(cia[6] | cia[7] << 8));
+    return ~((unsigned long)b << 16 | a);
+}
 
 static void dma(unsigned char cmd, const void *c64, unsigned long at, unsigned len)
 {
@@ -27,8 +45,15 @@ static void dma(unsigned char cmd, const void *c64, unsigned long at, unsigned l
 int main(void)
 {
     unsigned i, next = 0;
+    unsigned long at, spent;
     dma(0x91, &g_minutes, 0x7f000ul, 1);
     core_init(out);
+    {
+        volatile unsigned char *cia = (volatile unsigned char *)0xdd00;
+        cia[4] = cia[5] = cia[6] = cia[7] = 0xff;
+        cia[15] = 0x51;
+        cia[14] = 0x11;
+    }
     core_set_minutes();
     hash_on = 1;
     dma(0x91, head, 0x5c000ul, sizeof head);
@@ -40,10 +65,16 @@ int main(void)
                 ++next;
             }
         }
-        dma(0x91, &kmouse_x, 0x80000ul + (unsigned long)i * 8, 2);
-        dma(0x91, &kmouse_y, 0x80002ul + (unsigned long)i * 8, 2);
-        dma(0x91, &kmouse_keys, 0x80004ul + (unsigned long)i * 8, 1);
+        at = 0xa0000ul + (unsigned long)i * 16;
+        dma(0x91, &kmouse_x, at, 2);
+        dma(0x91, &kmouse_y, at + 2, 2);
+        dma(0x91, &kmouse_keys, at + 4, 1);
+        dma(0x91, &kview_x, at + 8, 2);
+        dma(0x91, &kview_y, at + 10, 2);
+        spent = cycles();
         core_pass(out);
+        spent = cycles() - spent;
+        dma(0x90, &spent, 0xc0000ul + (unsigned long)i * 4, 4);
         dma(0x90, &fan, 0x90000ul + i, 1);
         {
             const unsigned long *s = core_status();

@@ -1,9 +1,11 @@
 #!/bin/sh
-# Stammeparitet: alle 110 stammebaner, 800 trin, med tildelinger af de flyttede
+# Stammeparitet: alle 110 stammebaner, 800 trin, med tildelinger af alle
 # evner. SKILLS og PASSES kan saettes. Kraever L2_DATA og VICE_ROMS.
 set -eu
 cd "$(dirname "$0")"
-skills=${SKILLS:-11,12,13,14,15,16,18,33,08,0f,1c,1d,01,0a,04,2b,28,32,31,0e,2d,1a,05,21,1b,10}
+# alle evner: Classics otte og hver fil i skills/
+all=11,12,13,14,15,16,18,33,$(ls ../skills/*.s | sed 's,../skills/\(..\)-.*,\1,' | tr '\n' ',')
+skills=${SKILLS:-${all%,}}
 log=${LOG:-../build/stammer.txt}
 mkdir -p ../build
 python3 paritet.py $(seq 11 120) --passes "${PASSES:-800}" --skills "$skills" > "$log" 2>&1 || true

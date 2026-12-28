@@ -31,6 +31,8 @@ const COLOUR: usize = 0x3b000;
 const ANIM_TABLE: usize = 0x5c000;
 const SPRITES: usize = 0x5c400;
 const SPRITES_END: usize = 0x7a400;
+/// Tilstandene i C64-kernen (tribe.inc NSTATES).
+const STATES: usize = 0x90;
 
 /// Colodore-paletten.
 const C64: [[u8; 3]; 16] = [
@@ -309,15 +311,15 @@ fn main() {
         let mut next_frames = walk.len() * 64;
         put(&mut reu, 0, walk, 16);
         // Tilstandene og deres haandtag staar i tabellen over animationer.
-        let mut seen = [false; 128];
+        let mut seen = [false; STATES];
         seen[0] = true;
         // C64-kernens egne tilstande foerst; resten til der ikke er mere plads.
         const FIRST: [u32; 17] = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x33, 0x40, 0x5d, 0x6b, 0x7b, 0x7d, 1, 3, 4];
-        for i in FIRST.into_iter().chain(1..126) {
+        for i in FIRST.into_iter().chain(1..STATES as u32) {
             let t = 0xb54c + i * 20;
             let [hx, hy] = [2, 4].map(|k| s.m.w(t + k) as i32);
-            let state = s.m.w(t + 14) as u16 as usize & 0x7f;
-            if std::mem::replace(&mut seen[state], true) {
+            let state = s.m.w(t + 14) as u16 as usize;
+            if state >= STATES || std::mem::replace(&mut seen[state], true) {
                 continue;
             }
             let Some(anim) = art.lemmings.get(state) else { continue };
@@ -325,6 +327,7 @@ fn main() {
                 .map(|f| sprite(&window(f.w, &f.px, hx + 12, hy + 18)))
                 .collect();
             if frames.len() * 64 > SPRITES_END - SPRITES - next_frames {
+                println!("bane {n}: ikke plads til tilstand {state:#x}");
                 continue;
             }
             next_frames += frames.len() * 64;

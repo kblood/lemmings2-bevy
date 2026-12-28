@@ -79,7 +79,7 @@ fn main() {
     };
 
     let (mut trace, mut lems, mut script) = (String::new(), Vec::new(), Vec::new());
-    let (mut mouse, mut mice, mut fans) = (None, Vec::new(), Vec::new());
+    let (mut mouse, mut mice, mut fans) = (None::<(i16, i16, u8)>, Vec::new(), Vec::new());
     let mut given = 0;
     for i in 0..passes {
         // Evnen gives efter trinnene: se paa en kopi, hvem der kan faa den der.
@@ -113,11 +113,13 @@ fn main() {
             input.key = ((keys & 2 != 0) != (s.mode == Mode::Fan)).then_some(Button::Fan);
             // et klik paa en figur maa ikke give den en evne: det goer spillet selv
             s.counts = [0; 8];
-            mice.extend_from_slice(&x.to_le_bytes());
-            mice.extend_from_slice(&y.to_le_bytes());
-            mice.extend_from_slice(&[keys, 0, 0, 0]);
-        } else {
-            mice.extend_from_slice(&[0; 8]);
+        }
+        // Pr. trin 16 byte til C64'en: musens sted i banen, taster og billedets sted.
+        // Uden en mus staar pc'ens paa billedets oeverste venstre hjoerne.
+        let view = input.view.unwrap_or(s.scroll);
+        let (x, y, keys) = mouse.unwrap_or((view.0 + 16, view.1 + 16, 0));
+        for v in [x, y, keys as i16, 0, view.0, view.1, 0, 0] {
+            mice.extend_from_slice(&v.to_le_bytes());
         }
         if let Some((skill, lemming)) = wanted {
             let lemming = lemming.or_else(|| {

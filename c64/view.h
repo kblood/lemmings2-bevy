@@ -6,7 +6,7 @@
 /* Panelets knapper, som pc'ens: otte evner og fire knapper yderst til hoejre. */
 enum { HIT_NONE = -1, HIT_PAUSE = 8, HIT_NUKE, HIT_FAN, HIT_FAST };
 /* Linjen over panelet viser tal eller et af disse ord. */
-enum { SAY_NOTHING, SAY_PAUSE, SAY_NUKE };
+enum { SAY_NOTHING, SAY_PAUSE, SAY_NUKE, SAY_FAN };
 
 /* Henter banens spilskaerm og skifter til den. 0 = banefilen har ingen grafik. */
 uint8_t view_start(void);
@@ -25,6 +25,8 @@ int view_pick(uint16_t x, uint8_t y, uint8_t skill, uint8_t *can);
 /* Panelets knap under skaermpunktet. */
 int view_button(uint16_t x, uint8_t y);
 uint8_t view_skill(uint8_t slot);
+/* Skaermens oeverste venstre hjoerne i banens punkter. */
+void view_origin(int *x, int *y);
 /* Traekker en evne fra lageret. 0 = der er ikke flere. */
 uint8_t view_take(uint8_t skill);
 void view_off(uint8_t d011, uint8_t d016);

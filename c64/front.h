@@ -14,6 +14,7 @@
 #define IN_PAUSE  0x0020
 #define IN_AGAIN  0x0040
 #define IN_MENU   0x0080
+#define IN_FAN    0x0100         /* F: viften (kun i spillet) */
 
 /* Saettes, naar kortet vises efter at alle 120 baner er vundet med guld: main.c
    spiller saa slutmelodien. Originalen starter her sin slutsekvens ($1721c),
