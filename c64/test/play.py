@@ -4,7 +4,8 @@ skaermbillede. Kraever ./build.sh script og en reu<N>.reu med grafik.
   python3 test/play.py <skud.png> <billeder> [--bane N] [--antal N] [--menu] [tid:stilling ...]
 Et tryk paa fire (efter ca. billede 300, naar menuen er hentet) starter banen.
 tid er i skaermbilleder (50 pr. sekund); stilling er bogstaver af
-u d l r f (fire), eller - for slip."""
+u d l r f (fire), eller - for slip. tid:gP.L giver lemming L evnen paa plads P
+(0-7) uden at sigte."""
 import os, subprocess, sys, tempfile
 
 args = sys.argv[1:]
@@ -39,8 +40,13 @@ with tempfile.TemporaryDirectory() as tmp:
 table = bytearray()
 for step in steps:
     at, what = step.split(":")
-    bits = sum({"u": 1, "d": 2, "l": 4, "r": 8, "f": 16}.get(c, 0) for c in what)
-    table += int(at).to_bytes(2, "little") + bytes([bits, 0])
+    arg = 0
+    if what.startswith("g"):
+        slot, lemming = (int(x) for x in what[1:].split("."))
+        bits, arg = 0x80, lemming << 3 | slot
+    else:
+        bits = sum({"u": 1, "d": 2, "l": 4, "r": 8, "f": 16}.get(c, 0) for c in what)
+    table += int(at).to_bytes(2, "little") + bytes([bits, arg])
 table += b"\xff\xff\x00\x00"
 image[0x7f800:0x7f800 + len(table)] = table
 with tempfile.NamedTemporaryFile(suffix=".reu", delete=False) as f:

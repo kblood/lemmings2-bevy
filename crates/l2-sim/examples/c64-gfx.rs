@@ -239,7 +239,19 @@ fn main() {
         let colours = s.a.style.colours;
         let px: Vec<[f32; 3]> = img.iter().map(|&v| rgb(colours[v as usize])).collect();
         let lemming = [1, 2, 3].map(|i| near(rgb(colours[i])) as u8);
-        let (mc, bg) = convert(&px, w, h, None, Some(lemming.map(usize::from)));
+        let (mut mc, bg) = convert(&px, w, h, None, Some(lemming.map(usize::from)));
+        // En figurfarve magen til baggrunden ville ikke kunne ses (skyggestammen).
+        let mut lemming = lemming;
+        if lemming.contains(&(bg as u8)) {
+            for (i, c) in lemming.iter_mut().enumerate() {
+                if *c == bg as u8 {
+                    let p = lab(rgb(colours[i + 1]));
+                    let d = |c: usize| dist(p, lab(C64[c].map(f32::from)));
+                    *c = (0..16).filter(|&c| c != bg).min_by(|&a, &b| d(a).total_cmp(&d(b))).unwrap() as u8;
+                }
+            }
+            mc = convert(&px, w, h, Some(bg), Some(lemming.map(usize::from))).0;
+        }
         assert!(mc.bitmap.len() <= SCREEN - BITMAP);
 
         // Panelet: de nederste 40 linjer af pc'ens skaerm; linjen med tekst
@@ -315,7 +327,11 @@ fn main() {
         seen[0] = true;
         // C64-kernens egne tilstande foerst; resten til der ikke er mere plads.
         const FIRST: [u32; 17] = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x33, 0x40, 0x5d, 0x6b, 0x7b, 0x7d, 1, 3, 4];
-        for i in FIRST.into_iter().chain(1..STATES as u32) {
+        // Saa de tilstande, banens kode har (evnerne og det faelles), og til sidst resten.
+        let own = own_states(&skills.map(|s| s as u8));
+        let entry = |state: usize| (1..STATES as u32).find(|i| s.m.w(0xb54c + i * 20 + 14) as u16 as usize == state);
+        let order: Vec<u32> = FIRST.into_iter().chain(own.iter().copied().filter_map(entry)).chain(1..STATES as u32).collect();
+        for i in order {
             let t = 0xb54c + i * 20;
             let [hx, hy] = [2, 4].map(|k| s.m.w(t + k) as i32);
             let state = s.m.w(t + 14) as u16 as usize;
@@ -327,7 +343,10 @@ fn main() {
                 .map(|f| sprite(&window(f.w, &f.px, hx + 12, hy + 18)))
                 .collect();
             if frames.len() * 64 > SPRITES_END - SPRITES - next_frames {
-                println!("bane {n}: ikke plads til tilstand {state:#x}");
+                // de andre kommer banens kode ikke i
+                if own.contains(&state) {
+                    println!("bane {n}: ikke plads til tilstand {state:#x}");
+                }
                 continue;
             }
             next_frames += frames.len() * 64;
@@ -356,4 +375,46 @@ fn main() {
             enc.write_header().unwrap().write_image_data(&out).unwrap();
         }
     }
+}
+
+/// Tilstandene, som banens kode paa C64 har en rutine til: `.byte 0xNN` med
+/// `.word` efter i kernen, `common/` og evnernes filer (med deres `needs:`).
+fn own_states(skills: &[u8]) -> Vec<usize> {
+    let c64 = std::path::Path::new("c64");
+    let names = |dir: &str| -> Vec<String> {
+        let mut all: Vec<String> = std::fs::read_dir(c64.join(dir)).unwrap()
+            .filter_map(|e| e.unwrap().file_name().into_string().unwrap().strip_suffix(".s").map(|n| format!("{dir}/{n}")))
+            .collect();
+        all.sort();
+        all
+    };
+    let mut files: Vec<String> = vec!["asm/tribe".into()];
+    for id in skills {
+        files.extend(names("skills").into_iter().filter(|n| n.starts_with(&format!("skills/{id:02x}-"))));
+    }
+    files.extend(names("common"));
+    let mut states = Vec::new();
+    let mut at = 0;
+    while at < files.len() {
+        let text = std::fs::read_to_string(c64.join(format!("{}.s", files[at]))).unwrap();
+        for line in text.lines() {
+            if let Some(list) = line.strip_prefix("/* needs: ").and_then(|l| l.strip_suffix(" */")) {
+                for n in list.split([' ', ',']).filter(|n| !n.is_empty()) {
+                    if !files.iter().any(|f| f == n) {
+                        files.push(n.into());
+                    }
+                }
+            }
+        }
+        let code: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        for pair in code.windows(2) {
+            if let Some(n) = pair[0].strip_prefix(".byte 0x").and_then(|n| usize::from_str_radix(n, 16).ok()) {
+                if pair[1].starts_with(".word") && !states.contains(&n) {
+                    states.push(n);
+                }
+            }
+        }
+        at += 1;
+    }
+    states
 }

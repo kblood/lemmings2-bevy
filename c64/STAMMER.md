@@ -5,23 +5,25 @@ trin for trin, og samme faste jord.
 
 ## Status
 
+- Alle evner er flyttet, og alle tolv stammer kan vælges i menuen.
 - Kernen spiller alle banemål (22×84 til 82×24, 1–4 indgange).
 - Classic: `sh c64/build.sh test` 10/10 vundet, `test/m3.sh all` 8/8,
-  `test/plan.sh` 10/10, og med evnerne blandet `test/blandet.sh` 10/10 (3000 trin
-  og samme jord).
-- Flyttet: jumper (01), scooper (08), skater (0a), clubbasher (0f), fencer (1c),
-  stomper (1d) og det fælles grundlag nedenfor.
-- Alle 110 stammebaner, 800 trin, tildelinger kun af
-  `11,12,13,14,15,16,18,33,08,0f,1c,1d,01,0a`: 108 stemmer (før 80). De to andre:
-  bane 69 (pc'en ændrer jorden gennem en objektanimation) og 108 (gynger).
-- Samme kørsel med 2500 trin: 106 stemmer. Ud over de to: bane 55 og 95, hvor en
-  figur fanger en gynge.
+  `test/plan.sh` 10/10, `test/blandet.sh` 10/10 (3000 trin, samme figurer og
+  jord; på bane 7 står ét animationsord i en objektpost stille på C64).
+- `test/stammer.sh` (110 baner, 800 trin, alle evner på skift): 110/110 både
+  uden og med `PARITET_MUS=1`.
 
-Med en mus, der selv flytter sig (`--mus`), stemmer 107 af de 110 ved 800 trin:
-bane 95 fanger da en figur i en gynge allerede i trin 753.
+## Mangler i spillet
 
-Mange baner får få tildelinger på den måde, og fælder prøves kun, hvor figurerne
-går i dem af sig selv. Tallet siger mest om den fælles kerne.
+- Objekter (udgange, klapper, fælder) står stille; gynger og kanoner flytter
+  sig i reglerne, men ikke på skærmen.
+- Skud, reb, stang, stråler, flammer, eksplosioner, dråber og sprøjt i flugten
+  tegnes ikke; det, der sætter sig i jorden, tegnes.
+- Ballon, faldskærm, røg og andet tilbehør ved siden af figuren tegnes ikke.
+- Evnenavne afkortes til 10 tegn ("FLAME THRO").
+- Ved 1 MHz sakker tunge baner bagud (se "Kodestykker").
+- Uden Command Interface (VICE) har menuen kun Classic-banerne og den valgte.
+- Ikke prøvet på rigtig maskine efter dette.
 
 ## Det fælles grundlag
 

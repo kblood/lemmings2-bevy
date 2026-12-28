@@ -436,7 +436,8 @@ u8 view_start(void)
         fetch(screen_at[i] + VIEW_ROWS * 40, R_PANEL_SCREEN, 5 * 40);
     }
     fetch(COLOUR + VIEW_ROWS * 40, R_PANEL_COLOUR, 5 * 40);
-    for (i = 0; i < 8; ++i) number((u8)(i * 4 + 1), 21, head.counts[i], 2);
+    for (i = 0; i < 8; ++i)
+        if (head.skills[i]) number((u8)(i * 4 + 1), 21, head.counts[i], 2);
     cursor_shapes();
     P8(0xD027) = 1;
     P8(0xD017) = 0; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;

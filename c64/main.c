@@ -104,7 +104,8 @@ static u8 copy_level(u8 level)
     static u8 b[4];
     u32 from = VICE_LEVELS + level * LEVEL_BYTES, o;
     reu(FETCH, b, from + 0x30000ul, 4);
-    if (memcmp(b, "L2GF", 4)) {
+    /* kun Classic-banerne ligger paa VICE_LEVELS; laengere oppe er der andet */
+    if (level >= 10 || memcmp(b, "L2GF", 4)) {
         reu(FETCH, b, 0x7f053ul, 2);
         return (u8)(b[0] != 0xB5 || b[1] == level);
     }
@@ -242,6 +243,7 @@ static void frame_timer(u8 pal)
 /* ---------- joystick port 2 og tastatur ---------- */
 #ifdef SCRIPT
 static u16 script_zero;      /* tabellens tider taeller fra banens start */
+static u8 script_give;       /* 1 + (lemming << 3 | evnens plads) fra tabellen */
 #endif
 
 static u8 mouse_held;       /* musens venstre knap er nede */
@@ -281,6 +283,10 @@ static u16 read_input(void)
         reu(FETCH, row, 0x7f800ul + (u32)at * 4, 4);
         if ((u16)(frame_count() - script_zero) >= (row[0] | (u16)row[1] << 8)) {
             held = row[2];
+            if (held & 0x80) {          /* byte 3: giv en evne uden at sigte */
+                script_give = (u8)(row[3] + 1);
+                held = 0;
+            }
             ++at;
         }
         joy = held;
@@ -485,6 +491,19 @@ static u8 control(u16 held, u16 pressed, u8 frames)
     }
 
     if (key_skill) skill = view_skill((u8)(key_skill - 1));
+#ifdef SCRIPT
+    if (script_give && !pending) {
+        u8 g = (u8)(script_give - 1);
+        script_give = 0;
+        skill = view_skill((u8)(g & 7));
+        if (view_take(skill)) {
+            core_give((u8)(g >> 3), skill);
+            pending = 1;
+            sel_sent = skill;
+            ++gives;
+        }
+    }
+#endif
     if (pressed & IN_PAUSE) paused ^= 1;
     if (pressed & IN_FAN && tribe) fan_mode ^= 1;
     target = view_pick(curx, cury, skill, &can);
