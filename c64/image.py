@@ -6,8 +6,10 @@
   $100000   skaermbillederne (build/front.bin)
   $5F0000   fremgangen (build/lemmings2.sav, hvis den findes)
   $600000   Classic-banerne, 512 KB hver, saa menuen kan skifte bane
+  $C00000   introen med de faste farver (build/intro.bin), kun med --intro
 
-  image.py BANE(0-119) UD [--uden-baner]     lav billedet
+  image.py BANE(0-119) UD [--uden-baner] [--intro]     lav billedet (--intro: spil introen
+                                             foerst og aabn hovedmenuen)
   image.py --gem BILLEDE                     skriv fremgangen tilbage til build/lemmings2.sav
 """
 import pathlib
@@ -20,7 +22,7 @@ SIZE = 16 * 1024 * 1024
 sav = build / "lemmings2.sav"
 
 
-def image(level, classic=True):
+def image(level, classic=True, intro=False):
     out = bytearray(SIZE)
 
     def put(at, path):
@@ -41,6 +43,15 @@ def image(level, classic=True):
             if src.exists():
                 put(LEVELS + n * LEVEL, src)
                 out[LEVELS + n * LEVEL + 0x7F040] = 0
+    if intro:
+        path = build / "intro.bin"
+        if not path.exists():
+            sys.exit(f"mangler {path} (se INTRO.md)")
+        data = path.read_bytes()
+        # hoved, afspiller, lyd og de faste farver; de egne farver bruges kun med paletskift
+        end = int.from_bytes(data[16:20], "little") + int.from_bytes(data[20:24], "little")
+        out[0xC00000:0xC00000 + end] = data[:end]
+        out[0x7F053] = 0        # ingen valgt bane: hovedmenuen
     return out
 
 
@@ -52,4 +63,5 @@ if __name__ == "__main__":
         if block[:4] == b"L2S1":
             sav.write_bytes(block)
     else:
-        pathlib.Path(sys.argv[2]).write_bytes(image(int(sys.argv[1]), "--uden-baner" not in sys.argv))
+        pathlib.Path(sys.argv[2]).write_bytes(image(int(sys.argv[1]), "--uden-baner" not in sys.argv,
+                                                "--intro" in sys.argv))

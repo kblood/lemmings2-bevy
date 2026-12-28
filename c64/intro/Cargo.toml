@@ -1,0 +1,17 @@
+# Introen til C64: l2intro koeres i en lille Amiga-efterligning (ingen vindue, ingen lyd), og
+# billeder og lydkald fanges. Se ../INTRO.md. Staar uden for workspacet (kraever en 68000-kerne).
+[package]
+name = "l2-c64-intro"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+l2-data = { path = "../../crates/l2-data" }
+m68k = "0.20"
+png = "0.18"
+
+[profile.release]
+opt-level = 3
+
+[workspace]

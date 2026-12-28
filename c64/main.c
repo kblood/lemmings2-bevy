@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include "front.h"
 #include "uci.h"
+#include "intro/intro.h"
 #include "core.h"
 #include "reu.h"
 #include "view.h"
@@ -526,6 +527,9 @@ int main(void)
         puts("mangler skaermbillederne (front.bin)\ni reu'en. se c64/lagring.md.");
         for (;;) ;
     }
+#if !defined(AUTOTEST) && !defined(SCRIPT)
+    intro_run(pak_path);        /* springes over med fire eller RETURN (intro/) */
+#endif
     front_show();
     front_open(-1);
     /* uden Command Interface (VICE) ligger kun nogle baner i REU'en; startprogrammet
