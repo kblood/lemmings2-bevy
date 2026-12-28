@@ -299,7 +299,7 @@ egne nye filer i `lib/` og `common/`, og ingen anden gruppe retter i dem.
 
 | Gruppe | Evner | Egne fælles filer | Kræver |
 |---|---|---|---|
-| A. Byggere | 22 platformer, 1f stacker, 03 filler, 2f sandpourer, 30 gluepourer, 27 planter | `lib/pour.s`, `common/pourer.s` (link-art 13) | stempler, der tegner: **ejer `asm/terrain.s`** |
+| A. Byggere (**flyttet** 28/12) | 22 platformer, 1f stacker, 03 filler, 2f sandpourer, 30 gluepourer, 27 planter | `lib/pour.s` (dråber i REU `$5B000`, reglerne som koder på `$5BA00`). Hælderen (link-art 13) er ikke lavet: den tændes kun af en kontakt, som gruppe G mangler. Faldende dråber tegnes ikke | **ejer `asm/terrain.s`**: maskerne 13–15 tegner (`image.rs`), `pour_pixel` |
 | B. Ødelæggere | 07 bomber, 17 laser, 24 flamethrower, 2e twister | `common/crater.s`, `lib/beam.s` | kun det, der findes |
 | C. Skud og reb | 1a bazooker, 21 mortar, 05 archer, 1b spearer, 10 thrower, 2d roper | `lib/shot.s`, `lib/rope.s` | museinput i paritetsprøven; løbet fra D til 10/1b |
 | D. Fart og vægge | 02 runner, 20 polevaulter, 09 hopper, 2a rockclimber, 29 slider, 2c shimmier | `lib/run.s` (`follow_ground`) | det, der findes |
