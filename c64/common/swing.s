@@ -5,7 +5,7 @@
  * skrives ogsaa i objektets dele.
  * Ikke med: viften (swing_wide). */
 /* kun: 14 */
-/* needs: lib/click */
+/* needs: lib/click, lib/wind */
 .include "layout.inc"
 .include "tribe.inc"
 .zeropage __rc4
@@ -172,13 +172,33 @@ link_addr:
     sta reu_addr+1
     rts
 
-/* A = hvor vidt den skal svinge (pc run_swings): vinden er ikke med endnu */
+/* A = hvor vidt den skal svinge (pc run_swings): min(vind vandret >> 3, $43)
+ * + 4 i gyngens ophaeng. px/py maa bruges: figurerne hentes bagefter. */
 swing_wide:
-    lda fan
-    beq 1f
-    lda #MISSING_OBJECT
-    jsr missing
-1:  lda #4
+    lda sh
+    sta px
+    lda sh+1
+    sta px+1
+    lda sh+2
+    sta py
+    lda sh+3
+    sta py+1
+    lda #0x26
+    jsr wind
+    lda w_x+1
+    ldx #3
+1:  lsr
+    ror w_x
+    dex
+    bne 1b
+    cmp #0
+    bne 2f
+    lda w_x
+    cmp #0x43
+    bcc 3f
+2:  lda #0x43
+3:  clc
+    adc #4
     rts
 
 /* ---------- hvert trin, foer lemmingerne ($2d34) ---------- */
