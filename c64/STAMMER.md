@@ -243,9 +243,9 @@ overlayenes assertions skrives af `ovl.py`).
 |---|---|---|
 | `$033C`–`$03FB` | kernens celletabel | |
 | `$0400`–`$07FF` | lemmingbilledernes tabel, kernens rækketabeller | KERNAL-skærm (kun fejlbeskeder ved start) |
-| `$0801`–`$5BFF` | program, data, bss og stak (ned fra `KERN` = `$5C00`) | samme |
-| `$5C00`–`$7FFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5C00`–`$87FF`) |
-| `$8000`–`$87FF` | overlay, del 3: 2048 byte | menuerne |
+| `$0801`–`$57FF` | program, data, bss og stak (ned fra `KERN` = `$5800`) | samme |
+| `$5800`–`$7BFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5800`–`$87FF`) |
+| `$7C00`–`$87FF` | overlay, del 3: 3072 byte | menuerne |
 | `$8800`–`$887F` | sigtekorn | hånden |
 | `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
 | `$8C00`–`$8FFF` | skærm A | skærm A |
@@ -256,7 +256,7 @@ overlayenes assertions skrives af `ovl.py`).
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
-Hver bane har **9085 byte** til sit overlay. I dag bruger de højst ca. 4500.
+Hver bane har **10109 byte** til sit overlay. I dag bruger de højst ca. 4500.
 
 ### Plads med de evner, der mangler
 
