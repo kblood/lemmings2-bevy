@@ -33,7 +33,7 @@ TRIBES = "classic beach cavelem circus egyptian highland medieval outdoor polar 
 SLOT, AT = 16 * 1024, 0x3C000
 # overlayets tre omraader (asm/tribe.inc): navn, adresse, stoerrelse
 REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x8000, 0x0800)]
-FIXED = (".ovl.head", ".ovl.states", ".ovl.init", ".ovl.tick", ".ovl.objects")
+FIXED = (".ovl.head", ".ovl.states", ".ovl.init", ".ovl.tick", ".ovl.input")
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos")) / "bin"
 
 

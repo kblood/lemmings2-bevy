@@ -3,11 +3,14 @@
 //! `c64-paritet BANE TRIN MAPPE [LISTE]` (bane 0-119). LISTE: linjer med
 //! `trin evne [lemming]` (evne i hex); uden den gives banens evner paa skift,
 //! eller kun dem i PARITET_SKILLS ("08,0f") af dem.
+//! Musen styres med linjer `trin mus x y [taster]`: stedet i banens punkter og
+//! 1 = venstre knap holdes, 2 = viften er valgt; det gaelder til naeste linje.
+//! Med PARITET_MUS flytter en mus sig selv rundt ved figurerne.
 #[path = "common/image.rs"]
 mod image;
 
 use l2_data::{level::Level, program::Program, source::find_folder};
-use l2_sim::{Assets, Input, Sim, terrain::PLANE};
+use l2_sim::{Assets, Button, Input, Mode, Sim, terrain::PLANE};
 use std::{fmt::Write, sync::Arc};
 
 /// Tabellen paa $b104: kan figuren i tilstanden faa evnen?
@@ -44,12 +47,25 @@ fn main() {
     let reu = image::build(&prog, &s);
     std::fs::write(out.join("level.reu"), reu).unwrap();
 
-    let list: Option<Vec<(usize, u16, Option<usize>)>> = args.get(3).map(|f| {
+    let lines: Option<Vec<Vec<String>>> = args.get(3).map(|f| {
         std::fs::read_to_string(f)
             .unwrap()
             .lines()
-            .map(|l| l.split('#').next().unwrap().split_whitespace().collect::<Vec<_>>())
+            .map(|l| l.split('#').next().unwrap().split_whitespace().map(String::from).collect::<Vec<_>>())
             .filter(|w| !w.is_empty())
+            .collect()
+    });
+    // (trin, x, y, taster)
+    let moves: Vec<(usize, i16, i16, u8)> = lines
+        .iter()
+        .flatten()
+        .filter(|w| w[1] == "mus")
+        .map(|w| (w[0].parse().unwrap(), w[2].parse().unwrap(), w[3].parse().unwrap(), w.get(4).map_or(0, |v| v.parse().unwrap())))
+        .collect();
+    let auto_mouse = std::env::var_os("PARITET_MUS").is_some();
+    let list: Option<Vec<(usize, u16, Option<usize>)>> = lines.as_ref().filter(|l| l.iter().any(|w| w[1] != "mus")).map(|l| {
+        l.iter()
+            .filter(|w| w[1] != "mus")
             .map(|w| {
                 let skill = u16::from_str_radix(w[1].trim_start_matches("0x"), 16).unwrap();
                 (w[0].parse().unwrap(), skill, w.get(2).map(|v| v.parse().unwrap()))
@@ -63,6 +79,7 @@ fn main() {
     };
 
     let (mut trace, mut lems, mut script) = (String::new(), Vec::new(), Vec::new());
+    let (mut mouse, mut mice, mut fans) = (None, Vec::new(), Vec::new());
     let mut given = 0;
     for i in 0..passes {
         // Evnen gives efter trinnene: se paa en kopi, hvem der kan faa den der.
@@ -70,11 +87,42 @@ fn main() {
             Some(list) => list.iter().find(|a| a.0 == i).map(|a| (a.1, a.2)),
             None => (i >= 60 && i % 25 == 10 && !skills.is_empty()).then(|| (skills[given % skills.len()], None)),
         };
+        if let Some(&(_, x, y, keys)) = moves.iter().rfind(|m| m.0 == i) {
+            mouse = Some((x, y, keys));
+        }
+        if auto_mouse {
+            // ved en figur, skiftevis til hoejre og venstre; viften hver anden periode
+            let here: Vec<_> = s.lems.iter().filter(|l| !l.gone()).collect();
+            if let Some(l) = here.get(i / 50 % here.len().max(1)) {
+                let fan = i % 200 >= 100;
+                let held = if fan { i % 25 < 12 } else { (18..21).contains(&(i % 25)) };
+                let dx = if i / 25 % 2 == 0 { 48 } else { -48 };
+                mouse = Some(((l.x + dx).max(0), (l.y - 24).max(0), held as u8 | (fan as u8) << 1));
+            }
+        }
         let mut input = Input::default();
+        if let Some((x, y, keys)) = mouse {
+            // Billedet flyttes, saa punktet ligger over panelet; musen gives paa skaermen.
+            let (lo, hi) = (level.min_scroll, level.max_scroll);
+            let to = |v: i16, lo: i16, hi: i16| v.min(hi).max(lo) & !15;
+            let y = y.min((hi.1 & !15) + 175);
+            let view = (to(x - 176, lo.0, hi.0), to(y - 96, lo.1, hi.1));
+            input.view = Some(view);
+            input.mouse = (x - view.0 - 16, y - view.1 - 16);
+            input.left = keys & 1 != 0;
+            input.key = ((keys & 2 != 0) != (s.mode == Mode::Fan)).then_some(Button::Fan);
+            // et klik paa en figur maa ikke give den en evne: det goer spillet selv
+            s.counts = [0; 8];
+            mice.extend_from_slice(&x.to_le_bytes());
+            mice.extend_from_slice(&y.to_le_bytes());
+            mice.extend_from_slice(&[keys, 0, 0, 0]);
+        } else {
+            mice.extend_from_slice(&[0; 8]);
+        }
         if let Some((skill, lemming)) = wanted {
             let lemming = lemming.or_else(|| {
                 let mut after = s.clone();
-                after.pass(&Input::default());
+                after.pass(&input);
                 let can: Vec<usize> = (0..after.lems.len()).filter(|&k| takes(&after, k, skill)).collect();
                 (!can.is_empty()).then(|| can[given * 7 % can.len()])
             });
@@ -88,6 +136,7 @@ fn main() {
             given += 1;
         }
         s.pass(&input);
+        fans.push(s.globals().iter().find(|g| g.0 == "fan strength").map_or(0, |g| g.1) as u8);
         let active = s.lems.iter().filter(|l| !l.gone()).count();
         writeln!(trace, "{i:4} {:08x} {active:2} {:2} {}", l2_sim::state_hash(&s), s.saved, s.over as u8).unwrap();
         lems.push(s.lems.len() as u8);
@@ -105,4 +154,6 @@ fn main() {
     std::fs::write(out.join("pc.txt"), trace).unwrap();
     std::fs::write(out.join("pc.lems"), lems).unwrap();
     std::fs::write(out.join("script.bin"), script).unwrap();
+    std::fs::write(out.join("mouse.bin"), mice).unwrap();
+    std::fs::write(out.join("pc.fan"), fans).unwrap();
 }

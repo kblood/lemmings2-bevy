@@ -62,6 +62,10 @@
 .equ MISSING_EXPLODE, 0xf3
 .equ MISSING_QUEUE, 0xf4
 
+/* mouse_keys */
+.equ MOUSE_LEFT, 1           /* venstre knap holdes */
+.equ MOUSE_FAN, 2            /* viften er valgt paa panelet */
+
 /* Masker (queue_stamp), numre som i pc'ens dig(..) */
 .equ MASK_SCOOPER, 1
 .equ MASK_CLUB, 7

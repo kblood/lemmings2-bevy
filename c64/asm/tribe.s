@@ -62,6 +62,11 @@ tribe_init:
     sta hook_explode
     lda #>no_explode
     sta hook_explode+1
+    ldx #kmouse_end-kmouse_x-1
+    lda #0
+9:  sta kmouse_x,x
+    dex
+    bpl 9b
     dma 0x91, level_header, REU_LEVEL, 20
     ldx #3
 1:  lda level_header,x
@@ -858,6 +863,7 @@ ticks_end:
     jsr run_list
 1:  jsr flush_digs
     jsr give_tribe
+    jsr take_mouse
     lda hash_on
     beq hashed
     /* hash til sidst: evnen gives efter alle trin, som paa pc'en */
@@ -873,6 +879,55 @@ ticks_end:
 hashed:
     lda #0
     sta core_state+ST_GIVE
+    rts
+
+/* Musen, efter trin og tildeling (pc: game.rs take_input, uden panelet, som
+ * spillet selv tager sig af). Viftens styrke gaelder fra naeste trin. */
+take_mouse:
+    lda kmouse_keys
+    and #MOUSE_LEFT
+    tax
+    eor kmouse_held
+    and kmouse_keys          /* kun naar den gaar ned */
+    and #MOUSE_LEFT
+    sta kmouse_click
+    stx kmouse_held
+    lda fan_on
+    beq 3f
+    /* viften: blaeses op, mens knappen holdes, og falder ellers */
+    txa
+    beq 1f
+    lda fan
+    cmp #8
+    bcs 4f
+    inc fan
+    bne 4f
+1:  lda fan
+    beq 4f
+    dec fan
+    jmp 4f
+3:  txa
+    beq 4f
+    lda core_missing        /* uden overlay er listen ikke hentet */
+    cmp #MISSING_OVERLAY
+    beq 4f
+    lda OVL1+6
+    ldx OVL1+7
+    jsr run_list
+4:  lda kmouse_keys
+    and #MOUSE_FAN
+    beq 5f
+    lda #1
+5:  cmp fan_on
+    beq 6f
+    sta fan_on
+    lda #0
+    sta fan
+6:  ldx #3
+7:  lda kmouse_x,x           /* cellen under musen ses et trin senere */
+    sta kmouse_px,x
+    dex
+    bpl 7b
     rts
 
 load_current:
@@ -1075,6 +1130,18 @@ hooks:
 hook_object: .space 2
 hook_ice: .space 2
 hook_explode: .space 2
+/* musen (core.h): x, y (banens punkter) og taster saettes foer core_pass */
+.globl kmouse_x, kmouse_y, kmouse_keys, kmouse_click, kmouse_held, kmouse_px, kmouse_py, fan_on, fan
+kmouse_x: .space 2
+kmouse_y: .space 2
+kmouse_keys: .space 1
+kmouse_click: .space 1
+kmouse_held: .space 1
+kmouse_px: .space 2
+kmouse_py: .space 2
+fan_on: .space 1
+fan: .space 1
+kmouse_end:
 .globl step_lo, step_hi
 step_lo: .space NSTATES
 step_hi: .space NSTATES

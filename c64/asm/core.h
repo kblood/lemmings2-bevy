@@ -29,6 +29,12 @@ extern unsigned char hash_on; /* 1 = compute state hash (parity tests); 0 = skip
 extern unsigned char core_missing;
 #define CORE_NO_OVERLAY 0xf0
 
+/* Musen for stammebaner: sted i banens punkter (pc: Sim::mouse) og taster
+   (1 venstre knap holdes, 2 viften er valgt). Saettes foer core_pass. */
+extern unsigned kmouse_x, kmouse_y;
+extern unsigned char kmouse_keys;
+extern unsigned char fan;     /* viftens styrke, 0-8 */
+
 /* Banens stamme (0 = Classic). */
 extern unsigned char tribe;
 /* Kan figuren i current (kopi af en post i lems) faa evnen? Tabellen $b104. */

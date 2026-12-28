@@ -5,5 +5,5 @@
     .word 0
 .section ".ovl.tick", "a", @progbits
     .word 0
-.section ".ovl.objects", "a", @progbits
-    .byte 0xff
+.section ".ovl.input", "a", @progbits
+    .word 0
