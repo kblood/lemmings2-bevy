@@ -84,7 +84,7 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 /// Kuloerens vaegt. Menuens og kortets egne farver ligger taet paa i forvejen, saa dér betyder
 /// lys og moerke mere end med C64'ens faste farver eller paa siderne.
 const CHROMA: f32 = 4.0;
-const OWN_MULTI_CHROMA: f32 = 2.0;
+const OWN_MULTI_CHROMA: f32 = 1.0;
 
 /// Hvor meget hvert kildepunkt taeller: kanter mere end flader, og sorte omrids mest.
 fn weights(rgba: &[u8]) -> Vec<f32> {
@@ -92,10 +92,13 @@ fn weights(rgba: &[u8]) -> Vec<f32> {
     (0..W * H).map(|i| {
         let (x, y) = (i % W, i / W);
         let near = [(x > 0).then(|| i - 1), (x + 1 < W).then(|| i + 1), (y > 0).then(|| i - W), (y + 1 < H).then(|| i + W)];
-        let edge = near.into_iter().flatten().map(|j| weighed(p[i], p[j], 1.0).sqrt()).fold(0.0, f32::max);
-        let w = if edge > 0.22 { 2.2 } else if edge > 0.12 { 1.45 } else { 1.0 };
-        let black = rgba[i * 4..i * 4 + 3].iter().all(|&v| v < 16);
-        if black && edge > 0.2 { w * 2.0 } else { w }
+        let (mut edge, mut lighter) = (0f32, 0f32);
+        for j in near.into_iter().flatten() {
+            edge = edge.max(weighed(p[i], p[j], 1.0).sqrt());
+            lighter = lighter.max(p[j][0] - p[i][0]);
+        }
+        let w = if edge > 0.22 { 2.2 } else if edge > 0.12 { 1.48 } else { 1.0 };
+        if p[i][0] < 0.35 && lighter > 0.2 { w * 1.8 } else { w }
     }).collect()
 }
 
@@ -234,6 +237,7 @@ fn chunky(pal: &Palette, rgba: &[u8], multi: bool) -> Chunky {
             let want = if pal.own {
                 let p = lab(src);
                 pal.c64.map(|c| pal.d(p, c))
+
             } else {
                 let (a, b) = colour(src);
                 pal.dist[if (i % w + i / w) % 2 == 0 { a } else { b } as usize]
@@ -413,13 +417,18 @@ impl Palette {
 
     /// De `n` farver foruden `fixed`, der giver mindst fejl i cellen, og fejlen.
     fn choose(&self, px: &[[f32; 16]], fixed: Option<u8>, n: usize) -> (f32, Vec<u8>) {
+        // I multicolour proeves alle farver: en, der ikke er bedst for noget punkt, kan vaere
+        // det bedste kompromis for flere.
+        if let (3, Some(bg)) = (n, fixed) {
+            return Self::triple(px, bg);
+        }
         // Kandidaterne er de farver, der passer bedst til et af punkterne (med egne farver de
         // to bedste i multicolour, for et punkt daekker to kildefarver).
         let mut used = [false; 16];
         for cost in px {
             let mut order: [u8; 16] = std::array::from_fn(|c| c as u8);
             order.sort_by(|&a, &b| cost[a as usize].total_cmp(&cost[b as usize]));
-            order[..if self.own && n == 3 { 2 } else { 1 }].iter().for_each(|&c| used[c as usize] = true);
+            order[..1].iter().for_each(|&c| used[c as usize] = true);
         }
         let used: Vec<u8> = (0..16).filter(|&c| used[c as usize] && Some(c) != fixed).collect();
         let error = |set: &[u8]| -> f32 {
@@ -435,6 +444,33 @@ impl Palette {
             let set: Vec<u8> = (0..used.len()).filter(|i| m >> i & 1 == 1).map(|i| used[i]).collect();
             (error(&set), set)
         }).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a set")
+    }
+
+    fn triple(px: &[[f32; 16]], bg: u8) -> (f32, Vec<u8>) {
+        // Fejlen pr. punkt for hver farve, naar baggrunden ogsaa kan bruges.
+        let mut m = [[0f32; 32]; 16];
+        for (i, cost) in px.iter().enumerate() {
+            for c in 0..16 {
+                m[c][i] = cost[c].min(cost[bg as usize]);
+            }
+        }
+        let others: Vec<usize> = (0..16).filter(|&c| c != bg as usize).collect();
+        let mut best = (f32::MAX, [0usize; 3]);
+        for (x, &a) in others.iter().enumerate() {
+            for (y, &b) in others.iter().enumerate().skip(x + 1) {
+                let ab: [f32; 32] = std::array::from_fn(|i| m[a][i].min(m[b][i]));
+                for &c in &others[y + 1..] {
+                    let mut sum = 0.0;
+                    for i in 0..32 {
+                        sum += ab[i].min(m[c][i]);
+                    }
+                    if sum < best.0 {
+                        best = (sum, [a, b, c]);
+                    }
+                }
+            }
+        }
+        (best.0, best.1.map(|c| c as u8).to_vec())
     }
 
     fn cell(img: &Chunky, c: usize) -> Vec<[f32; 16]> {
