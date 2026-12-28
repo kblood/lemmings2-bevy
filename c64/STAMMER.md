@@ -243,9 +243,9 @@ overlayenes assertions skrives af `ovl.py`).
 |---|---|---|
 | `$033C`–`$03FB` | kernens celletabel | |
 | `$0400`–`$07FF` | lemmingbilledernes tabel, kernens rækketabeller | KERNAL-skærm (kun fejlbeskeder ved start) |
-| `$0801`–`$5BFF` | program, data, bss og stak (ned fra `KERN` = `$5C00`) | samme |
-| `$5C00`–`$7FFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5C00`–`$87FF`) |
-| `$8000`–`$87FF` | overlay, del 3: 2048 byte | menuerne |
+| `$0801`–`$57FF` | program, data, bss og stak (ned fra `KERN` = `$5800`) | samme |
+| `$5800`–`$7BFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5800`–`$87FF`) |
+| `$7C00`–`$87FF` | overlay, del 3: 3072 byte | menuerne |
 | `$8800`–`$887F` | sigtekorn | hånden |
 | `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
 | `$8C00`–`$8FFF` | skærm A | skærm A |
@@ -256,7 +256,7 @@ overlayenes assertions skrives af `ovl.py`).
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
-Hver bane har **9085 byte** til sit overlay. I dag bruger de højst ca. 4500.
+Hver bane har **10109 byte** til sit overlay. I dag bruger de højst ca. 4500.
 
 ### Plads med de evner, der mangler
 
@@ -420,7 +420,24 @@ Ikke begyndt.
 
 #### 4. Luft og objekter
 
-Ikke begyndt.
+**Flyttet 28/12, objekter:** gynger (art 14, `common/swing.s`), kontakten (art 10,
+`obj-kontakt.s`), kanoner med musen (art 0, 1, 3, 4, `cannon.s`) og objekternes
+ændring af jorden (`redraw.s`). Alle 110 stammebaner stemmer i 2500 trin.
+
+- `objects.s` har kun det fælles; arterne 2/5, 7, 9, 10, 11 og 12 ligger i hver sin
+  `obj-*.s` med `kun:`, så en bane kun får sine egne.
+- **Hælderen:** ingen af de 120 baner har en link af art 13, så pc'ens `run_pourer`
+  kører aldrig. "Hælderen" på bane 115 er en kontakt (link-art 10).
+- Kernen har `hook_pre` (før lemmingerne), `hook_draw` (efter stemplerne),
+  `hook_catch` (i faldet og i `glide_on`) og billedudsnittet `kview_x/y`. Det sidste
+  sættes til banens start; spillet skal sætte det, før animeret jord passer under
+  scrolling.
+- REU: `$7B200` gyngernes tabeller, `$7B600`-`$7CFFF` jordens animation
+  (`image.rs`). Banebilleder og pakke skal laves forfra.
+- **Mangler:** viftens vind på gyngerne (`swing_wide` i `swing.s` melder F1, når
+  viften blæser). `paritet.c` sender ikke billedudsnittet til C64'en, så `--mus` og
+  `mus`-linjer kan afvige i jorden, når pc'en scroller. Ved et krater i stål
+  tegner pc'en også ventende celler uden for billedet; det gør C64'en ikke.
 
 **Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) og tegning af faldende dråber mangler.
 
