@@ -105,6 +105,21 @@ unsigned char uci_load_reu(unsigned long reu_addr, unsigned long len)
     return transfer(cmd, 10, 0, 0, 0);
 }
 
+unsigned char uci_create(const char *path)
+{
+    /* skriv | opret | overskriv */
+    static const unsigned char head[3] = { DOS, 0x02, 0x0E };
+    return transfer(head, 3, path, 0, 0);
+}
+
+unsigned char uci_save_reu(unsigned long reu_addr, unsigned long len)
+{
+    unsigned char cmd[10] = { DOS, 0x22 };
+    put32(cmd + 2, reu_addr);
+    put32(cmd + 6, len);
+    return transfer(cmd, 10, 0, 0, 0);
+}
+
 void uci_close(void)
 {
     static const unsigned char cmd[2] = { DOS, 0x03 };

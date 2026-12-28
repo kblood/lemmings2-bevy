@@ -11,6 +11,11 @@ use std::path::PathBuf;
 use std::process::{Child, Command};
 
 const LEVEL_BYTES: usize = 512 * 1024;
+const REU_BYTES: usize = 16 * 1024 * 1024;
+const MUSIC: usize = 0x80000;
+const MUSIC_BYTES: usize = 0x40000;
+const FRONT: usize = 0x100000;
+const CLASSIC: usize = 0x600000;
 const TRIBES: [&str; 12] = ["Classic", "Beach", "Cavelem", "Circus", "Egyptian", "Highland",
     "Medieval", "Outdoor", "Polar", "Shadow", "Space", "Sports"];
 
@@ -39,14 +44,29 @@ fn start(level: usize, hundred: bool, full: bool, mouse: bool, extra: &[String])
     if !prg.is_file() {
         return Err(format!("Mangler {}", prg.display()));
     }
-    // banen paa 0, musikken paa $80000: som ligger efter de 120 baner i pakken
-    let mut image = vec![0; 2 * LEVEL_BYTES];
+    // Som image.py: banen paa 0, musikken paa $80000, skaermbillederne paa $100000 og de ti
+    // Classic-baner paa $600000, saa spillets menu selv kan skifte bane. I pakken ligger
+    // musikken efter de 120 baner og skaermbillederne efter musikken.
+    let mut image = vec![0; REU_BYTES];
     File::open(&pak)
         .and_then(|mut f| {
-            f.seek(SeekFrom::Start((level * LEVEL_BYTES) as u64))?;
-            f.read_exact(&mut image[..LEVEL_BYTES])?;
-            f.seek(SeekFrom::Start((120 * LEVEL_BYTES) as u64))?;
-            f.read_exact(&mut image[LEVEL_BYTES..LEVEL_BYTES + 0x40000])
+            let mut read = |from: usize, to: &mut [u8]| {
+                f.seek(SeekFrom::Start(from as u64))?;
+                f.read_exact(to)
+            };
+            read(level * LEVEL_BYTES, &mut image[..LEVEL_BYTES])?;
+            read(120 * LEVEL_BYTES, &mut image[MUSIC..MUSIC + MUSIC_BYTES])?;
+            for n in 0..10 {
+                read(n * LEVEL_BYTES, &mut image[CLASSIC + n * LEVEL_BYTES..][..LEVEL_BYTES])?;
+            }
+            let at = 120 * LEVEL_BYTES + MUSIC_BYTES;
+            let mut head = [0; 8];
+            read(at, &mut head)?;
+            let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+            if &head[..4] != b"L2FE" || size > CLASSIC - FRONT {
+                return Err(std::io::Error::other("pakken har ingen skærmbilleder (kør pack.py igen)"));
+            }
+            read(at, &mut image[FRONT..FRONT + size])
         })
         .map_err(|e| format!("Kan ikke læse bane {} i {}: {e}", level + 1, pak.display()))?;
     if hundred {
@@ -67,7 +87,7 @@ fn start(level: usize, hundred: bool, full: bool, mouse: bool, extra: &[String])
             cmd.arg(option).arg(rom);
         }
     }
-    cmd.args(["-reu", "-reusize", "1024", "-reuimage"]).arg(&reu).args(["-autostartprgmode", "1"]);
+    cmd.args(["-reu", "-reusize", "16384", "-reuimage"]).arg(&reu).args(["-autostartprgmode", "1"]);
     if mouse {
         cmd.args(["-controlport1device", "3", "-mouse"]);
     }
@@ -98,7 +118,7 @@ impl App {
         match start(level, self.hundred, self.full, !self.no_mouse, &[]) {
             Ok(child) => {
                 self.running = Some(child);
-                self.message = format!("{} bane {} starter. Tryk RETURN på titelskærmen.", TRIBES[level / 10], level % 10 + 1);
+                self.message = format!("{} bane {} starter. Tryk RETURN på forhåndsvisningen.", TRIBES[level / 10], level % 10 + 1);
             }
             Err(e) => self.message = e,
         }
@@ -146,11 +166,11 @@ impl eframe::App for App {
             egui::Grid::new("keys").striped(true).show(ui, |ui| {
                 for (key, does) in [
                     ("Mus", "flyt sigtekornet; venstre knap er RETURN, højre er pause"),
-                    ("RETURN", "start / giv evnen / tryk på panelet"),
+                    ("RETURN", "vælg i menuerne / giv evnen / tryk på panelet"),
                     ("Piletaster", "flyt sigtekornet; mod kanten scroller banen"),
                     ("1-8", "vælg evne"),
                     ("Mellemrum", "pause"),
-                    ("R / M", "forfra / menu"),
+                    ("R / M", "forfra / hovedmenu"),
                 ] {
                     ui.strong(key);
                     ui.label(does);

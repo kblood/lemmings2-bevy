@@ -6,7 +6,7 @@
    Ultimate ét sted at starte, som selv sætter REU, Command Interface og turbo og henter filerne.
 2. **Menuen og kortet fra Lemmings 2: The Tribes**, med medaljerne/talismanen, der samles på tværs
    af alle stammerne. PC-udgaven har dem (`crates/l2-app`: `front.rs`, `menus.rs`, `save.rs`);
-   C64-udgaven har kun en tekstmenu.
+   Lavet 28/12 2026 i VICE (se LAGRING.md, "Menuerne"); ikke prøvet på en C64 Ultimate.
 3. **Alle de andre stammer** kan spilles, med deres musik. Gerne fordelt på en agent pr. stamme.
 4. **Introen**, helst også, men til sidst. PC-udgaven har den heller ikke.
 

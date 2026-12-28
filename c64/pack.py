@@ -6,12 +6,13 @@ Bane n ligger paa n * 512 KB, og spillet henter den direkte ind i REU'en
 saa spilleren selv spiller banen.
 Foerst: cargo run -p l2-sim --example c64-reu -- 120
       cargo run --release -p l2-sim --example c64-gfx
+      cargo run --release -p l2-app --no-default-features --example c64-front
 """
 import pathlib
 import sys
 
 build = pathlib.Path(__file__).resolve().parent / "build"
-LEVELS, SIZE = 120, 512 * 1024
+LEVELS, SIZE, MUSIC = 120, 512 * 1024, 256 * 1024
 out = build / "l2levels.pak"
 with open(out, "wb") as pak:
     for n in range(LEVELS):
@@ -29,5 +30,12 @@ with open(out, "wb") as pak:
     music = build / "music.bin"
     if not music.exists():
         sys.exit(f"mangler {music} (se MUSIK.md)")
-    pak.write(music.read_bytes())
+    data = music.read_bytes()
+    if len(data) > MUSIC:
+        sys.exit(f"{music}: {len(data)} byte, hoejst {MUSIC}")
+    pak.write(data.ljust(MUSIC, b"\0"))
+    front = build / "front.bin"
+    if not front.exists():
+        sys.exit(f"mangler {front}, koer l2-app-eksemplet c64-front")
+    pak.write(front.read_bytes())
 print(f"{out}: {LEVELS} baner, {out.stat().st_size} byte")

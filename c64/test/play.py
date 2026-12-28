@@ -2,6 +2,7 @@
 """Spiller en bane i VICE med en tabel af joystickstillinger og gemmer et
 skaermbillede. Kraever ./build.sh script og en reu<N>.reu med grafik.
   python3 test/play.py <skud.png> <billeder> [--bane N] [--antal N] [tid:stilling ...]
+To tryk paa fire (foerst efter ca. billede 300, naar menuen er hentet) starter banen.
 tid er i skaermbilleder (50 pr. sekund); stilling er bogstaver af
 u d l r f (fire), eller - for slip."""
 import os, subprocess, sys, tempfile
@@ -17,7 +18,10 @@ def opt(name, default):
 level, total = opt("--bane", 0), opt("--antal", 0)
 shot, frames, steps = args[0], int(args[1]), args[2:]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-image = bytearray(open(f"{root}/build/reu{level}.reu", "rb").read())
+sys.path.insert(0, root)
+import image as reu_image
+# banen alene: tabellen ligger i dens billede, og en kopi af banen ville overskrive den
+image = reu_image.image(level, classic=False)
 image[0x7f052] = total
 table = bytearray()
 for step in steps:
@@ -32,7 +36,7 @@ with tempfile.NamedTemporaryFile(suffix=".reu", delete=False) as f:
 cycles = 3_000_000 + frames * 19656
 env = dict(os.environ, VICE_EXTRA=f"-reuimage {f.name} -reuimagerw")
 env.setdefault("VICE_ROMS", "/tmp/c64roms")
-subprocess.run(["sh", f"{root}/test/run.sh", f"{root}/build/l2c64-script.prg", shot, str(cycles), "512"], env=env)
+subprocess.run(["sh", f"{root}/test/run.sh", f"{root}/build/l2c64-script.prg", shot, str(cycles), "16384"], env=env)
 with open(f.name, "rb") as g:
     g.seek(0x7e100)
     sb = g.read(9)

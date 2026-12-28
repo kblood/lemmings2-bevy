@@ -29,7 +29,7 @@ for f in asm/core.s asm/walk.s asm/terrain.s asm/reu.s asm/bob.s; do
 done
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=96 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -T link.ld -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s kernal.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/reu.o build/asm/bob.o uci.c trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
+    -o "$out" main.c irq.s kernal.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/reu.o build/asm/bob.o uci.c front.c trial/rust6502/build/rust/mos-c64-none/release/libl2_c64.a
 sz=$(stat -c %s "$out")
 echo "$out: $sz byte"
 # Budget: PRG kan loedes paa $1001 og holde sig under $F800: 57344 byte

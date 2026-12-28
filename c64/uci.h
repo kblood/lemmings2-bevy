@@ -12,6 +12,9 @@ unsigned char uci_command(const unsigned char *cmd, unsigned char len,
 unsigned char uci_open(const char *path); /* kun laesning */
 unsigned char uci_seek(unsigned long pos);
 unsigned char uci_load_reu(unsigned long reu_addr, unsigned long len);
+/* Opretter filen (eller overskriver den) og aabner den til skrivning. */
+unsigned char uci_create(const char *path);
+unsigned char uci_save_reu(unsigned long reu_addr, unsigned long len);
 void uci_close(void);
 
 #endif

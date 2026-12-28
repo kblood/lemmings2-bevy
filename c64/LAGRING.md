@@ -30,12 +30,15 @@ den banedata i REU'en (alle 10 baner tabte i den automatiske gennemspilning).
 
 ## Sådan virker det nu
 
-`l2levels.pak` (60 MB) er de 120 banebilleder a 512 KB i forlængelse af hinanden. Ved hver banestart åbner spillet
+`l2levels.pak` (62 MB) er de 120 banebilleder a 512 KB i forlængelse af hinanden, derefter musikken
+(256 KB) og menuernes skærmbilleder (`front.bin`, 1,7 MB). Ved hver banestart åbner spillet
 filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i REU'en (`uci.c`). Ingen pakning
 og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
 
 1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
-   (begge kræver L2_DATA), musikken med `cargo run --release -- reu` i `c64/musik/`, og til sidst
+   (begge kræver L2_DATA), skærmbillederne med
+   `cargo run --release -p l2-app --no-default-features --example c64-front` (`--png <mappe>` gemmer
+   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og til sidst
    `python3 c64/pack.py`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
    (`test/plan.sh` kalder `c64-reu`).
 2. `sh c64/build.sh`.
@@ -49,7 +52,7 @@ og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede 
 Prøver på maskinen: `C64U_HOST=<adresse> python3 c64/test/ucitest.py` (load til REU) og
 `... c64/test/u64-play.py <mappe>` (starter spillet, vælger en bane og gemmer skærmbilleder).
 
-Ikke gjort: gemte spil på SD/USB, cartridge-udgave, måling af loadtiden.
+Ikke gjort: cartridge-udgave, måling af loadtiden.
 
 ## Kilder
 
@@ -62,6 +65,39 @@ Ikke gjort: gemte spil på SD/USB, cartridge-udgave, måling af loadtiden.
 - https://downloads.commodore-international.com/documentation/changelog-1.2.1.txt
 
 Det samme i bredere form til andre spil: `bevy-retro/docs/C64-STORAGE.md`.
+
+## Menuerne
+
+Hovedmenuen, stammekortet, banens forhåndsvisning og resultatet er pc'ens skærmbilleder
+(`crates/l2-app`), regnet om til hires-bitmap (320 x 200, to farver pr. tegncelle), så teksten kan
+læses. `front.c` viser dem. Tal, medalje, pil og tekststrimler er lapper oven på skærmen; på kortet
+lægger C64'en selv talismanens stykker og stammens navn på, så de passer til fremgangen. Stykkerne
+tegnes gule, ellers forsvinder de i kortet.
+
+Markøren (to sprites) styres med mus i port 1, joystick i port 2 eller cursortasterne; fire, RETURN
+eller venstre museknap vælger. M, RUN/STOP, mellemrum eller højre museknap går til hovedmenuen. R på
+resultatet tager banen forfra. Kun Classic kan spilles; de andre stammers baner kan ses, og der står
+"IKKE SPILBAR ENDNU" (`playable()` i `front.c`). Banerne åbnes som på pc'en, og en bane starter med
+dem, der blev reddet på banen før. De fire hjørner i hovedmenuen åbner alle baner.
+
+Fremgangen (486 byte: løbende, og det, SAVE har gemt) skrives til `lemmings2.sav` ved siden af
+`l2levels.pak` efter hver vundet bane og ved SAVE/LOAD. Uden Command Interface ligger den i REU'en;
+`vice.sh` gemmer den i `build/lemmings2.sav`. **Skrivning og læsning af filen er ikke prøvet på en
+C64 Ultimate** (VICE har ikke Command Interface).
+
+| REU | indhold |
+|---|---|
+| `0x000000` | banen (se nedenfor) |
+| `0x080000` | musikken |
+| `0x100000` | `front.bin` |
+| `0x5F0000` | fremgangen |
+| `0x600000` | kun i VICE: de ti Classic-baner, som spillet kopierer til 0 ved banestart |
+
+REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
+`front.c` deler derfor overførsler ved grænserne.
+
+Ikke med: øvebanerne, kortets bevægelse (stykkerne flyver ikke ind, og landskabet står stille),
+animationen på resultatet og de danske bogstaver Æ, Ø og Å.
 
 ## Spilskærmen
 
@@ -96,7 +132,7 @@ scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
 | fire på panelet | 1-8 eller QWEASDZX | vælg evne |
 | fire på pause / hurtig | mellemrum (pause) | |
 | fire to gange på nuke | | giv op |
-| | R / M | forfra / menu |
+| | R / M | forfra / hovedmenu |
 
 ### Turbo
 
@@ -107,13 +143,16 @@ hastigheden under spil (`$D031`) og går ned på 1 MHz under indlæsning. Takten
 
 ### Spil i VICE
 
-`sh c64/vice.sh [bane]` åbner en bane (1-120) i VICE (`x64sc`) med banebilledet i REU'en. RETURN er fire, piletasterne og musen flytter. Menuen kan ikke hente en anden bane uden Command
-Interface, og der er ingen turbo, så spillet sakker bagud, når mange lemminger er ude.
+`sh c64/vice.sh [bane]` åbner forhåndsvisningen af en bane (1-120) i VICE (`x64sc`) med en REU på
+16 MB (`image.py`). RETURN er fire, piletasterne og musen flytter. Uden Command Interface har menuen
+kun Classic-banerne og den valgte, og der er ingen turbo, så spillet sakker bagud, når mange
+lemminger er ude.
 
 `startapp/` er det samme som et lille program med en knap pr. bane (`cargo build --release` i mappen;
 til Windows `--target x86_64-pc-windows-gnu`). Ved siden af programmet lægges `l2c64.prg`,
 `l2levels.pak` og eventuelt `vice/` (med `x64sc`) og `roms/`. `--start N` starter bane N uden vindue.
-Banens nummer skrives i REU `$7F053` (`$B5`, nummer), så spillets menu viser den rigtige.
+Banens nummer skrives i REU `$7F053` (`$B5`, nummer), så spillet åbner dens forhåndsvisning. Dette
+program gemmer ikke fremgangen.
 
 ### Prøver med styring
 

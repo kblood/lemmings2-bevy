@@ -54,7 +54,7 @@ static struct {
     u8 xmin, xmax, ymin, ymax;      /* scrollgraenser i celler */
     char names[8][10];
 } head;
-static u8 anims[128][4];
+#define anims ((u8 (*)[4])0xCC00)   /* 512 byte fri RAM, uden for programmet */
 static int camx, camy;
 static u8 shown;            /* 0 = A vises, 1 = B */
 static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
@@ -390,7 +390,7 @@ u8 view_start(void)
     P8(0xD011) = 0x0B; /* sort skaerm mens der hentes */
     P8(0xD015) = 0;
     tables();
-    fetch((u16)anims, R_ANIMS, sizeof anims);
+    fetch((u16)anims, R_ANIMS, 128 * 4);
     for (i = 0; i < 32; ++i, row += (u16)head.cols * 8) {
         gfx_rowlo[i] = (u8)row;
         gfx_rowhi[i] = (u8)(row >> 8);
