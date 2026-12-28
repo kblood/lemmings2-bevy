@@ -27,6 +27,10 @@ fn vice() -> PathBuf {
     if own.is_file() { own } else { name.into() }
 }
 
+fn reu_file() -> PathBuf {
+    std::env::temp_dir().join(format!("l2c64-{}.reu", std::process::id()))
+}
+
 /// Banens billede skrives til en midlertidig REU-fil, og VICE startes med den.
 fn start(level: usize, hundred: bool, full: bool, mouse: bool, extra: &[String]) -> Result<Child, String> {
     let dir = here();
@@ -51,7 +55,7 @@ fn start(level: usize, hundred: bool, full: bool, mouse: bool, extra: &[String])
     // banens nummer, saa spillets menu viser den rigtige
     image[0x7f053] = 0xB5;
     image[0x7f054] = level as u8;
-    let reu = std::env::temp_dir().join(format!("l2c64-{}.reu", std::process::id()));
+    let reu = reu_file();
     std::fs::write(&reu, image).map_err(|e| format!("Kan ikke skrive {}: {e}", reu.display()))?;
 
     let program = vice();
@@ -102,6 +106,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    // VICE har laest filen ved start
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        let _ = std::fs::remove_file(reu_file());
+    }
+
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Lemmings 2 på C64");
@@ -161,7 +170,11 @@ fn main() {
     if args.first().is_some_and(|a| a == "--start") {
         let level = args.get(1).and_then(|a| a.parse::<usize>().ok()).filter(|n| (1..=120).contains(n)).unwrap_or(1);
         match start(level - 1, false, false, true, args.get(2..).unwrap_or(&[])) {
-            Ok(mut child) => std::process::exit(child.wait().ok().and_then(|s| s.code()).unwrap_or(1)),
+            Ok(mut child) => {
+                let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
+                let _ = std::fs::remove_file(reu_file());
+                std::process::exit(code)
+            }
             Err(e) => {
                 eprintln!("{e}");
                 std::process::exit(2);
