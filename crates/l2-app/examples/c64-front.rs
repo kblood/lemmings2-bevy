@@ -70,10 +70,33 @@ fn lab(c: [u8; 3]) -> [f32; 3] {
     ]
 }
 
-/// Kuloeren vejer tungere end lysheden.
-fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
+/// Afstand, hvor kuloeren vejer `chroma` gange lysheden.
+fn weighed(a: [f32; 3], b: [f32; 3], chroma: f32) -> f32 {
     let d = [0, 1, 2].map(|i| (a[i] - b[i]) * (a[i] - b[i]));
-    d[0] + 4.0 * (d[1] + d[2])
+    d[0] + chroma * (d[1] + d[2])
+}
+
+/// Med C64'ens faste farver vejer kuloeren tungt, ellers bliver farverne til graat.
+fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
+    weighed(a, b, CHROMA)
+}
+
+/// Kuloerens vaegt. Menuens og kortets egne farver ligger taet paa i forvejen, saa dér betyder
+/// lys og moerke mere end med C64'ens faste farver eller paa siderne.
+const CHROMA: f32 = 4.0;
+const OWN_MULTI_CHROMA: f32 = 2.0;
+
+/// Hvor meget hvert kildepunkt taeller: kanter mere end flader, og sorte omrids mest.
+fn weights(rgba: &[u8]) -> Vec<f32> {
+    let p: Vec<[f32; 3]> = rgba.chunks(4).map(|c| lab([c[0], c[1], c[2]])).collect();
+    (0..W * H).map(|i| {
+        let (x, y) = (i % W, i / W);
+        let near = [(x > 0).then(|| i - 1), (x + 1 < W).then(|| i + 1), (y > 0).then(|| i - W), (y + 1 < H).then(|| i + W)];
+        let edge = near.into_iter().flatten().map(|j| weighed(p[i], p[j], 1.0).sqrt()).fold(0.0, f32::max);
+        let w = if edge > 0.22 { 2.2 } else if edge > 0.12 { 1.45 } else { 1.0 };
+        let black = rgba[i * 4..i * 4 + 3].iter().all(|&v| v < 16);
+        if black && edge > 0.2 { w * 2.0 } else { w }
+    }).collect()
 }
 
 /// Pc'ens farve som en C64-farve eller to, der skiftes som skakbraet. Valget sker her, een
@@ -162,6 +185,24 @@ const YELLOW: [u8; 3] = [0xf0, 0xd0, 0x10];
 struct Chunky {
     w: usize,
     px: Vec<u8>,
+    /// Hvad det koster at vise hvert punkt med hver af de 16 farver.
+    cost: Vec<[f32; 16]>,
+}
+
+impl Chunky {
+    /// Et billede, der allerede er i palettens farver.
+    fn plain(pal: &Palette, w: usize, px: Vec<u8>) -> Chunky {
+        let step = (W / w) as f32;
+        let cost = px.iter().map(|&v| pal.dist[v as usize].map(|d| d * step)).collect();
+        Chunky { w, px, cost }
+    }
+
+    /// Punktet skal have farven `v`, uanset hvad billedet viser.
+    fn set(&mut self, pal: &Palette, i: usize, v: u8) {
+        let step = (W / self.w) as f32;
+        self.px[i] = v;
+        self.cost[i] = pal.dist[v as usize].map(|d| d * step);
+    }
 }
 
 fn chunky(pal: &Palette, rgba: &[u8], multi: bool) -> Chunky {
@@ -175,7 +216,36 @@ fn chunky(pal: &Palette, rgba: &[u8], multi: bool) -> Chunky {
         // I hires er der kun to farver i cellen, saa dér blandes ikke.
         if !multi { if a == 0 { b } else { a } } else if (x + y) % 2 == 0 { a } else { b }
     }).collect();
-    Chunky { w, px }
+    // I hires daekker et punkt kun eet kildepunkt, og dér gjorde reglerne skilte og dragter
+    // mattere. De bruges kun i multicolour (menu og kort).
+    if !multi {
+        return Chunky::plain(pal, w, px);
+    }
+    // Omkostningen regnes paa begge de kildepunkter, det brede punkt daekker, hver for sig, saa
+    // en tynd streg ikke forsvinder i en blandingsfarve, og kanter vejer mere end flader.
+    let weight = weights(rgba);
+    let cost = (0..w * H).map(|i| {
+        let at = i / w * W + i % w * step;
+        let mut cost = [0f32; 16];
+        for j in at..at + step {
+            let src = [rgba[j * 4], rgba[j * 4 + 1], rgba[j * 4 + 2]];
+            // Med C64'ens faste farver er maalet stadig farvetabellens (ellers bliver groent
+            // til brunt); med egne farver er det kildens egen farve.
+            let want = if pal.own {
+                let p = lab(src);
+                pal.c64.map(|c| pal.d(p, c))
+            } else {
+                let (a, b) = colour(src);
+                pal.dist[if (i % w + i / w) % 2 == 0 { a } else { b } as usize]
+            };
+            for (sum, d) in cost.iter_mut().zip(want) {
+                *sum += weight[j] * d;
+            }
+        }
+        cost
+    }).collect::<Vec<[f32; 16]>>();
+    let px = cost.iter().map(|c| (0..16).min_by(|&a, &b| c[a].total_cmp(&c[b])).expect("a colour") as u8).collect();
+    Chunky { w, px, cost }
 }
 
 /// Forhaandsvisning og resultat i hires, saa teksten kan laeses. Pc'ens stenbaggrund er
@@ -218,18 +288,18 @@ fn page(pal: &Palette, c: &Canvas, under: &[u8]) -> Chunky {
         if !bare && ART.iter().any(|&[x0, y0, x1, y1]| (x0..x1).contains(&x) && (y0..y1).contains(&y)) {
             let all: Vec<usize> = (0..64).map(at).collect();
             for (&i, v) in all.iter().zip(best_two(pal, &rgba, &all)) {
-                img.px[i] = v;
+                img.set(pal, i, v);
             }
         }
         for i in (0..64).map(at).filter(|&i| c.px.px[i] == under[i]) {
-            img.px[i] = 0;
+            img.set(pal, i, 0);
         }
         // Evneikonerne (de foerste 40 punkter) har panelets lilla korn og moerke skygger med
         // sig. I en celle med to farver vandt de over dragtens blaa, saa lemmingen blev lilla.
         for i in (0..64).map(at).filter(|&i| i % W < 40) {
             let [r, g, b] = [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]];
             if (r > b && b > g) || (r <= 70 && g < 20 && b < 20) {
-                img.px[i] = 0;
+                img.set(pal, i, 0);
             }
         }
     }
@@ -250,19 +320,24 @@ struct Palette {
     rgb: [[u8; 3]; 16],
     /// Egne farver: pc'ens farve tages som den naermeste i stedet for `colour`s tabel.
     own: bool,
+    chroma: f32,
     c64: [[f32; 3]; 16],
     dist: [[f32; 16]; 16],
 }
 
 impl Palette {
-    fn new(rgb: [[u8; 3]; 16], own: bool) -> Palette {
+    fn new(rgb: [[u8; 3]; 16], own: bool, chroma: f32) -> Palette {
         let c64 = rgb.map(lab);
-        Palette { rgb, own, c64, dist: std::array::from_fn(|a| std::array::from_fn(|b| dist(c64[a], c64[b]))) }
+        Palette { rgb, own, chroma, c64, dist: std::array::from_fn(|a| std::array::from_fn(|b| weighed(c64[a], c64[b], chroma))) }
+    }
+
+    fn d(&self, a: [f32; 3], b: [f32; 3]) -> f32 {
+        weighed(a, b, self.chroma)
     }
 
     fn near(&self, c: [u8; 3]) -> u8 {
         let p = lab(c);
-        (0..16).min_by(|&a, &b| dist(p, self.c64[a]).total_cmp(&dist(p, self.c64[b]))).expect("a colour") as u8
+        (0..16).min_by(|&a, &b| self.d(p, self.c64[a]).total_cmp(&self.d(p, self.c64[b]))).expect("a colour") as u8
     }
 
     /// Pc'ens farve som en eller to farver i paletten.
@@ -279,6 +354,7 @@ impl Palette {
     /// flyttes skiftevis til gennemsnittet af de punkter, cellerne viser med dem.
     fn fit(pictures: &[(Vec<u8>, bool)], kept: &[[u8; 3]]) -> Palette {
         let mut best: Option<(f32, Palette)> = None;
+        let chroma = if pictures.iter().all(|p| p.1) { OWN_MULTI_CHROMA } else { CHROMA };
         // To udgangspunkter: C64'ens farver og de hyppigste i billederne.
         let mut common = std::collections::HashMap::<[u8; 3], usize>::new();
         for (rgba, _) in pictures {
@@ -299,7 +375,7 @@ impl Palette {
         spread[..chosen.len()].copy_from_slice(&chosen);
         for mut start in [C64, spread] {
             start[..locked.len()].copy_from_slice(&locked);
-            let mut pal = Palette::new(start, true);
+            let mut pal = Palette::new(start, true, chroma);
             for round in 0..8 {
                 let mut sum = [[0f64; 4]; 16];
                 let mut error = 0f32;
@@ -310,7 +386,7 @@ impl Palette {
                     for i in 0..W * H {
                         let v = shown.px[i / W * shown.w + i % W * shown.w / W] as usize;
                         let c = [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]];
-                        error += dist(lab(c), pal.c64[v]);
+                        error += pal.d(lab(c), pal.c64[v]);
                         for k in 0..3 {
                             sum[v][k] += linear(c[k]) as f64;
                         }
@@ -318,7 +394,7 @@ impl Palette {
                     }
                 }
                 if best.as_ref().is_none_or(|b| error < b.0) {
-                    best = Some((error, Palette::new(pal.rgb, true)));
+                    best = Some((error, Palette::new(pal.rgb, true, chroma)));
                 }
                 if round == 7 {
                     break;
@@ -329,42 +405,46 @@ impl Palette {
                         rgb[c] = std::array::from_fn(|k| gamma((s[k] / s[3]) as f32));
                     }
                 }
-                pal = Palette::new(rgb, true);
+                pal = Palette::new(rgb, true, chroma);
             }
         }
         best.expect("a palette").1
     }
 
     /// De `n` farver foruden `fixed`, der giver mindst fejl i cellen, og fejlen.
-    fn choose(&self, px: &[u8], fixed: Option<u8>, n: usize) -> (f32, Vec<u8>) {
-        let mut count = [0f32; 16];
-        px.iter().for_each(|&p| count[p as usize] += 1.0);
-        let used: Vec<u8> = (0..16).filter(|&c| count[c as usize] > 0.0 && Some(c) != fixed).collect();
+    fn choose(&self, px: &[[f32; 16]], fixed: Option<u8>, n: usize) -> (f32, Vec<u8>) {
+        // Kandidaterne er de farver, der passer bedst til et af punkterne (med egne farver de
+        // to bedste i multicolour, for et punkt daekker to kildefarver).
+        let mut used = [false; 16];
+        for cost in px {
+            let mut order: [u8; 16] = std::array::from_fn(|c| c as u8);
+            order.sort_by(|&a, &b| cost[a as usize].total_cmp(&cost[b as usize]));
+            order[..if self.own && n == 3 { 2 } else { 1 }].iter().for_each(|&c| used[c as usize] = true);
+        }
+        let used: Vec<u8> = (0..16).filter(|&c| used[c as usize] && Some(c) != fixed).collect();
+        let error = |set: &[u8]| -> f32 {
+            px.iter().map(|cost| set.iter().chain(&fixed).map(|&s| cost[s as usize]).fold(f32::MAX, f32::min)).sum()
+        };
         if used.len() <= n {
             let mut set = used;
             set.resize(n, 0);
-            return (0.0, set);
+            return (error(&set), set);
         }
-        let error = |set: &[u8]| -> f32 {
-            (0..16).filter(|&c| count[c] > 0.0).map(|c| {
-                count[c] * set.iter().chain(&fixed).map(|&s| self.dist[c][s as usize]).fold(f32::MAX, f32::min)
-            }).sum()
-        };
-        // Alle udvalg af n af cellens egne farver.
+        // Alle udvalg af n af kandidaterne.
         (0u32..1 << used.len()).filter(|m| m.count_ones() as usize == n).map(|m| {
             let set: Vec<u8> = (0..used.len()).filter(|i| m >> i & 1 == 1).map(|i| used[i]).collect();
             (error(&set), set)
         }).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a set")
     }
 
-    fn cell(img: &Chunky, c: usize) -> Vec<u8> {
+    fn cell(img: &Chunky, c: usize) -> Vec<[f32; 16]> {
         let cw = img.w / 40;
-        (0..8 * cw).map(|i| img.px[(c / 40 * 8 + i / cw) * img.w + c % 40 * cw + i % cw]).collect()
+        (0..8 * cw).map(|i| img.cost[(c / 40 * 8 + i / cw) * img.w + c % 40 * cw + i % cw]).collect()
     }
 
     /// Multicolour-baggrunden, der giver mindst fejl.
     fn background(&self, img: &Chunky) -> u8 {
-        let cells: Vec<Vec<u8>> = (0..1000).map(|c| Self::cell(img, c)).collect();
+        let cells: Vec<Vec<[f32; 16]>> = (0..1000).map(|c| Self::cell(img, c)).collect();
         (0..16).map(|bg| (cells.iter().map(|p| self.choose(p, Some(bg), 3).0).sum::<f32>(), bg))
             .min_by(|a, b| a.0.total_cmp(&b.0)).expect("a colour").1
     }
@@ -374,21 +454,21 @@ impl Palette {
         let mut out = Screen { multi, bg: if multi { bg } else { 0 }, bitmap: Vec::new(), screen: Vec::new(), cram: Vec::new() };
         for c in 0..1000 {
             let px = Self::cell(img, c);
-            let near = |p: u8, set: &[u8]| (0..set.len()).min_by(|&a, &b| {
-                self.dist[p as usize][set[a] as usize].total_cmp(&self.dist[p as usize][set[b] as usize])
-            }).expect("a colour") as u8;
+            let near = |p: &[f32; 16], set: &[u8]| {
+                (0..set.len()).min_by(|&a, &b| p[set[a] as usize].total_cmp(&p[set[b] as usize])).expect("a colour") as u8
+            };
             if multi {
                 let (_, s) = self.choose(&px, Some(bg), 3);
                 let set = [bg, s[0], s[1], s[2]];
                 for row in px.chunks(4) {
-                    out.bitmap.push(row.iter().fold(0, |v, &p| v << 2 | near(p, &set)));
+                    out.bitmap.push(row.iter().fold(0, |v, &p| v << 2 | near(&p, &set)));
                 }
                 out.screen.push(s[0] << 4 | s[1]);
                 out.cram.push(s[2]);
             } else {
                 let (_, s) = self.choose(&px, None, 2);
                 for row in px.chunks(8) {
-                    out.bitmap.push(row.iter().fold(0, |v, &p| v << 1 | (near(p, &s) ^ 1)));
+                    out.bitmap.push(row.iter().fold(0, |v, &p| v << 1 | (near(&p, &s) ^ 1)));
                 }
                 out.screen.push(s[0] << 4 | s[1]);
                 out.cram.push(0);
@@ -413,7 +493,7 @@ impl Palette {
                 s.screen[c] & 15
             }
         }).collect();
-        Chunky { w, px }
+        Chunky { w, px, cost: Vec::new() }
     }
 }
 
@@ -489,7 +569,7 @@ fn notice(pal: &Palette, art: &Art, (multi, bg): (bool, u8), (middle, row): (usi
     // Skriftens bund er den farve, et mellemrum er fyldt med; den og resten af raekken er sort.
     let bottom = art.panel_font[0].px[0];
     let px = if multi { W / 2 } else { W };
-    let mut img = Chunky { w: px, px: vec![0; px * H] };
+    let mut img = Chunky::plain(pal, px, vec![0; px * H]);
     for (n, line) in lines.iter().enumerate() {
         let mut c = Canvas::default();
         text::panel(art, &mut c.px, 0, 0, format!("{line:^chars$}").as_bytes());
@@ -497,7 +577,7 @@ fn notice(pal: &Palette, art: &Art, (multi, bg): (bool, u8), (middle, row): (usi
             for i in 0..chars * 8 {
                 let v = c.px.px[y / cw * W + i];
                 if v != bottom && v != 0 {
-                    img.px[((row + n * cw) * 8 + y) * px + (x + 1) * (px / 40) + i] = if pal.own { 1 } else { 15 };
+                    img.set(pal, ((row + n * cw) * 8 + y) * px + (x + 1) * (px / 40) + i, if pal.own { 1 } else { 15 });
                 }
             }
         }
@@ -742,9 +822,9 @@ fn build(src: &l2_data::source::Folder, prog: &Arc<Program>, art: &Art, pals: [&
             let mut img = page(&page_pal, &canvas, &art.menu_screen.px);
             let img_w = img.w;
             let step = W / img_w;
-            for (i, to) in img.px.iter_mut().enumerate() {
+            for i in 0..img.px.len() {
                 if (0..step).any(|p| figure.px[i / img_w * W + i % img_w * step + p] != CLEAR) {
-                    *to = page_pal.like(colour);
+                    img.set(page_pal, i, page_pal.like(colour));
                 }
             }
             let h = page_pal.encode(&img, 0);
@@ -819,7 +899,7 @@ fn main() {
     if let Some(d) = &dir {
         std::fs::create_dir_all(d).unwrap();
     }
-    let fixed = Palette::new(C64, false);
+    let fixed = Palette::new(C64, false, CHROMA);
     // Billederne, de egne paletter vaelges efter.
     let menu = vec![(menus::main(&art).rgba(), true)];
     let map = vec![(Map::default().ground(&art).rgba(), true)];
