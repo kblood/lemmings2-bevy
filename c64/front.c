@@ -88,6 +88,7 @@ static u8 hidden_ab;            /* 0 = tegn i A, 1 = tegn i B */
 static u8 hover;                /* stammen, kortet viser navnet paa */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, speed, no_data;
+uint8_t front_ending;
 static const char *sav_path;    /* lemmings2.sav ved siden af pakken */
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
@@ -208,6 +209,15 @@ static u8 done(u8 t)
     u8 i;
     for (i = 0; i < LEVELS && SAVE->now.saved[t * LEVELS + i]; ++i) ;
     return i;
+}
+
+/* originalens krav til slutningen: mindst 30 reddet og guld paa alle baner */
+static u8 all_gold(void)
+{
+    u8 i;
+    for (i = 0; i < TRIBES * LEVELS; ++i)
+        if (SAVE->now.saved[i] < 30 || SAVE->now.medal[i] != 3) return 0;
+    return 1;
 }
 
 static u8 next_of(u8 t) { return (u8)(t * LEVELS + done(t) % LEVELS); }
@@ -486,6 +496,7 @@ static void go(u8 to)
     screen = to;
     redraw = 1;
     no_data = 0;
+    front_ending = 0;
 }
 
 static void preview(u8 n)
@@ -587,7 +598,10 @@ static int click(u16 x, u8 y)
             else return -1;
         } else if (x >= 0x20 && x < 0x60) {
             /* efter sidste bane viser kortet talismanen */
-            if (res_complete || lev == LEVELS - 1) go(S_MAP);
+            if (res_complete || lev == LEVELS - 1) {
+                go(S_MAP);
+                front_ending = all_gold();
+            }
             else preview((u8)(level_no + 1));
         } else if (x >= 0x80 && x < 0xc0) preview(level_no);
         else if (x >= 0xe0 && x <= 0x120) go(S_MAIN);

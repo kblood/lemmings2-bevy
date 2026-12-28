@@ -132,41 +132,59 @@ static u8 load_level(u8 level)
 }
 
 /* ---------- musik ---------- */
-/* REU $80000: "L2MU", u16 billeder i titelmelodien, u16 i banens; melodierne
-   ligger paa +$10 og +$20000 med 16 byte pr. billede. Ligger efter banerne i
-   l2levels.pak; uden Command Interface skal den vaere lagt i REU'en. */
+/* REU $80000 (build/music.bin): "L2MU", u16 billeder i titel- og slutmelodien;
+   melodierne paa +$10 og +$20000 med 16 byte pr. billede. Stammernes tolv
+   (build/tunes.bin) har hver en plads a $18000 med "L2TU", u16 billeder og
+   registrene fra +16. Pladserne krydser ingen 512 KB-graense. I l2levels.pak
+   ligger music.bin efter banerne og tunes.bin paa TUNES_PAK; uden Command
+   Interface skal begge vaere lagt i REU'en (image.py). */
 #define MUSIC 0x80000ul
+#define TUNES_PAK 0x4840000ul
+#define TUNE_SLOT 0x18000ul
+#define TRIBES 12
+#define TITLE TRIBES            /* 0..11 er stammerne */
+#define ENDING (TRIBES + 1)
 #define SILENT 255
-static u16 tune_len[2], tune_pos;
+/* pladsernes REU-adresser / 256 */
+static const u16 tune_slot[TRIBES] = {
+    0xB000, 0xB180, 0xB300, 0xB480, 0xB600,
+    0xB800, 0xB980, 0xBB00, 0xBC80, 0xBE00,
+    0x5000, 0x5180,
+};
+static u16 title_len, ending_len, tune_len, tune_pos;
+static u32 tune_at;
 static u8 tune = SILENT;
+static u8 tune_head[8];
 
 static void music_load(void)
 {
-    static u8 head[8];
     if (uci_present() && open_pak()) {
+        u32 at = TUNES_PAK;
+        u8 i;
         if (!uci_seek(120 * LEVEL_BYTES)) uci_load_reu(MUSIC, 0x40000ul);
+        for (i = 0; i < TRIBES; ++i, at += TUNE_SLOT)
+            if (!uci_seek(at)) uci_load_reu((u32)tune_slot[i] << 8, TUNE_SLOT);
         uci_close();
     }
-    reu(FETCH, head, MUSIC, 8);
-    if (memcmp(head, "L2MU", 4)) return;
-    tune_len[0] = (u16)(head[4] | (u16)head[5] << 8);
-    tune_len[1] = (u16)(head[6] | (u16)head[7] << 8);
+    reu(FETCH, tune_head, MUSIC, 8);
+    if (memcmp(tune_head, "L2MU", 4)) return;
+    title_len = (u16)(tune_head[4] | (u16)tune_head[5] << 8);
+    ending_len = (u16)(tune_head[6] | (u16)tune_head[7] << 8);
 }
 
 static void music_fill(void)
 {
-    if (tune == SILENT || !tune_len[tune]) return;
+    if (!tune_len) return;
     for (;;) {
         u8 h = mhead;
-        u16 n = (u8)(mtail - h - 1) & 63, left = tune_len[tune] - tune_pos;
+        u16 n = (u8)(mtail - h - 1) & 63, left = tune_len - tune_pos;
         if (n < 8) return;
         if (n > 64u - h) n = 64u - h;
         if (n > left) n = left;
-        reu_set(FETCH, mring + (u16)h * 16,
-                MUSIC + (tune ? 0x20000ul : 0x10ul) + (u32)tune_pos * 16, (u16)(n * 16));
+        reu_set(FETCH, mring + (u16)h * 16, tune_at + (u32)tune_pos * 16, (u16)(n * 16));
         reu_transfer_ram();
         tune_pos += n;
-        if (tune_pos >= tune_len[tune]) tune_pos = 0;
+        if (tune_pos >= tune_len) tune_pos = 0;
         mhead = (u8)((h + n) & 63);
     }
 }
@@ -176,6 +194,20 @@ static void music_select(u8 t)
     if (t == tune) return;
     tune = t;
     tune_pos = 0;
+    tune_len = 0;               /* SILENT, eller melodien mangler */
+    if (t == TITLE) {
+        tune_at = MUSIC + 0x10ul;
+        tune_len = title_len;
+    } else if (t == ENDING) {
+        tune_at = MUSIC + 0x20000ul;
+        tune_len = ending_len;
+    } else if (t < TRIBES) {
+        tune_at = (u32)tune_slot[t] << 8;
+        reu(FETCH, tune_head, tune_at, 8);
+        if (!memcmp(tune_head, "L2TU", 4))
+            tune_len = (u16)(tune_head[4] | (u16)tune_head[5] << 8);
+        tune_at += 16;
+    }
     __asm__ volatile("sei");
     mtail = mhead;
     P8(0xD404) = 0; P8(0xD40B) = 0; P8(0xD412) = 0;
@@ -569,7 +601,7 @@ int main(void)
         mouse_live = 1;
         if (state != S_PLAY) {
             int n;
-            music_select(0);
+            music_select(front_ending ? ENDING : TITLE);
             if (!front_on) {
                 front_on = 1;
                 turbo(1);
@@ -608,7 +640,7 @@ int main(void)
             cury = 80;
             turbo(1);
             spr_on = 1;
-            music_select(1);
+            music_select(level / 10);     /* banens stamme */
             last = frame_count();
 #ifdef SCRIPT
             script_zero = last;

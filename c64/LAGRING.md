@@ -30,8 +30,9 @@ den banedata i REU'en (alle 10 baner tabte i den automatiske gennemspilning).
 
 ## Sådan virker det nu
 
-`l2levels.pak` (62 MB) er de 120 banebilleder a 512 KB i forlængelse af hinanden, derefter musikken
-(256 KB) og menuernes skærmbilleder (`front.bin`, 1,8 MB). Ved hver banestart åbner spillet
+`l2levels.pak` (77 MB) er de 120 banebilleder a 512 KB i forlængelse af hinanden, derefter titel- og
+slutmelodien (256 KB), menuernes skærmbilleder (`front.bin`, 3,5 MB), introen (`0x4040000`) og
+stammernes melodier (`0x4840000`). Ved hver banestart åbner spillet
 filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i REU'en (`uci.c`). Ingen pakning
 og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
 
@@ -110,12 +111,15 @@ C64 Ultimate** (VICE har ikke Command Interface).
 | REU | indhold |
 |---|---|
 | `0x000000` | banen (se nedenfor) |
-| `0x080000` | musikken |
+| `0x080000` | titel- og slutmelodien (`music.bin`) |
 | `0x100000` | `front.bin` |
+| `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
 | `0x5E0000`, `0x5E8000` | kernens og menuernes programkode, som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md)) |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
 | `0x600000` | kun i VICE: de ti Classic-baner, som spillet kopierer til 0 ved banestart |
+| `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
+| `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
 `front.c` deler derfor overførsler ved grænserne.

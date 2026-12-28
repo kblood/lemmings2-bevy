@@ -15,7 +15,13 @@
 #define IN_AGAIN  0x0040
 #define IN_MENU   0x0080
 
-/* REU-kortet uden for banerne (de har 0-$7FFFF, musikken $80000) */
+/* Saettes, naar kortet vises efter at alle 120 baner er vundet med guld: main.c
+   spiller saa slutmelodien. Originalen starter her sin slutsekvens ($1721c),
+   som hverken pc'en eller C64'en har. */
+extern uint8_t front_ending;
+
+/* REU-kortet uden for banerne (de har 0-$7FFFF, musikken $80000; stammernes
+   melodier $500000 og $B00000, se main.c) */
 #define FRONT_DATA  0x100000ul  /* build/front.bin (examples/c64-front.rs) */
 #define FRONT_SAVE  0x5F0000ul  /* fremgangen; lemmings2.sav paa SD/USB */
 #define FRONT_COLOR 0x5F1000ul  /* farveram til skaerm A og B, 1 KB hver */

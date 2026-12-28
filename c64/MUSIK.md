@@ -1,15 +1,41 @@
 # Musikken på C64
 
-Status 28/12 2026: titel- og menumelodien (`Maintune`) og `classic/tune` er bygget ind i spillet og
-målt i VICE og på en C64 Ultimate. De andre stammers melodier mangler.
+Status 28/12 2026: alle 14 melodier er med i spillet: titlen (`Maintune`), slutmelodien (`endtune`)
+og de tolv stammers. Hvilke registre der skrives, er prøvet i VICE. **Ingen har hørt stammernes
+numre eller slutmelodien i spillet**, og intet af det her er prøvet på en C64 Ultimate.
 
 ## I spillet
 
-`cargo run --release -- reu` i `c64/musik/` skriver `build/music.bin` (256 KB): `L2MU`, to længder i
-billeder, og registrene med 16 byte pr. billede. `pack.py` lægger den efter banerne, og spillet
-henter den til REU `$80000` ved start. `irq.s` spiller ét billede pr. rasterafbrydelse fra en ring på
-64 billeder, som hovedløkken fylder fra REU'en. Tempoet holder derfor, også når spillet har travlt.
-Lydeffekterne låner stemme 3. Højst to minutter af hver melodi er med. På NTSC går det 20 % for hurtigt.
+`cargo run --release -- reu` i `c64/musik/` skriver to filer, begge med 16 byte pr. billede:
+
+| fil | indhold | i REU'en | i `l2levels.pak` |
+|---|---|---|---|
+| `build/music.bin` (256 KB) | `L2MU`, to længder i billeder, titlen på +$10, slutmelodien på +$20000 | `$80000` | efter banerne |
+| `build/tunes.bin` (1152 KB) | 12 pladser a $18000: `L2TU`, længden, registrene på +16 | stamme 1-5 `$B00000`, 6-10 `$B80000`, 11-12 `$500000` | `0x4840000` |
+
+Pladserne er delt, så ingen melodi krydser en 512 KB-grænse, og intet af det, der lå der før, er
+flyttet. Alt hentes ved start. En bane spiller sin stammes nummer (banens nummer / 10, samme stil
+som pc'en bruger). `irq.s` spiller ét billede pr. rasterafbrydelse fra en ring på 64 billeder, som
+hovedløkken fylder fra REU'en. Tempoet holder derfor, også når spillet har travlt. Lydeffekterne
+låner stemme 3. Højst to minutter af hver melodi er med. På NTSC går det 20 % for hurtigt.
+
+### Slutmelodien
+
+Originalen henter `endtune` ét sted, sammen med `endseq.dat` (programmet på `$1721c`): når alle 120
+baner har mindst 30 reddede og guld. PC-udgaven har ikke den slutsekvens, og det har C64'en heller
+ikke. C64'en spiller derfor melodien på stammekortet, når man går videre dertil fra resultatsiden
+og kravet er opfyldt, indtil kortet forlades. Kun Classic kan spilles i dag, så det kan ikke nås i
+almindeligt spil.
+
+### Prøve
+
+    sh c64/build.sh script
+    python3 c64/test/musik.py --bane 10 400:f 420:-      # venter: titel, derefter beach
+
+`test/musik.py` logger hver skrivning til SID'en (`-sounddev dump`, uden vindue og lyd) og finder
+de billeder i `music.bin` og `tunes.bin`, der blev spillet. Banerne 1, 11 ... 111 gav hver deres
+stammes nummer. Slutmelodien er prøvet med en udgave bygget med både `-DSCRIPT` og `-DAUTOTEST`
+(banen spiller sig selv) og `--guld`: den kom på kortet, og ikke når en bane kun havde sølv.
 
 ## Udgangspunktet
 
@@ -57,5 +83,7 @@ Forskellen på VICE og maskinen er ikke undersøgt. Maskinen har ingen fysiske S
 
 ## Mangler
 
-- De andre stammers melodier (`music.bin` har plads til to).
+- At nogen lytter til numrene, i VICE og på en C64 Ultimate.
+- Målt loadtid: starten henter nu 1,2 MB mere fra pakken.
+- Originalens slutsekvens (billederne i `endseq.dat`).
 - Ikke undersøgt: at spille de rigtige samples gennem "Ultimate Audio" fra REU'en.
