@@ -51,6 +51,19 @@ def skill_name(n):
     return names[0][:-2] if names else f"tilstand {n:#04x}"
 
 
+def object_diff(c64, pc, links):
+    """Ord, der ikke er ens i de objektposter, et link peger paa (REU $40000);
+    de andre er pynt. Billedordets bit $800 (tegn igen) saetter kun pc'en."""
+    word = lambda b, a: int.from_bytes(b[a : a + 2], "little")
+    linked = {word(links, i * 6 + 2) - 0xA8FC for i in range(64) if any(links[i * 6 : i * 6 + 4])}
+    at = []
+    for i in (i for r in sorted(linked) for i in range(r, r + word(pc, r + 2), 2)):
+        a, b = (int.from_bytes(x[i:i + 2], "little") for x in (pc, c64[0x40000 : 0x40000 + len(pc)]))
+        if a != b and a & ~0x800 != b & ~0x800:
+            at.append(f"+{i:#05x}: pc {a:#06x} c64 {b:#06x}")
+    return f"{len(at)} ord; " + ", ".join(at[:10]) if at else ""
+
+
 def lemmings(blob, passes):
     at = 0
     for _ in range(passes):
@@ -120,6 +133,8 @@ def run(level, passes, script_file):
         lines.append(f"  C64 mangler fra trin {missing[0]}: {what} ({missing[1]:#04x})")
     ground = terrain_diff(out, (d / "pc.terrain").read_bytes(), image[0x7F064])
     lines_t = [f"  terraenet afviger efter trin {passes}: {ground}"] if ground else []
+    objects = object_diff(out, (d / "pc.objects").read_bytes(), image[0x41000:0x41180])
+    lines_t += [f"  objekterne afviger efter trin {passes}: {objects}"] if objects else []
     if first is None and ground:
         return False, "\n".join([f"{head}: sporet stemmer i {passes} trin"] + lines_t + lines)
     if first is None:

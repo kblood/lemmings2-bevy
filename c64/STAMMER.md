@@ -6,45 +6,57 @@ trin for trin, og samme faste jord.
 ## Status
 
 - Kernen spiller alle banemål (22×84 til 82×24, 1–4 indgange).
-- Classic er uændret: `sh c64/build.sh test` 10/10 vundet, `test/m3.sh all`
-  8/8, `test/plan.sh` 10/10.
-- Flyttet som prøve: scooper (08), clubbasher (0f), fencer (1c), stomper (1d).
-- circus:4 med de fire og basher: 1500/1500 trin og samme jord.
-- Alle 120 baner, 800 trin, tildelinger kun af
-  `11,12,13,14,15,16,18,33,08,0f,1c,1d`: 80 af de 110 stammebaner stemmer.
-  De 30 andre: 23 fælder/objekter, 6 eksplosion, 1 jord, som pc'en ændrer via
-  objekter (bane 69). Mange baner får få eller ingen tildelinger på den måde,
-  så tallet siger mest om den fælles kerne.
+- Classic: `sh c64/build.sh test` 10/10 vundet, `test/m3.sh all` 8/8,
+  `test/plan.sh` 10/10, og med evnerne blandet `test/blandet.sh` 10/10 (3000 trin
+  og samme jord).
+- Flyttet: jumper (01), scooper (08), skater (0a), clubbasher (0f), fencer (1c),
+  stomper (1d) og det fælles grundlag nedenfor.
+- Alle 110 stammebaner, 800 trin, tildelinger kun af
+  `11,12,13,14,15,16,18,33,08,0f,1c,1d,01,0a`: 108 stemmer (før 80). De to andre:
+  bane 69 (pc'en ændrer jorden gennem en objektanimation) og 108 (gynger).
+- Samme kørsel med 2500 trin: 106 stemmer. Ud over de to: bane 55 og 95, hvor en
+  figur fanger en gynge.
 
-## Det fælles arbejde, som ikke er gjort
+Mange baner får få tildelinger på den måde, og fælder prøves kun, hvor figurerne
+går i dem af sig selv. Tallet siger mest om den fælles kerne.
 
-Tag dette **før** stammerne deles ud. Det ligger i kernen, og alle har brug for det.
+## Det fælles grundlag
 
-1. **Fælder og objekter** (`core_missing` = F1): `contact` i `asm/tribe.s`
-   (`touch_object`), pc: `contact.rs` `touch_kind` (art 2, 5–12), objekternes
-   animation (som også kan ændre jorden) og tilstandene de sender figuren i.
-   Listen `ovl_objects` i overlayet er reserveret, men kernen læser den ikke.
-2. **Eksplosionens krater** for stammerne (F3): `burn_tribe` i `asm/tribe.s`.
-3. **Is** (F2): `touch_liquid`, sammen med skater (0a).
-4. **Flugt** (pc: `set_velocity`/`plan`, tilstand 0x41 m.fl.): jumper og mange
-   andre bygger på den. Lav den sammen med jumper som resident kode eller i
-   `lib/`.
-5. **view.c `takes()`** kender kun Classics regler. Kernen afgør selv med
-   tabellen på `$b104` (`can_take`), men markøren kan vise forkert og afvise en
-   lovlig tildeling i spillet.
-6. **Menuen** vælger kun Classic (menu/kort laves et andet sted);
-   `./build.sh script` åbner alle baner til `test/play.py`. circus 4 er startet,
-   givet op og startet forfra i VICE, men ingen af de nye evner er givet i selve
-   spillet, og der er ikke set på figurernes billeder i de nye tilstande.
+| Del | Hvor | pc |
+|---|---|---|
+| Flugt: `set_velocity`, `fly_on`, stød, landing, tilstand 0x41 | `asm/flight.s` (kernen) | `motion.rs`, `surface.rs`, `step.rs` |
+| Fælder og objekter: link-art 2, 5, 6, 7, 8, 9, 11, 12, deres tilstande, `run_objects` og animationens billedtællere | `common/objects.s` | `contact.rs`, `objects.rs` |
+| Eksplosionens krater og tryk | `common/crater.s` | `step.rs`, `projectile.rs` |
+| Is (og skater) | `common/ice.s`, `skills/0a-skater.s` | `surface.rs` `slide` |
+| Markørens `takes()` for stammerne | `view.c` (tabellen `$b104`) | |
 
-Classic med evnerne blandet stemmer nu også: bane 1–10, 3000 trin og samme
-jord (`test/blandet.sh`). Tre fejl lå bag:
+Alt i `common/` kommer med i alle stammers overlay (`ovl.sh`). Kontakten, lunten
+og isen kalder overlayet gennem krogene `hook_object`, `hook_explode` og
+`hook_ice`, som `.ovl.init` sætter.
 
-- tildelingen skete inde i løkken, så en ny blocker vendte dem, der stod senere
-  i listen, ét trin for tidligt (nu efter alle trin, `give_classic`);
-- Classic manglede banens venstre, øverste og højre grænse (`off_map`);
-- en klatrer, der falder fra toppen, fordi der intet er at stå på, beholder
-  originalens gamle jordpeger (`stale_dx` i `walk.s`, `enter.rs` 0x7d).
+Banebilledet har fået tre ting, som C64'en ikke kan regne ud:
+
+| REU | indhold |
+|---|---|
+| `0x53000` | de færdige kast (`$2a8c`, under tabellerne `$4000`–`$CFFF`) |
+| `0x54800` | antal billeder i hver objektdel, på pladsen (adresse − OBJECTS) / 2 |
+| `0x7a600` | animationerne for alle `$90` tilstande (før kun til `$7d`) |
+
+Objektposterne og linkene læses og ændres i `0x40000` og `0x41000`.
+**Banebilleder og pakken skal laves forfra** (`c64-reu`, `c64-gfx`, `build.sh`,
+`pack.py`).
+
+Ikke flyttet:
+
+1. **Gynger** (link-art 14, `swing.rs`, `catch()`): fanger figurer i luften.
+   Banerne med dem melder F1 fra første trin.
+2. **Kontakter** (art 10, én bane) og **hælderen** (art 13, én bane): F1.
+3. **Kanoner, der flyttes med musen** (art 0, 1, 3, 4: `touch_object`), viften og
+   alt andet, der følger musen. Paritetsprøven giver ingen museinput.
+4. **Objektanimationens ændring af jorden** (`redraw`, kun i billedudsnittet).
+5. **Spillet selv:** objekterne står stille på skærmen, `HIDDEN` skjuler ikke
+   figuren, og menuen vælger kun Classic. `./build.sh script` åbner alle baner til
+   `test/play.py`. Ingen af stammernes evner eller fælder er set i selve spillet.
 
 ## Opbygning
 
@@ -54,6 +66,8 @@ jord (`test/blandet.sh`). Tre fejl lå bag:
 | `asm/walk.s`, `terrain.s`, `core.s` | gang/fald m.m., jord og stempler, Classics trin |
 | `skills/XX-navn.s` | én evne (XX = tilstandsnummeret i hex) |
 | `lib/navn.s` | kode, flere evner deler |
+| `common/navn.s` | kode, der kommer med i alle stammers overlay |
+| `asm/flight.s` | flugt: fælles for alle stammer, ligger i kernen |
 | `tribes/<stamme>/parts` | evnerne i stammens baner, fra spildata |
 | `tribes/<stamme>/*.s` | kode, kun den stamme har |
 | `ovl/head.s`, `tail.s`, `ovl.sh`, `ovl.py` | bygger overlays |
@@ -105,6 +119,8 @@ Regler:
 - Fælles kode: `/* needs: lib/navn */` i filen.
 - Banestart: `.section ".ovl.init"` + `.word rutine`. Kode hvert trin efter
   lemmingerne, før stemplerne: `.ovl.tick`.
+- `prog_fetch` når kun `$4000`–`$CFFF`; tabeller under `$4000` skal med i
+  banebilledet for sig, som kastene på `$2a8c`.
 - Ting, pc'en kan, men overlayet ikke kan endnu: `lda #kode; jsr missing`, så
   paritetsprogrammet siger det i stedet for bare at afvige.
 
@@ -124,6 +140,13 @@ Ordene er 16 bit; `hot_x`/`hot_y` er fortegnsbytes.
 | `point` (A = dx, Y = dy) | `t_x/t_y` = figuren + (dx, dy) |
 | `point_dir` | som `point`, men dx spejles med retningen |
 | `solid_at` | fast jord i `t_x/t_y`? |
+| `set_velocity` (A = vx, X = vy) | kast figuren (derefter `enter_state` 0x41 e.l.) |
+| `fly_on`, `fly_low` (A = hovedhøjde) | et trins flugt; C = ramt, A = 1 gulv, hovedhøjden væg, `$ff` loft |
+| `finds_ground`, `land`, `land_hard`, `crash` | efter et stød |
+| `bounce` (A), `bump_head`, `back_one`, `half_v2a` | vend, stop og fald |
+| `skilled` (A = maske over `abilities`) | skift til en væg-, fald- eller skærmevne |
+| `set_throw` (A), `play` (A/X = tabel) | pc'ens færdige kast; billedliste |
+| `surface`, `slide` (`common/ice.s`) | vandoverfladen; glid på is |
 | `queue_stamp` (A = maske, Y = billede) | grav med en af pc'ens masker i `t_x/t_y` |
 | `steel_table` (A/X = tabel, Y = antal) | pc `steel()`: A = 1 ved stål |
 | `steel_up` (A = k) | stål i (`t_x`, py − k)? |
@@ -146,7 +169,8 @@ python3 c64/test/paritet.py circus:4 --script fil       # linjer: trin evne [lem
 
 Melder det første trin, der afviger, felterne for de lemminger, det gælder,
 de seneste tildelinger og hvad C64'en mangler (`core_missing`). Efter sidste
-trin sammenlignes den faste jord også (hashen ser den ikke). Filer:
+trin sammenlignes den faste jord og de linkede objektposter også (hashen ser
+ingen af dem). Filer:
 `c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis programmet ikke
 når igennem. Kør ikke to `paritet.py` samtidig i samme worktree (fælles
 byggemappe); giv den i stedet flere baner.
@@ -167,7 +191,7 @@ overlayenes assertions skrives af `ovl.sh`).
 | `$033C`–`$03FB` | kernens celletabel | |
 | `$0400`–`$07FF` | lemmingbilledernes tabel, kernens rækketabeller | KERNAL-skærm (kun fejlbeskeder ved start) |
 | `$0801`–`$5BFF` | program, data, bss og stak (ned fra `KERN` = `$5C00`) | samme |
-| `$5C00`–`$7FFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `bob`) | **menuerne** (`front.c`, `$5C00`–`$87FF`) |
+| `$5C00`–`$7FFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5C00`–`$87FF`) |
 | `$8000`–`$87FF` | overlay, del 3: 2048 byte (`.ovl3.*`) | menuerne |
 | `$8800`–`$887F` | sigtekorn | hånden |
 | `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
@@ -179,19 +203,24 @@ overlayenes assertions skrives af `ovl.sh`).
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
-Hver stamme har **9088 byte** (heraf 2 byte fyld). De fire flyttede evner fylder
-809. Beach har 27 evner, outdoor 32; med ca. 200 byte pr. evne er det 5,4–6,4 KB.
-Del 1 fyldes automatisk; læg hele filer i del 2 eller 3 med
-`.section ".ovl2.text"` / `".ovl3.text"`, når den er fuld. Alle tre dele er prøvet
-med kode i (paritet på circus 4). Del kode i `lib/`, og læg tabeller i REU'en
+Hver stamme har **9088 byte** (heraf 2 byte fyld). Fylde nu: 4294–4613 byte, heraf ca. 3200 fælles.
+Del 1 (4096) fyldes automatisk; del 2 har ca. 1490 byte fri og del 3 ca. 310
+(`.ovl2.*`, `.ovl3.*`). Del kode i `lib/`, og læg tabeller i REU'en
 (`prog_fetch`).
+
+**Pladsen rækker ikke til de største stammer, som den er delt nu.** Der er ca.
+4500 byte tilbage pr. stamme, og outdoor mangler 24 evner, beach 21; med ca.
+200 byte pr. evne er det 4,2–4,8 KB plus delte biblioteker (skud, løb, vand).
+En bane har højst otte evner, så den oplagte løsning er et overlay pr. bane i
+stedet for pr. stamme (`ovl.sh`, `ovl.py`; prg'en og kernen er uændrede). Det bør
+laves, før den første gruppe nærmer sig grænsen.
 
 Fri plads (målt 28/12, `llvm-readelf -S build/l2c64.prg.elf`):
 
 | | byte | til |
 |---|---|---|
-| program, bss og stak | ca. 4500, heraf stakken | ny resident kode og data |
-| kernens område | ca. 2000 | fælder, objekter, flugt (`.section ".text.kern"`) |
+| program, bss og stak | ca. 3100, heraf stakken | ny resident kode og data |
+| kernens område | ca. 500 | det, alle stammer bruger hvert trin |
 | menuernes område | ca. 2100 | menuerne |
 | `$DA40`–`$DAFF`, `$DF00`–`$DFFF` | 448 | tabeller (kun med `$01` = `$34`) |
 
@@ -215,7 +244,7 @@ Regler:
 ## Hvem bruger hvad
 
 Allerede i kernen: digger 11, climber 12, builder 13, basher 14, miner 15,
-floater 16, exploder 18 (uden stammernes krater), blocker 33.
+floater 16, exploder 18, blocker 33. Flyttet til overlay: 01, 08, 0a, 0f, 1c, 1d.
 
 Stammens fulde liste står i `tribes/<stamme>/parts`
 (`cargo run -p l2-sim --example c64-survey` regner den ud igen).
@@ -224,7 +253,6 @@ Mangler, fælles først (en evne laves **én** gang og deles):
 
 | Evne | Stammer | Baner | Hvilke (hvis få) |
 |---|---|---|---|
-| 01 jumper | 11 | 78 | |
 | 22 platformer | 11 | 57 | |
 | 03 filler | 11 | 38 | |
 | 2d roper | 11 | 31 | |
@@ -261,7 +289,6 @@ Mangler, fælles først (en evne laves **én** gang og deles):
 | 10 thrower | 2 | 5 | highland, polar |
 | 26 surfer | 2 | 2 | highland, medieval |
 | 27 planter | 2 | 2 | outdoor, shadow |
-| 0a skater | 1 | 3 | polar |
 | 1e skier | 1 | 2 | polar |
 
 ## Forslag til deling

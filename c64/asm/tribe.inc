@@ -17,7 +17,10 @@
 /* REU (crates/l2-sim/examples/common/image.rs skriver banens data) */
 .equ REU_OVERLAY, 0x3c000   /* 16 KB: "L2OV"-hoved og stammens kode */
 .equ REU_PROG,    0x4a000   /* programmets tabeller, adresse $4000-$CFFF */
+.equ REU_THROWS,  0x53000   /* pc'ens faerdige kast ($2a8c), hoej byte foerst */
 .equ REU_XREC,    0x54000   /* 16 byte pr. lemming */
+.equ REU_PARTFRAMES, 0x54800 /* antal billeder pr. objektdel, (adresse - OBJECTS) / 2 */
+.equ REU_OBJECTS, 0x40000   /* objektposterne og linkene (mem.rs OBJECTS, LINKS) */
 .equ REU_CELLS,   0x55000   /* banens celler, 4 byte */
 .equ REU_MASKFIRST, 0x56f80 /* 16 byte: maskens foerste billede */
 .equ REU_MASKS,   0x57000   /* 128 byte pr. maskebillede */

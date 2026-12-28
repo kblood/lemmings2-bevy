@@ -1,5 +1,5 @@
 #!/bin/sh
-# Bygger et overlay-objekt pr. stamme: build/ovl/<stamme>.ovl.o og build/ovl/ovl.ld,
+# Bygger et overlay-objekt pr. stamme (med alt i common/): build/ovl/<stamme>.ovl.o og build/ovl/ovl.ld,
 # som link.ld laeser. En stammes filer er dem i tribes/<stamme>/parts, der findes,
 # alle .s i tribes/<stamme>/, og det, de beder om med "/* needs: lib/navn */".
 set -e
@@ -22,7 +22,7 @@ for t in beach cavelem circus egyptian highland medieval outdoor polar shadow sp
             [ -f "$p.s" ] && files="$files $p.s"
         done
     fi
-    for f in "tribes/$t"/*.s; do
+    for f in "tribes/$t"/*.s common/*.s; do
         [ -f "$f" ] && files="$files $f"
     done
     needs=""

@@ -320,10 +320,21 @@ void view_cursor(u16 x, u8 y, u8 over)
     P8(0xD015) = 1;
 }
 
-/* Kan figuren faa evnen? Samme regler som assign_skill i asm/walk.s. */
+/* Kan figuren faa evnen? Classic: samme regler som assign_skill i asm/walk.s.
+ * Stammerne: samme tabel som kernen (can_take, $b104) og samme forbehold som
+ * pc-proeven (takes i c64-paritet.rs): en evne, figuren har, og en braendende
+ * lunte gives ikke igen. */
 static u8 takes(u8 i, const u8 *l, u8 skill)
 {
     u8 state = l[6];
+    if (tribe) {
+        u8 bit = skill == 0x02 ? 0x01 : skill == 0x0c ? 0x02 : skill == 0x16 ? 0x04
+               : skill == 0x12 ? 0x08 : skill == 0x29 ? 0x10 : skill == 0x2a ? 0x20
+               : skill == 0x28 ? 0x40 : skill == 0x0a ? 0x80 : 0;
+        if (state == skill || (l[14] & bit) || (skill == 0x18 && fuses[i])) return 0;
+        memcpy(current, l, 16);
+        return can_take(skill) != 0;
+    }
     if (state == 0x5e || state == skill) return 0;
     if (skill == 0x18) return (u8)!fuses[i];
     if (skill == 0x16) return (u8)!(l[14] & 4);

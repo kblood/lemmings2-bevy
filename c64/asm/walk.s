@@ -200,6 +200,8 @@ res_states:
     .word block, 0
     .byte 0x40
     .word fall_step, 0
+    .byte 0x41
+    .word step41, 0
     .byte 0x42
     .word stunned, 0
     .byte 0x5d
