@@ -304,7 +304,7 @@ egne nye filer i `lib/` og `common/`, og ingen anden gruppe retter i dem.
 | C. Skud og reb | 1a bazooker, 21 mortar, 05 archer, 1b spearer, 10 thrower, 2d roper | `lib/shot.s`, `lib/rope.s` | museinput i paritetsprøven; løbet fra D til 10/1b |
 | D. Fart og vægge | 02 runner, 20 polevaulter, 09 hopper, 2a rockclimber, 29 slider, 2c shimmier | `lib/run.s` (`follow_ground`) | det, der findes |
 | E. Luft | 04 ballooner, 28 parachute, 31 icaruswings, 32 hangglider, 0e carpet, 2b jetpack, 25 superlem | `lib/wind.s` | viften og musen (samme input som C) |
-| F. Vand og resten | 0c swimmer, 0b kayaker, 26 surfer, 23 diver, 1e skier, 0d roller, 19 magnoboots, 06 attractor | `lib/water.s`, `lib/ride.s` | det, der findes |
+| F. Vand og resten | 0c swimmer, 0b kayaker, 26 surfer, 23 diver, 1e skier, 0d roller, 19 magnoboots, 06 attractor | `lib/water.s`, `lib/ride.s` | **Alle flyttet.** Surferen mangler viftens skub (`lib/wind.s`). 19 og 06 ligger i `.ovl2` (polar, space, sports: 12 byte fri dér). Kernen har fået `hook_music`, afvisningen af nye tilstande under magnoboots' vending og global `contact`/`enter_lo`/`enter_hi`; banebilledet har attractorens hørerum på REU `0x53f00` (**lav banebillederne forfra**) |
 | G. Objekter (ingen evner) | gynger (art 14), kontakter (10), flytbare kanoner | `common/swing.s`, `common/objects.s` | ejer `common/objects.s` |
 
 Filer, som flere får brug for, og hvem der retter dem:
