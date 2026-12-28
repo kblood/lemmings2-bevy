@@ -1108,7 +1108,7 @@ hook_object: .space 2
 hook_ice: .space 2
 hook_explode: .space 2
 hook_music: .space 2
-.globl step_lo, step_hi
+.globl step_lo, step_hi, enter_lo, enter_hi
 step_lo: .space NSTATES
 step_hi: .space NSTATES
 enter_lo: .space NSTATES
