@@ -73,6 +73,12 @@ no_header:
     sta map_cols
     lda #24
     sta map_rows
+    /* ingen graenser uden hoved, kun bunden */
+    ldx #7
+1:  lda no_limits,x
+    sta level_header+12,x
+    dex
+    bpl 1b
 
 /* rowlo/rowhi[i] = i * cols*2 (ord -> byte), cellrow[i] = i * cols*16 */
 tables:
@@ -642,14 +648,20 @@ steel_hit:
     asl
 .endm
 
-contact:
+/* C sat, hvis figuren er ude over banens graenser (PC contact). */
+.globl off_map
+off_map:
     ge level_header+12, px        /* x <= venstre */
-    bcs lost
+    bcs 1f
     ge level_header+14, py        /* y <= top */
-    bcs lost
+    bcs 1f
     ge px, level_header+16        /* x >= hoejre */
-    bcs lost
+    bcs 1f
     ge py, level_header+18        /* y >= bund */
+1:  rts
+
+contact:
+    jsr off_map
     bcs lost
     lda state
     cmp #0x42
@@ -971,6 +983,7 @@ level_magic: .ascii "L2RL"
 ovl_magic: .ascii "L2OV"
 part_at: .word OVL1, OVL2, OVL3
 bits: .byte 1,2,4,8,16,32,64,128
+no_limits: .word 0x8000, 0x8000, 0x7fff, 184
 near_of: .byte 0,2,4
 /* faelles indgange: tilstand, trin (0 = lad staa), indgang */
 .macro in id, rout

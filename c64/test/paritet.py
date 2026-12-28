@@ -144,7 +144,7 @@ def run(level, passes, script_file):
             if diff and shown < 8:
                 shown += 1
                 lines.append(f"  trin {first - back} lemming {k}: " + ", ".join(diff))
-    return False, "\n".join(lines)
+    return False, "\n".join(lines + lines_t)
 
 
 def level_number(s):

@@ -37,9 +37,14 @@ Tag dette **før** stammerne deles ud. Det ligger i kernen, og alle har brug for
    givet op og startet forfra i VICE, men ingen af de nye evner er givet i selve
    spillet, og der er ikke set på figurernes billeder i de nye tilstande.
 
-Kendt fra før og ikke rettet: Classic afviger fra pc'en, når flere evner
-blandes (bane 1, 3, 4, 6, 9, 10 i ovennævnte kørsel). Kernen fra før dette
-arbejde giver samme hash i samme trin. `m3.sh` prøver kun én evne ad gangen.
+Classic med evnerne blandet stemmer nu også: bane 1–10, 3000 trin og samme
+jord (`test/blandet.sh`). Tre fejl lå bag:
+
+- tildelingen skete inde i løkken, så en ny blocker vendte dem, der stod senere
+  i listen, ét trin for tidligt (nu efter alle trin, `give_classic`);
+- Classic manglede banens venstre, øverste og højre grænse (`off_map`);
+- en klatrer, der falder fra toppen, fordi der intet er at stå på, beholder
+  originalens gamle jordpeger (`stale_dx` i `walk.s`, `enter.rs` 0x7d).
 
 ## Opbygning
 

@@ -267,14 +267,14 @@ clear_xrec:
     sta xrec, x
     dex
     bpl clear_xrec
+    lda core_state + ST_COUNT
+    sta tick_index
     jsr enter_walk
     jsr store_record
     lda tribe
     beq 1f
     lda #0x14                   /* v28 = 0x1400 */
     sta xrec + 1
-    lda core_state + ST_COUNT
-    sta tick_index
     jsr xrec_store
 1:  inc core_state + ST_COUNT
 rel_ret:
@@ -421,47 +421,78 @@ full_record:
     dey
     .endr
     lda current + 13
-    bne hash_record
+    bne skip_record
     inc changed
     jsr step
+    /* ude over en kant: vaek, uden blokering, udgang eller lunte */
+    jsr off_map
+    bcs lost_lem
     jsr steer
     jsr check_exit
     jsr burn
-    lda current + LEM_Y
-    cmp #184
-    bcc try_give
+    jmp save_tick
+lost_lem:
     inc current + 13
-    bne save_tick
-try_give:
-    lda core_state + ST_GIVE
-    beq save_tick
-    sec
-    sbc #1
-    clc
-    adc remaining
-    cmp core_state + ST_COUNT
-    bne save_tick
-    lda requested_skill
-    jsr assign_skill
 save_tick:
     jsr store_record
     lda current + 13
-    bne hash_record
+    bne skip_record
     inc core_active
-hash_record:
-    lda hash_on
-    beq skip_record
-    jsr fold
 skip_record:
     inc tick_index
     jsr next_record
     dec remaining
     beq ticks_done
     jmp tick
+/* Som paa pc'en: stemplerne, saa tildelingen (efter alle figurers trin, saa
+ * fx en ny blocker ikke vender dem, der staar senere i listen), saa hashen. */
 ticks_done:
+    jsr flush_digs
+    jsr give_classic
+    lda hash_on
+    beq hashed_all
+    jsr first_record
+    lda core_state + ST_COUNT
+    sta remaining
+    beq hashed_all
+hash_next:
+    ldy #12
+hash_load:
+    lda (__rc4),y
+    sta current,y
+    dey
+    bpl hash_load
+    jsr fold
+    jsr next_record
+    dec remaining
+    bne hash_next
+hashed_all:
     lda #0
     sta core_state + ST_GIVE
-    jmp flush_digs
+    rts
+
+/* core_give: figuren ST_GIVE - 1 (vaek eller ej; assign_skill afgoer det). */
+give_classic:
+    ldx core_state + ST_GIVE
+    beq give_none
+    dex
+    stx tick_index
+    jsr first_record
+    ldx tick_index
+    beq 2f
+1:  jsr next_record
+    dex
+    bne 1b
+2:  ldy #15
+3:  lda (__rc4),y
+    sta current,y
+    dey
+    bpl 3b
+    lda requested_skill
+    jsr assign_skill
+    jmp store_record
+give_none:
+    rts
 
 hash_init:
     ldx #3
