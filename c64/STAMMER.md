@@ -423,7 +423,11 @@ Ikke begyndt.
 Flyttet: 04, 25, 2b, 28, 32, 31, 0e, og vinden i surferen (26) og twisteren
 (2e). `lib/wind.s` (kraften i et punkt og `wind_push`), `lib/drift.s` (maal,
 `height`, `drift`), `lib/move.s`; tabellerne paa REU `$53500`-`$538FF`.
-`KERN` er `$5800` (tabellen under "RAM"), for bane 96 loeb over.
+`KERN` er `$5800` (tabellen under "RAM"), for bane 96 loeb over. Programmet har
+derefter ca. 1650 byte til stak og ny resident kode (`__heap_start` `$517E`).
+Efter `plads.py` mangler der stadig plads paa fire baner, naar skud og reb
+kommer: 96 (-1949), 70 (-443), 89 (-377) og 20 (-118). Bane 96 kraever baade et
+delt `common/objects.s` og eventuelt mere (`KERN` `$5400`).
 
 Paa stammebaner med `--mus` stemmer alle syv; surferen med et script, der
 graver figurer i vandet. `stammer.sh` har 04, 2b, 28, 32, 31, 0e, men ikke 25:
