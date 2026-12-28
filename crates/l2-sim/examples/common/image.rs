@@ -16,6 +16,8 @@ const PATHS: std::ops::Range<u32> = 0x386e6..0x38e40;
 const REU_PATHS: usize = 0x53100;
 const REU_MUSIC: usize = 0x53f00;
 const REU_PARTFRAMES: usize = 0x54800;
+const REU_SHOTFRAMES: usize = 0x59000;
+const REU_SLOPE: usize = 0x5a600;
 const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
@@ -69,6 +71,7 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
         reu[REU_MUSIC + a] = s.m.b(0x37e6c + a as u32);
     }
     masks(s, &mut reu);
+    shots(prog, s, &mut reu);
     pour_rules(s, &mut reu);
     part_frames(s, &mut reu);
     header(s, &mut reu);
@@ -143,6 +146,29 @@ pub fn header(s: &Sim, reu: &mut [u8]) {
     ]);
     for (i, v) in [lo.0 + 16, lo.1 + 16, hi.0 + 335, hi.1 + 184].into_iter().enumerate() {
         h[12 + i * 2..14 + i * 2].copy_from_slice(&v.to_le_bytes());
+    }
+}
+
+/// Skuddene (c64/lib/shot.s): billederne, der saetter sig i jorden (spyd og
+/// pil, reb, snurretop, bold og rebkasterens udpakkede), 64 byte pr. billede:
+/// dx, dy, raekker, 0 og maskens raekker a 16 punkter; og sigtets tabel
+/// $38206, der ligger over programmets tabeller.
+fn shots(prog: &Program, s: &Sim, reu: &mut [u8]) {
+    let groups = [(2, 0, 32), (0xb, 32, 32), (6, 64, 16), (7, 80, 4), (12, 84, 1)];
+    for (anim, first, count) in groups {
+        for i in 0..count {
+            let Some(f) = s.a.common.frame(anim, i) else { continue };
+            assert!(f.w == 16 && f.h <= 16, "skudbillede {anim}/{i}: {}x{}", f.w, f.h);
+            let at = REU_SHOTFRAMES + (first + i) * 64;
+            reu[at..at + 4].copy_from_slice(&[f.dx as u8, f.dy as u8, f.h as u8, 0]);
+            let bits = f.mask.as_deref().unwrap_or(&f.data);
+            for (j, w) in bits[..f.h].iter().enumerate() {
+                reu[at + 4 + j * 2..at + 6 + j * 2].copy_from_slice(&w.to_le_bytes());
+            }
+        }
+    }
+    for a in 0..512 {
+        reu[REU_SLOPE + a] = prog.u8(0x38206 + a as u32);
     }
 }
 
