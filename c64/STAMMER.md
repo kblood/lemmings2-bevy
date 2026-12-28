@@ -412,7 +412,38 @@ Ikke begyndt.
 
 #### 2. Skud og ødelæg
 
-Ikke begyndt.
+Flyttet 29/12: 21, 1a, 10, 1b, 05, 2d (før: 07, 17, 24, 2e). Ikke tegnet: skud i
+flugten, det prikkede reb og sprøjt; det, der sætter sig i jorden, tegnes.
+
+| Fil | Indhold |
+|---|---|
+| `lib/shot.s`, `shot.inc` | 6 skudposter, fri post, retning, fald, grænser, tegning i jorden |
+| `lib/strike.s` | linjer og spidsen, der sætter sig |
+| `lib/bomb.s` | granaten (1a, 21) |
+| `lib/throws.s` | kastebevægelsen med tilløb (10, 1b) |
+| `lib/aim.s` | sigte, museklik, lige skud (05, 2d) |
+| `lib/rope.s` | rebene (2d) |
+
+- **Plads:** `KERN` er sænket til `$5400`, og overlayets 3. del ligger på
+  `$7800`, `$1000` byte. Programmet har ca. 640 byte til stak og ny resident kode.
+- **Otte baner har stadig ikke plads til alt** (19, 32, 46, 70, 89, 96, 109,
+  119). `ovl.py` udelader dér roper (bane 19: archer) og skriver det; evnen
+  melder "ikke flyttet". Det meste går til `common/objects.s` (2,7 KB): deles den
+  efter objektart, bliver der plads på flere.
+- **REU:** `$59000` skudbilleder, `$5A600` pc'ens `$38206` (vinkeltabellen, også
+  til viften), `$5A800` rebenes punkter. `$53100`–`$5385A` er stangspringets.
+- **Superlem og ballon (luft):** `free_shot`, `drop_shot`, `special_shot`,
+  `shots` i `lib/shot.s`; `fly_straight` i `lib/aim.s`. `aim_lock` (lib/aim) skal
+  `touch_object` ved klik se på.
+- Hældte dråber og skud i samme trin kan komme i en anden rækkefølge end på
+  pc'en (rækkefølgen i `.ovl.tick`); det er ikke set.
+- **Ingen `jmp (vektor)` i overlayfiler:** ligger vektoren på `$xxFF`, læser
+  6502'eren højbyten forkert (bane 102 resattede, da overlayet voksede 4 byte).
+  Ret i stedet operanden: `.byte 0x4c` og så `vektor: .word ...`.
+- **Prøver:** `stammer.sh` med `PARITET_MUS=1 CYCLES_PER_PASS=1500000`: 98/110.
+  Uden mus 82/110, for dér har pc'en en mus og C64-prøven ingen, så sigte-evnerne
+  (05, 2d) er et billede forskudt. Tilbage med mus: de 8 baner ovenfor, 14, 95
+  og 108 (springeren lander forskelligt, objekterne afviger) og 69 (kun jorden).
 
 #### 3. Fart, vægge og vand
 
