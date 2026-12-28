@@ -32,7 +32,7 @@ er originalen, `fast*.png` og `egen*.png` de to C64-udgaver på samme tidspunkte
 ## Data til C64 (`intro.bin`)
 
 - **Billeder:** hver 4. ramme (12,5 i sekundet), kun når noget har ændret sig. Multicolour, og hires i
-  de tegnrækker, hvor det rammer bedre (dér står teksten). `$D016` skiftes undervejs ned ad skærmen.
+  de tegnrækker med skrift, hvor det rammer bedre. `$D016` skiftes undervejs ned ad skærmen.
 - **To sæt:** de faste 16 farver (menuens farveregler) til alle maskiner, og et sæt med egne 16 farver
   pr. billede til maskiner, der svarer på palet-kommandoen (C64 Ultimate).
 - **Ændringer:** kun de ændrede stykker af bitmap og skærm-RAM (mod den skjulte skærm) og ét
@@ -45,15 +45,36 @@ egne farver), afspilleren og de tre strømme. Se `src/encode.rs` og `file()` i `
 
 | | byte |
 |---|---|
-| billeder, faste farver | 2,65 MB (1591 billeder) |
-| billeder, egne farver | 3,29 MB (1449 billeder) |
+| billeder, faste farver | 2,82 MB (1598 billeder) |
+| billeder, egne farver | 3,69 MB (1423 billeder) |
 | lyd | 82 KB |
-| `intro.bin` | 6,0 MB |
+| `intro.bin` | 6,6 MB |
+
+## Omregningen til C64 (`src/convert.rs`)
+
+Fremgangsmåden er menuens (`c64-front.rs`): hvert kildepunkt vejes efter kanter og mørke omrids,
+et bredt punkt prises på begge de punkter, det dækker, og alle sæt af tre farver prøves i hver
+celle. Baggrunden vælges efter samme sum. Forrige billedes farver og tilstand beholdes, når de er
+næsten lige så gode, så der flimrer mindre.
+
+Med de faste farver løftes mørke farver lidt (gamma 0,9), og kun stærke farver får forstærket
+kuløren og straffes for en anden kulørtone; ellers bliver hvide og grå flader blå og grønne.
+Tallene er valgt ved at se på prøvebilleder (`L2_INTRO_BILLEDER=300,900` giver dem i fuld
+størrelse). En tegnrække må kun blive hires, når mindst tre celler har skrift (lyse, skarpe
+punkter); ellers gav rækkerne med to farver pr. celle striber og blokke.
+
+Svagheder med de faste farver: C64 har ingen klar orange, så talismanen bliver brun og rosa med
+gult; logoets røde bliver lyserødt (mørkerødt kan ikke ses på det blå); meget mørke scener taber
+de fine toner.
 
 ## Afspilleren
 
 `player.c` er et selvstændigt stykke kode på `$9000` med Command Interface-koden på `$C800` og
-variabler på `$CC00`. Områderne er stammernes overlay, som først hentes ved banestart. I PRG'en
+variabler på `$CC00`. Skiftene mellem hires og multicolour sker i en rasterafbrydelse, som kommer
+4 linjer før skiftet og venter resten (en DMA kan forsinke den); programmets egen afbrydelse
+lægges tilbage, når introen slutter. Stykkerne til skærmen kopieres af en maskinkodeløkke, som
+lader REU'en selv tælle sin adresse op (~80 cykler pr. stykke mod ~700 i C, som fik billederne til
+at sakke bagud for lyden). Områderne er stammernes overlay, som først hentes ved banestart. I PRG'en
 ligger kun `load.c` og ét kald i `main.c`; PRG'en er lige så stor som før (38292 byte).
 
 Fire (begge porte), venstre museknap, RETURN eller mellemrum springer over. En knap, der allerede
@@ -73,6 +94,12 @@ På Ultimate henter afspilleren selv lyd og billedsæt fra pakken. Pakken vokser
     sh c64/build.sh && python3 c64/pack.py
     sh c64/intro/test.sh                                  # skærmbilleder i build/intro/vice
 
+Alle rammer kan kontrolleres mod data (i `c64`, efter `L2_INTRO_DUMP=1 sh intro/build.sh`):
+
+    python3 image.py 0 ud.reu --intro
+    python3 intro/ramme.py ud.reu rammer 0 10000          # hver ramme fra VICE, gennem monitoren
+    python3 intro/tjek.py rammer build/intro/fast.dump    # hvilke afviger, og hvor (kræver PIL)
+
 I VICE uden test-scriptet: `python3 c64/image.py 0 ud.reu --intro`. Uden `--intro` (og i `vice.sh`)
 opfører alt sig som før.
 
@@ -80,9 +107,6 @@ opfører alt sig som før.
 
 - **C64 Ultimate:** hentning fra pakken, egne paletter, tiden det tager at hente 2,7-3,3 MB, og
   skiftet mellem hires og multicolour på rigtig hardware. Sættet med egne farver er kun set på pc'en.
-- **Logoet i begyndelsen:** nogle skærmbilleder, mens det glider ind, har en vandret stribe eller
-  farvede firkanter. De afkodede data ser rene ud dér. Om det kun er VICE's skærmbillede, der blander
-  to billeder, eller et skift der kommer for sent, er ikke afgjort.
 - **Imod originalen:** efterligningen er ikke cyklusnøjagtig (blitterens tid er skønnet), og vi har
   ikke sammenlignet med en rigtig Amiga eller en fuld emulator. Scener, hvor en rigtig Amiga ikke
   kan følge med, kan derfor have et lidt andet tempo. Diskettens ventetider er ikke med.

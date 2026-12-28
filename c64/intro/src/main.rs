@@ -100,8 +100,28 @@ fn main() {
             sheet(&dir.join(format!("{name}{k}.png")), &shown);
         }
     }
-    for t in (0..frames.len()).step_by(750) {
+    // enkelte billeder i fuld stoerrelse: L2_INTRO_BILLEDER=300,750 (PAL-rammer)
+    let asked = std::env::var("L2_INTRO_BILLEDER").unwrap_or_default();
+    let asked = asked.split(',').filter_map(|t| t.trim().parse().ok());
+    for t in (0..frames.len()).step_by(750).chain(asked).filter(|&t| t < frames.len()) {
         write_png(&dir.join(format!("amiga-{t:05}.png")), W, H, &to_rgb(&frames[t]));
+        for (name, set) in [("fast", &fixed), ("egen", &own)] {
+            let i = set.shown.partition_point(|s| s.0 <= t).saturating_sub(1);
+            write_png(&dir.join(format!("{name}-{t:05}.png")), W, H, &conv.show(&set.shown[i].1, &set.shown[i].2));
+        }
+    }
+
+    // til proeven af afspilleren (ramme.py): de viste billeder som farvenumre
+    if std::env::var_os("L2_INTRO_DUMP").is_some() {
+        for (name, set) in [("fast", &fixed), ("egen", &own)] {
+            let mut out = Vec::new();
+            for (n, f, rgb) in &set.shown {
+                out.extend_from_slice(&(*n as u32).to_le_bytes());
+                out.extend(rgb.iter().flatten());
+                out.extend(conv.numbers(f));
+            }
+            std::fs::write(dir.join(format!("{name}.dump")), out).expect("dump");
+        }
     }
 
     if let (Some(player), Some(to)) = (args.get(1), args.get(2)) {
