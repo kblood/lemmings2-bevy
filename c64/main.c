@@ -21,11 +21,14 @@ typedef uint32_t u32;
 /* irq.s: musik, lydeffekter og mus */
 extern volatile u8 sfx, mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_on, cury;
 extern volatile u16 curx;
-extern u8 mring[1024];
+extern u8 mring[1024];    /* i RAM under I/O: kun DMA med reu_transfer_ram */
 void irq_install(void);
 extern u8 core_state[];
+/* swap.s: kernen og menuerne deler samme RAM; skift, foer den anden kaldes */
+void swap_front(void);
+void swap_kernel(void);
 
-static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
+static void reu_set(u8 cmd, const u8 *c64, u32 addr, u16 len)
 {
     reu_cmd = cmd;
     reu_c64 = (unsigned)c64;
@@ -33,6 +36,11 @@ static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
     reu_addr[1] = (u8)(addr >> 8);
     reu_addr[2] = (u8)(addr >> 16);
     reu_len = len;
+}
+
+static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
+{
+    reu_set(cmd, c64, addr, len);
     reu_transfer();
 }
 #define STASH 0x90 /* C64 -> REU */
@@ -153,8 +161,9 @@ static void music_fill(void)
         if (n < 8) return;
         if (n > 64u - h) n = 64u - h;
         if (n > left) n = left;
-        reu(FETCH, mring + (u16)h * 16,
-            MUSIC + (tune ? 0x20000ul : 0x10ul) + (u32)tune_pos * 16, (u16)(n * 16));
+        reu_set(FETCH, mring + (u16)h * 16,
+                MUSIC + (tune ? 0x20000ul : 0x10ul) + (u32)tune_pos * 16, (u16)(n * 16));
+        reu_transfer_ram();
         tune_pos += n;
         if (tune_pos >= tune_len[tune]) tune_pos = 0;
         mhead = (u8)((h + n) & 63);
@@ -330,20 +339,32 @@ static void report(void)
 #endif
 }
 
+static void no_data(void)
+{
+    swap_front();
+    front_no_data();
+}
+
 static void start_level(void)
 {
     u8 b[2];
     turbo(0);
     if (!load_level(level)) {
-        front_no_data();
+        no_data();
         state = S_FRONT;
         return;
     }
+    swap_kernel();
     reu(FETCH, b, 0x7f000ul, 1);
     g_minutes = b[0];
     reu(FETCH, b, 0x7f050ul, 2);
     gold_loss = (u16)(b[0] | (u16)b[1] << 8);
     core_init(m1out);
+    if (core_missing == CORE_NO_OVERLAY) {  /* stammens kode mangler */
+        no_data();
+        state = S_FRONT;
+        return;
+    }
     core_set_minutes();
     hash_on = 0;                /* hash bruges kun af paritetsproeverne */
     /* proever kan bede om flere end stammens 60 (hoejst 100) */
@@ -359,7 +380,10 @@ static void start_level(void)
 
 static void end_level(void)
 {
-    front_result(level, (u8)core_status()[1], core_state[10], (int)gold_loss);
+    u8 saved = (u8)core_status()[1];
+    report();                   /* mens kernen er her */
+    swap_front();
+    front_result(level, saved, core_state[10], (int)gold_loss);
     state = S_FRONT;
 }
 
@@ -496,6 +520,7 @@ int main(void)
     core_fast = 0;
 #endif
     /* skaermbillederne ligger efter de 120 baner og 256 KB musik i pakken */
+    swap_front();
     if (!front_init(pak_path, 120 * LEVEL_BYTES + 0x40000ul)) {
         view_off(vic11, vic16);
         puts("mangler skaermbillederne (front.bin)\ni reu'en. se c64/lagring.md.");
@@ -544,6 +569,7 @@ int main(void)
             if (!front_on) {
                 front_on = 1;
                 turbo(1);
+                swap_front();
                 front_show();
             }
             n = front_tick(held, pressed, frames);
@@ -569,7 +595,7 @@ int main(void)
             if (!b) core_state[10] = front_total(level);
             showing = view_start();
             if (!showing) {
-                front_no_data();
+                no_data();
                 state = S_FRONT;
                 continue;
             }
@@ -586,11 +612,12 @@ int main(void)
         } else {
             if (pressed & IN_AGAIN) starting = 1;
             else if (pressed & IN_MENU) {
+                swap_front();
                 front_open(-1);
                 state = S_FRONT;
             } else if (showing) {
                 play(held, pressed, frames);
-                report();
+                if (state == S_PLAY) report();  /* ellers er kernen skiftet ud */
             }
         }
         if (showing && (starting || state != S_PLAY)) {

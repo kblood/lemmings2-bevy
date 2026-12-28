@@ -6,7 +6,9 @@
 
    Skaerm A og B er de samme som spillets (view.c), saa et skift sker uden flimmer.
    Farveram er der kun eet af: hver skaerms ligger i REU'en og hentes ind, naar den vises.
-   Buffere ligger uden for programmet ($9B00 og $C500-$C7FF). */
+   Fremgangen ligger i $8880 (link.ld: .bss.gap), for den skal overleve spillet.
+   Kortets buffere ($C500-$C7FF) deler plads med stammens overlay, som foerst
+   hentes ved banestart. */
 #include <stdint.h>
 #include <string.h>
 #include "reu.h"
@@ -48,7 +50,11 @@ extern volatile u16 curx;
 #define FULL 60
 
 /* C64-kernen har kun Classic-stammens evner og banebredde. */
+#ifdef SCRIPT                           /* test/play.py maa ogsaa spille stammebaner */
+static u8 playable(u8 tribe) { (void)tribe; return 1; }
+#else
 static u8 playable(u8 tribe) { return tribe == 0; }
+#endif
 
 /* ---------- buffere ---------- */
 #define DIST ((u8 (*)[16])0xC500)
@@ -64,7 +70,8 @@ struct savefile {
     u8 all_open, has_kept;
     struct progress now, kept;  /* loebende, og gemt med SAVE-knappen */
 };
-#define SAVE ((struct savefile *)0x9B00)
+__attribute__((section(".bss.gap"))) static struct savefile progress_ram;
+#define SAVE (&progress_ram)
 
 #define S_MAIN 0
 #define S_MAP 1

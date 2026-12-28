@@ -38,7 +38,7 @@ static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
 static const u16 cursor_at[2] = { 0x8800u, 0xC400u };
 
-extern u8 gfx_rowlo[32], gfx_rowhi[32], gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour;
+extern u8 gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour;
 extern u8 core_state[];
 extern u8 fuses[];
 
@@ -54,7 +54,7 @@ static struct {
     u8 xmin, xmax, ymin, ymax;      /* scrollgraenser i celler */
     char names[8][10];
 } head;
-#define anims ((u8 (*)[4])0xCC00)   /* 512 byte fri RAM, uden for programmet */
+__attribute__((section(".bss.screen0"))) static u8 anims[128][4];
 static int camx, camy;
 static u8 shown;            /* 0 = A vises, 1 = B */
 static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
@@ -361,7 +361,10 @@ int view_pick(u16 x, u8 y, u8 skill, u8 *can)
 static void tables(void)
 {
     u16 b;
-    u8 s;
+    u8 s, port;
+    __asm__ volatile("sei");    /* tabellerne ligger i RAM under I/O */
+    port = P8(0x01);
+    P8(0x01) = 0x34;
     for (b = 0; b < 256; ++b) {
         u8 keep = 0, v = (u8)b;
         if (!(v & 0xc0)) keep |= 0xc0;
@@ -379,22 +382,19 @@ static void tables(void)
         bob_rowlo[s] = (u8)at;
         bob_rowhi[s] = (u8)(at >> 8);
     }
+    P8(0x01) = port;
+    __asm__ volatile("cli");
 }
 
 u8 view_start(void)
 {
     u8 i, door[4];
-    u16 row = 0;
     fetch((u16)&head, R_HEADER, sizeof head);
     if (memcmp(head.magic, "L2GF", 4)) return 0;
     P8(0xD011) = 0x0B; /* sort skaerm mens der hentes */
     P8(0xD015) = 0;
     tables();
     fetch((u16)anims, R_ANIMS, 128 * 4);
-    for (i = 0; i < 32; ++i, row += (u16)head.cols * 8) {
-        gfx_rowlo[i] = (u8)row;
-        gfx_rowhi[i] = (u8)(row >> 8);
-    }
     gfx_brick = head.brick;
     gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
     gfx_lem_colour = head.mc2;

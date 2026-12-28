@@ -24,6 +24,11 @@ extern unsigned char core_active;
 extern unsigned char core_fast; /* Skip hash work in headless autoplay. */
 extern unsigned char hash_on; /* 1 = compute state hash (parity tests); 0 = skip. */
 
+/* Foerste ting, stammen mangler: et tilstandsnummer eller 0xf0.. (tribe.inc);
+   0 = intet. 0xf0 = intet (eller forkert) overlay til banens stamme. */
+extern unsigned char core_missing;
+#define CORE_NO_OVERLAY 0xf0
+
 /* Lem-record: 100 poster (MAX_LEMS) a 16 byte: X(i16), Y(i16), dir, state, frame. */
 extern unsigned char lems[];
 #endif

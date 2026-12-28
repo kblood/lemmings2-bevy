@@ -8,4 +8,6 @@ extern unsigned short reu_c64;
 extern unsigned char reu_addr[3];
 extern unsigned short reu_len;
 void reu_transfer(void);
+void reu_transfer_ram(void);    /* C64-adressen er RAM under I/O ($D000-$DFFF) */
+void reu_transfer_ram(void);    /* C64-adressen er RAM under I/O */
 #endif

@@ -23,13 +23,17 @@ pot_x:	.zero 1
 pot_y:	.zero 1
 delta:	.zero 1
 buttons: .zero 1
+mframe:	.zero 16		; billedet, der spilles
 fxtime:	.zero 1
 fxhi:	.zero 1
 fxstep:	.zero 1
 fxwave:	.zero 1
 
-; ringen, 64 billeder a 16 byte: fri RAM bag skaerm B, uden for programmet
-mring = $c800
+; ringen, 64 billeder a 16 byte, i RAM under I/O (link.ld); laeses med $01 = $34
+.global mring
+.section .bss.mring,"aw",@nobits
+.balign 256
+mring:	.space 1024
 
 .section .text.irq,"ax",@progbits
 irq_install:
@@ -120,30 +124,41 @@ music:	ldx mtail
 	txa
 	and #63
 	sta mtail
+	lda $01			; hent billedets 16 byte ud af ringen
+	pha
+	lda #$34
+	sta $01
+	ldy #15
+0:	lda (mptr),y
+	sta mframe,y
+	dey
+	bpl 0b
+	pla
+	sta $01
 	ldy #0
 	ldx #0
 1:	cpx #14			; stemme 3 laanes af lydeffekterne
 	bne 2f
 	lda fxtime
 	bne 9f
-2:	lda (mptr),y
+2:	lda mframe,y
 	sta $d400,x
 	iny
-	lda (mptr),y
+	lda mframe,y
 	sta $d401,x
 	iny
-	lda (mptr),y
+	lda mframe,y
 	sta $d403,x
 	iny
 	iny
-	lda (mptr),y
+	lda mframe,y
 	and #$f0
 	sta $d405,x
-	lda (mptr),y
+	lda mframe,y
 	ora #$f0
 	sta $d406,x
 	dey
-	lda (mptr),y
+	lda mframe,y
 	sta $d404,x
 	iny
 	iny
