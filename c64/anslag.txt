@@ -1,0 +1,54 @@
+# Anslaaet stoerrelse i byte af det, der ikke er flyttet (plads.py).
+# Maalt paa de flyttede: ca. 9 byte pr. linje i pc'ens tilstand og hjaelpere.
+# "evne navn byte biblioteker"; "lib navn byte" (taelles een gang pr. overlay).
+# Ret eller fjern linjen, naar evnen er flyttet (saa maales filen i stedet).
+lib run 500
+lib shot 1100
+lib rope 700
+lib water 200
+lib wind 600
+lib ride 350
+lib pour 800
+lib beam 200
+# det, gruppe G mangler: "reserve byte linkarter", taelles paa baner med de links
+reserve 600 14
+reserve 250 0,1,3,4
+reserve 150 10
+reserve 300 13
+02 runner 220 run
+03 filler 250 pour
+04 ballooner 300 wind
+05 archer 450 shot
+06 attractor 200
+07 bomber 300 shot
+09 hopper 150
+0b kayaker 350 water
+0c swimmer 250 water
+0d roller 250 ride
+0e carpet 250 wind
+10 thrower 500 shot run
+17 laser 300 beam
+19 magnoboots 250
+1a bazooker 200 shot
+1b spearer 400 shot run
+1e skier 200 ride
+1f stacker 300
+20 polevaulter 350 run
+21 mortar 250 shot
+22 platformer 360
+23 diver 200 water
+24 flamethrower 250 beam
+25 superlem 1400 wind
+26 surfer 220 water
+27 planter 150
+28 parachute 150 wind
+29 slider 200
+2a rockclimber 500
+2b jetpack 250 wind
+2c shimmier 800
+2d roper 600 shot rope
+2e twister 150
+2f sandpourer 100 pour
+30 gluepourer 100 pour
+31 icaruswings 150 wind
+32 hangglider 200 wind
