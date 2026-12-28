@@ -32,3 +32,9 @@
 /c64/rs/src/data/
 /c64/musik/target/
 /c64/startapp/target/
+# proevefiler og udtraek af spillets data
+*.crt
+*.rle
+*.lz
+*.o
+__pycache__/

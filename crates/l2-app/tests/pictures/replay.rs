@@ -85,7 +85,7 @@ impl Studio {
             let [c, r, w, h, kind] = std::array::from_fn(|i| int(&r[i]) as usize);
             for (j, i) in (r..r + h).flat_map(|j| (c..c + w).map(move |i| (j, i))) {
                 let at = j * sim.cols + i;
-                sim.cells[at] = (kind as u32) << 22 | 0x1000;
+                sim.cells.set(at, (kind as u32) << 22 | 0x1000);
             }
         }
         for p in list(&s["place"]) {
@@ -113,7 +113,7 @@ impl Studio {
         let mut sim = self.sim(int(&s["level"]) as usize);
         let (x, y) = (120, 100);
         let at = (y >> 3) * sim.cols + (x >> 4);
-        sim.cells[at] = 1 << 22 | 0x1000;
+        sim.cells.set(at, 1 << 22 | 0x1000);
         let id = sim.put_lemming(x as i16, y as i16, int(&s["dir"]) as i16, 0);
         let floor = s["floor"].is_array().then(|| std::array::from_fn(|i| int(&s["floor"][i]) as usize));
         if let Some([x, y, w, h]) = floor {
