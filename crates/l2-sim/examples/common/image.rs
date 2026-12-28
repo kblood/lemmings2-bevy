@@ -11,6 +11,7 @@ const PROG: std::ops::Range<u32> = 0x4000..0xd000;
 const REU_PROG: usize = 0x4a000;
 /// De faerdige kast ($2a8c, 16 ord) ligger under PROG.
 const REU_THROWS: usize = 0x53000;
+const REU_MUSIC: usize = 0x53f00;
 const REU_PARTFRAMES: usize = 0x54800;
 const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
@@ -55,6 +56,10 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     }
     for a in 0..32 {
         reu[REU_THROWS + a] = prog.u8(0x2a8c + a as u32);
+    }
+    // Attractorens hoererum: 11 raekker a 16 celler ($37e6c), uden for PROG.
+    for a in 0..22 {
+        reu[REU_MUSIC + a] = s.m.b(0x37e6c + a as u32);
     }
     masks(s, &mut reu);
     part_frames(s, &mut reu);

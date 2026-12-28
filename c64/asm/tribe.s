@@ -62,6 +62,10 @@ tribe_init:
     sta hook_explode
     lda #>no_explode
     sta hook_explode+1
+    lda #<no_music
+    sta hook_music
+    lda #>no_music
+    sta hook_music+1
     dma 0x91, level_header, REU_LEVEL, 20
     ldx #3
 1:  lda level_header,x
@@ -311,7 +315,24 @@ enter_state:
     tax
     lda #1
     sta ent_ok
-    cpx #NSTATES
+    /* magnoboots (0x19), mens figuren vender (billede > 7): kun drukning,
+     * bombe og 0x80 faar den ud af dem */
+    lda state
+    cmp #0x19
+    bne 1f
+    lda frame
+    cmp #8
+    bcc 1f
+    cpx #0x5d
+    beq 1f
+    cpx #0x18
+    beq 1f
+    cpx #0x80
+    beq 1f
+    lda #0
+    sta ent_ok
+    rts
+1:  cpx #NSTATES
     bcs enter_missing
     lda enter_lo,x
     sta enter_vec
@@ -679,6 +700,7 @@ off_map:
     ge py, level_header+18        /* y >= bund */
 1:  rts
 
+.globl contact
 contact:
     jsr off_map
     bcs lost
@@ -687,7 +709,11 @@ contact:
     beq contact_done
     cmp #0x5e
     beq contact_done
-    ldy #0
+    cmp #0              /* en gaaende kan hoere en attractor */
+    bne 1f
+    jsr music
+    bcs contact_done
+1:  ldy #0
     lda #0
     jsr point
     jsr cell_fetch
@@ -757,6 +783,12 @@ no_ice:
 no_explode:
     lda #MISSING_EXPLODE
     jmp missing
+/* C=1: figuren begyndte at danse (skills/06-attractor.s). */
+music:
+    jmp (hook_music)
+no_music:
+    clc
+    rts
 
 /* Nogle celler virker kun taet paa et af deres punkter ($9aaa). C = virker. */
 exact:
@@ -1068,13 +1100,14 @@ call_vec: .space 2
 enter_vec: .space 2
 .globl step_vec
 step_vec: .space 2
-.equ hook_count, 3
+.equ hook_count, 4
 .balign 2
-.globl hook_object, hook_ice, hook_explode
+.globl hook_object, hook_ice, hook_explode, hook_music
 hooks:
 hook_object: .space 2
 hook_ice: .space 2
 hook_explode: .space 2
+hook_music: .space 2
 .globl step_lo, step_hi
 step_lo: .space NSTATES
 step_hi: .space NSTATES
