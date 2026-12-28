@@ -15,6 +15,8 @@ const REU_THROWS: usize = 0x53000;
 const PATHS: std::ops::Range<u32> = 0x386e6..0x38e40;
 const REU_PATHS: usize = 0x53100;
 const REU_MUSIC: usize = 0x53f00;
+/// Viftens tabeller (c64/lib/wind.s), se `wind`.
+const REU_WIND: usize = 0x53500;
 const REU_PARTFRAMES: usize = 0x54800;
 const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
@@ -68,6 +70,7 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     for a in 0..22 {
         reu[REU_MUSIC + a] = s.m.b(0x37e6c + a as u32);
     }
+    wind(s, &mut reu);
     masks(s, &mut reu);
     pour_rules(s, &mut reu);
     part_frames(s, &mut reu);
@@ -75,6 +78,22 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     record(s, &mut reu);
     skills::write(s, &mut reu);
     reu
+}
+
+/// Viftens kraft ($1c264, 9 gange 4 byte), vinklen ($38206, 256 byte) og de
+/// to ordtabeller ($37e82 lodret, $37f36 vandret, 91 ord); ord med lav byte foerst.
+fn wind(s: &Sim, reu: &mut [u8]) {
+    for i in 0..9 {
+        reu[REU_WIND + i * 4..REU_WIND + i * 4 + 4].copy_from_slice(&s.m.l(0x1c264 + i as u32 * 4).to_le_bytes());
+    }
+    for i in 0..256 {
+        reu[REU_WIND + 0x100 + i] = s.m.b(0x38206 + i as u32);
+    }
+    for (at, table) in [(0x200, 0x37e82u32), (0x300, 0x37f36)] {
+        for i in 0..91 {
+            reu[REU_WIND + at + i * 2..REU_WIND + at + i * 2 + 2].copy_from_slice(&s.m.w(table + i as u32 * 2).to_le_bytes());
+        }
+    }
 }
 
 /// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen.
