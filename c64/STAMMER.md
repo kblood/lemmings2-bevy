@@ -421,3 +421,5 @@ Ikke begyndt.
 #### 4. Luft og objekter
 
 Ikke begyndt.
+
+**Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) og tegning af faldende dråber mangler.

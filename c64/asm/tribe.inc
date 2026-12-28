@@ -69,4 +69,8 @@
 /* Masker (queue_stamp), numre som i pc'ens dig(..) */
 .equ MASK_SCOOPER, 1
 .equ MASK_CLUB, 7
+/* 13-15: de tegnede billeder (pc DRAW, common bank), se image.rs */
+.equ MASK_STACK, 13
+.equ MASK_PLATFORM, 14
+.equ MASK_PLANT, 15
 #endif

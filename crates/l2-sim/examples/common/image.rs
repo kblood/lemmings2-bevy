@@ -12,6 +12,7 @@ const REU_PROG: usize = 0x4a000;
 /// De faerdige kast ($2a8c, 16 ord) ligger under PROG.
 const REU_THROWS: usize = 0x53000;
 const REU_PARTFRAMES: usize = 0x54800;
+const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
 const REU_MASKS: usize = 0x57000;
@@ -57,6 +58,7 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
         reu[REU_THROWS + a] = prog.u8(0x2a8c + a as u32);
     }
     masks(s, &mut reu);
+    pour_rules(s, &mut reu);
     part_frames(s, &mut reu);
     header(s, &mut reu);
     record(s, &mut reu);
@@ -153,20 +155,46 @@ fn part_frames(s: &Sim, reu: &mut [u8]) {
     }
 }
 
+/// Haeldningens regeltabeller (filler, sand, lim: $fe44, $ff44, $10044), hver 64
+/// grene i programmet, oversat til en kode pr. opslag (c64/lib/pour.s).
+fn pour_rules(s: &Sim, reu: &mut [u8]) {
+    for (t, table) in [0xfe44u32, 0xff44, 0x10044].into_iter().enumerate() {
+        for i in 0..64 {
+            let at = table + i * 4;
+            let disp = if s.m.b(at + 1) == 0 { s.m.w(at + 2) as i32 } else { s.m.b(at + 1) as i8 as i32 };
+            reu[REU_POURRULES + t * 64 + i as usize] = match (at as i32 + 2 + disp) as u32 {
+                0x10244 => 0,
+                0x10252 => 1,
+                0x10254 => 2,
+                0x10266 => 3,
+                0x10268 => 4,
+                _ => 5,
+            };
+        }
+    }
+}
+
 /// Alle terraenmasker, 128 byte pr. billede: dx, dy, raekker, ord pr. raekke,
 /// derefter raekkerne (ord med lav byte foerst). `REU_MASKFIRST[n]` er maske
-/// n's foerste billede.
+/// n's foerste billede. 13-15 er de billeder fra faellesbanken, pc'en tegner
+/// i jorden (stacker, platformer, planter); bit 7 i ord pr. raekke siger "tegn".
 fn masks(s: &Sim, reu: &mut [u8]) {
+    let terrain = s.a.masks.anims.len();
+    assert!(terrain < 13);
+    let drawn = [(13, 3), (14, 4), (15, 0x12)];
     let mut slot = 0;
-    for n in 1..=s.a.masks.anims.len().min(15) {
+    for (n, anim, draw) in (1..=terrain).map(|n| (n, n - 1, false)).chain(drawn.map(|(n, a)| (n, a, true))) {
+        let bank = if draw { &s.a.common } else { &s.a.masks };
         reu[REU_MASKFIRST + n] = slot as u8;
-        for i in 0..s.a.masks.anims[n - 1].len() {
-            let f = s.a.masks.frame(n - 1, i).unwrap();
+        for i in 0..bank.anims[anim].len() {
+            let f = bank.frame(anim, i).unwrap();
             let words = f.w / 16;
             assert!(slot < 128 && f.h * words * 2 <= 92, "maske {n}: {}x{}", f.w, f.h);
             let at = REU_MASKS + slot * 128;
-            reu[at..at + 4].copy_from_slice(&[f.dx as u8, f.dy as u8, f.h as u8, words as u8]);
-            // masken, naar billedet har en (som pc'ens stempel)
+            let flag = if draw { 0x80 } else { 0 };
+            reu[at..at + 4].copy_from_slice(&[f.dx as u8, f.dy as u8, f.h as u8, words as u8 | flag]);
+            // masken, naar billedet har en (som pc'ens stempel); for de tegnede
+            // er det faste plan lig masken
             let bits = f.mask.as_deref().unwrap_or(&f.data);
             for (j, w) in bits[..f.h * words].iter().enumerate() {
                 reu[at + 4 + j * 2..at + 6 + j * 2].copy_from_slice(&w.to_le_bytes());

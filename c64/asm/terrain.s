@@ -404,9 +404,18 @@ erase_byte:
     and so_word,x
     ldy paint
     beq write_byte
-    ldy plane
+    ldy plane           /* 5..1 = plan 0..4 */
     cpy #2
-    beq write_byte
+    beq write_byte      /* plan 3 ryddes altid */
+    ldy paint
+    cpy #2              /* 1: farve 7 (plan 0,1,2,4), 2: farve 4 (plan 2,4) */
+    bne set_bit
+    ldy plane
+    cpy #3
+    beq set_bit
+    cpy #1
+    bne write_byte
+set_bit:
     ora t_mask,x
 write_byte:
     sta so_word,x
@@ -634,6 +643,14 @@ queue_mask:
     inc dig_count
     rts
 
+/* En haeldet draabe, der er faldet til ro (pc set_pixel): fast punkt i
+ * farve 4 i (t_x, t_y). Udenfor banen sker intet. */
+.globl pour_pixel
+pour_pixel:
+    lda #2
+    sta paint
+    jmp erase_pixel
+
 /* Et stempel fra stammekoden (PC: queue(x, y, -maske, billede, ERASE)):
  * A = maske (1-12), Y = billede, t_x/t_y = punktet. */
 .globl queue_stamp
@@ -743,7 +760,8 @@ add_dy:
     rts
 
 /* Stammernes masker: REU_MASKS + 128 * nummer, 16 eller 32 punkter brede.
- * [0] dx, [1] dy, [2] raekker, [3] ord pr. raekke, derefter raekkerne. */
+ * [0] dx, [1] dy, [2] raekker, [3] ord pr. raekke (bit 7: tegn), derefter
+ * raekkerne. */
 wide_mask:
     and #0x7f
     sta reu_addr+1
@@ -770,7 +788,12 @@ wide_mask:
     lda #0x91
     sta reu_cmd
     jsr reu_transfer
-    jsr add_dy
+    lda mask_buf+3      /* bit 7: masken tegner (pc DRAW) */
+    bpl 1f
+    and #0x7f
+    sta mask_buf+3
+    inc paint
+1:  jsr add_dy
 wide_row:
     ldx dig_index
     ldy #0
