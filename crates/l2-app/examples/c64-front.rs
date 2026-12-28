@@ -143,9 +143,6 @@ fn colour([r, g, b]: [u8; 3]) -> (u8, u8) {
     }
 }
 
-/// Stenenes lyshed (3r + 6g + b): de lysere bliver lilla, resten sorte.
-const ROCK: u32 = 420;
-
 /// Et billede i C64-farver: 160 punkter brede i multicolour, ellers 320.
 #[derive(Clone)]
 struct Chunky {
@@ -167,9 +164,8 @@ fn chunky(rgba: &[u8], multi: bool) -> Chunky {
     Chunky { w, px }
 }
 
-/// Forhaandsvisning og resultat i hires, saa teksten kan laeses. Sidens baggrund (stenene)
-/// faar to farver for hele siden, sort og lilla, og i en tegncelle med noget oven paa er den
-/// sort: saa giver de to farver pr. celle ingen firkanter i stenene.
+/// Forhaandsvisning og resultat i hires, saa teksten kan laeses. Pc'ens stenbaggrund er
+/// udeladt (sort): C64'en har ingen moerk lilla, og stenene tog opmaerksomheden fra teksten.
 /// Evneikonerne staar paa panelets felt, som i hires bliver til stoej: feltet goeres sort.
 fn bare_icons(art: &Art, c: &mut Canvas) {
     let mut tile = Image::new(W, H, CLEAR);
@@ -212,8 +208,15 @@ fn page(pal: &Palette, c: &Canvas, under: &[u8]) -> Chunky {
             }
         }
         for i in (0..64).map(at).filter(|&i| c.px.px[i] == under[i]) {
-            let light = rgba[i * 4] as u32 * 3 + rgba[i * 4 + 1] as u32 * 6 + rgba[i * 4 + 2] as u32;
-            img.px[i] = if bare && light >= ROCK { 4 } else { 0 };
+            img.px[i] = 0;
+        }
+        // Evneikonerne (de foerste 40 punkter) har panelets lilla korn og moerke skygger med
+        // sig. I en celle med to farver vandt de over dragtens blaa, saa lemmingen blev lilla.
+        for i in (0..64).map(at).filter(|&i| i % W < 40) {
+            let [r, g, b] = [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]];
+            if (r > b && b > g) || (r <= 70 && g < 20 && b < 20) {
+                img.px[i] = 0;
+            }
         }
     }
     img
