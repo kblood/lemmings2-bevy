@@ -38,4 +38,12 @@ with open(out, "wb") as pak:
     if not front.exists():
         sys.exit(f"mangler {front}, koer l2-app-eksemplet c64-front")
     pak.write(front.read_bytes())
+    # introen (intro/build.sh) paa sin faste plads, 4 MB efter skaermbillederne (intro/intro.h)
+    intro = build / "intro.bin"
+    if intro.exists():
+        at = LEVELS * SIZE + MUSIC + 4 * 1024 * 1024
+        if pak.tell() > at:
+            sys.exit(f"{front}: stoerre end 4 MB, introens plads")
+        pak.write(bytes(at - pak.tell()))
+        pak.write(intro.read_bytes())
 print(f"{out}: {LEVELS} baner, {out.stat().st_size} byte")
