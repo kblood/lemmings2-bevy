@@ -153,6 +153,10 @@ fn colour([r, g, b]: [u8; 3]) -> (u8, u8) {
     }
 }
 
+/// Siderne faar altid en gul: den fylder for lidt til at blive valgt, og uden den bliver
+/// skiltenes og rammernes gule til orange.
+const YELLOW: [u8; 3] = [0xf0, 0xd0, 0x10];
+
 /// Et billede i C64-farver: 160 punkter brede i multicolour, ellers 320.
 #[derive(Clone)]
 struct Chunky {
@@ -273,7 +277,7 @@ impl Palette {
 
     /// Seksten farver til billederne: sort og hvid er laast (markoeren og teksten), resten
     /// flyttes skiftevis til gennemsnittet af de punkter, cellerne viser med dem.
-    fn fit(pictures: &[(Vec<u8>, bool)]) -> Palette {
+    fn fit(pictures: &[(Vec<u8>, bool)], kept: &[[u8; 3]]) -> Palette {
         let mut best: Option<(f32, Palette)> = None;
         // To udgangspunkter: C64'ens farver og de hyppigste i billederne.
         let mut common = std::collections::HashMap::<[u8; 3], usize>::new();
@@ -285,14 +289,16 @@ impl Palette {
         let mut common: Vec<_> = common.into_iter().collect();
         common.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         let mut spread = C64;
-        let mut chosen = vec![[0u8; 3], [255; 3]];
+        let locked: Vec<[u8; 3]> = [[0u8; 3], [255; 3]].iter().chain(kept).copied().collect();
+        let mut chosen = locked.clone();
         for (c, _) in &common {
             if chosen.len() < 16 && chosen.iter().all(|&o| dist(lab(o), lab(*c)) > 0.008) {
                 chosen.push(*c);
             }
         }
         spread[..chosen.len()].copy_from_slice(&chosen);
-        for start in [C64, spread] {
+        for mut start in [C64, spread] {
+            start[..locked.len()].copy_from_slice(&locked);
             let mut pal = Palette::new(start, true);
             for round in 0..8 {
                 let mut sum = [[0f64; 4]; 16];
@@ -318,7 +324,7 @@ impl Palette {
                     break;
                 }
                 let mut rgb = pal.rgb;
-                for (c, s) in sum.iter().enumerate().skip(2) {
+                for (c, s) in sum.iter().enumerate().skip(locked.len()) {
                     if s[3] > 0.0 {
                         rgb[c] = std::array::from_fn(|k| gamma((s[k] / s[3]) as f32));
                     }
@@ -846,7 +852,7 @@ fn main() {
         pages.push((rgba, false));
         pages.push((pages.last().unwrap().0.clone(), false));
     }
-    let own = [Palette::fit(&menu), Palette::fit(&map), Palette::fit(&pages)];
+    let own = [Palette::fit(&menu, &[]), Palette::fit(&map, &[]), Palette::fit(&pages, &[YELLOW])];
     let colodore = dir.as_ref().map(|d| format!("{d}/colodore"));
     if let Some(d) = &colodore {
         std::fs::create_dir_all(d).unwrap();
