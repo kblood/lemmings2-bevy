@@ -4,7 +4,7 @@ import pathlib
 
 HERE = pathlib.Path(__file__).parent
 PAGES = [("index", "Overblik"), ("pc", "PC-udgaven"), ("c64", "Vejen til C64"),
-         ("skaerm", "Skærm og styring"), ("lager", "Lager og fart"), ("lyd", "Musik"),
+         ("skaerm", "Skærm og styring"), ("lager", "Lager og fart"), ("lyd", "Musik"), ("grafik", "Menu og grafik"),
          ("laering", "Fejl og lærdomme")]
 RETRO = "https://claude.ai/artifact/RFGKXbXvDmm1njrF7aMwXB"
 
@@ -73,6 +73,8 @@ page("index", "Fra Amiga til Commodore 64",
     ("27. december", "Rigtig maskine", "Samme resultat på en C64 Ultimate. Kursen lægges om: REU, filer på USB og turbo i stedet for en almindelig C64."),
     ("27. december", "Det ligner et spil", "Ny spilskærm med banens billede, panel, sigtekorn, scrolling og 100 lemminger."),
     ("28. december", "Musik og mus", "Amigaens titel- og Classic-melodi omsat til SID og bygget ind. 1351-mus. Én fil på USB sætter maskinen op og starter spillet."),
+    ("28. december", "Menu og kort", "Hovedmenu, stammekort, banesider og resultat med medaljer og talisman."),
+    ("28. december", "Farverne", "Egen 16-farvers palet på Ultimate, ny omregning af billederne og forsøg med to billed-AI'er."),
 ) + f"""
 <h2>To projekter</h2>
 <p>C64-udgaven låner værktøj fra <a href="{RETRO}">bevy-retro</a>, et kit der får små Bevy-spil til at køre på DOS, Amiga og PC og har metoder til C64.
@@ -138,7 +140,7 @@ page("skaerm", "Skærm og styring", "Den første spilbare skærm viste tegn i st
     ["Fire på panelet", "1–8 eller QWEASDZX", "Vælger evne"], ["Fire på pause", "Mellemrum", "Pause"], ["Fire to gange på nuke", "", "Giv op"], ["", "R / M", "Forfra / menu"]]) + """
 <p>Lemmingerne må bruge de farver, cellen har. I tætte felter kan en lemming derfor få banens farver.</p>
 <h2>Mangler</h2>
-<p>Klap, udgang og andre figurer står stille. Vifte og nuke-effekt findes ikke. Kun Classic-stammen kan spilles.</p>
+<p>Klap, udgang og andre figurer står stille. Vifte og nuke-effekt findes ikke. Kun Classic-stammen kan spilles; grundlaget for de andre stammers evner er lagt, men de er ikke flyttet over.</p>
 """)
 
 page("lager", "Lager og fart", "120 baner fylder mere, end nogen diskette kan. Og 1 MHz er ikke nok til 100 lemminger.",
@@ -171,6 +173,35 @@ page("lyd", "Musik", "Amigaen spiller samplede instrumenter på fire kanaler. C6
 <p>Forskellen mellem emulator og maskine er ikke undersøgt. Maskinen har ingen fysiske SID-chips.</p>
 <h2>I spillet</h2>
 <p>Titel- og Classic-melodien ligger i REU'en og spilles af en afbrydelse 50 gange i sekundet. Før spillede spillet en midlertidig melodi fra hovedløkken, som sakkede bagud, når der var travlt. De andre stammers melodier mangler.</p>
+""")
+
+page("grafik", "Menu og grafik", "Menuen og kortet var tegnet til 256 farver. C64 har 16 faste, og i hver lille celle må der kun være få af dem.",
+     """<h2>Reglerne</h2>
+<p>Menu og kort vises i 160 × 200 brede punkter. Hver celle på 4 × 8 punkter må bruge tre farver ud over én baggrund, der er fælles for hele skærmen. Banesider og resultat vises i 320 × 200 med to farver pr. 8 × 8 celle, så teksten kan læses.</p>
+<h2>Forløbet</h2>
+""" + table(["Problem", "Løsning"], [
+    ["Brune bogstaver og lyserødt logo", "Farven vælges efter kulør fra en håndskrevet tabel i stedet for den nærmeste."],
+    ["Lilla dragter på lemmingerne", "Panelets lilla korn vandt cellerne; feltet gøres sort."],
+    ["Stenbaggrund, der druknede teksten", "Baggrunden på banesiderne er sort."],
+    ["\"Sports\" kunne læses som \"Smorts\"", "Stammenavnene har fået deres egen smalle skrift."],
+    ["For få farver", "Egen palet på Ultimate, valgt ud fra billederne; en til menu, en til kort, en til siderne."],
+    ["Tynde streger forsvandt", "Ny omregning, se nedenfor."]]) + """
+<h2>Omregningen</h2>""" + flow(
+    ("Vægt", "Kanter og mørke omrids tæller mere end flader."),
+    ("Pris", "Hver af de 16 farver prissættes mod begge de oprindelige punkter bag et bredt punkt."),
+    ("Celle", "Alle 455 valg af tre farver prøves."),
+    ("Baggrund", "Den fælles farve vælges med samme sum.")) + """
+<p>Med egen palet ligger billedet nu tæt på originalen. Med C64's faste farver er der to valg: menuen regnes direkte, så fladerne er rolige, men lilla bliver gråt og rødt lyserødt. Kortet skal bruge farvetabellen, ellers bliver det grønne brunt, og det er derfor stribet.</p>
+<h2>To billed-AI'er</h2>
+""" + table(["Forsøg", "Udfald"], [
+    ["Google Antigravity fik hovedmenuen og reglerne", "Skrev sit eget program med et bedre resultat end vores. Dets generelle regler er bygget ind."],
+    ["FLUX.3 retter hele skærmen i ComfyUI", "Gav ikke noget ud over omregningen alene."],
+    ["FLUX.3 tegner knapper og logo om", "Lettere at læse med egen palet, men andre bogstavformer. Ikke taget med."]]) + """
+<h2>To udgaver</h2>
+""" + table(["", "Ultimate", "Uden Ultimate"], [
+    ["Farver", "Egen palet", "C64's 16"], ["Baner", "Hentes fra USB", "De ti Classic-baner i REU"],
+    ["Fart", "Turbo", "1 MHz, sakker bagud"], ["Status", "Kører", "Kun prøvet i VICE"]]) + """
+<p class="note">En C64 uden Ultimate kan ikke selv fylde sin REU. Til rigtig hardware mangler en indlæser fra diskette.</p>
 """)
 
 page("laering", "Fejl og lærdomme", "Det meste af tiden gik med ting, der så ud til at virke, eller så ud til at være umulige.",

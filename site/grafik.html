@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu og grafik · Lemmings 2</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. Menu og grafik.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html">Overblik</a><a href="pc.html">PC-udgaven</a><a href="c64.html">Vejen til C64</a><a href="skaerm.html">Skærm og styring</a><a href="lager.html">Lager og fart</a><a href="lyd.html">Musik</a><a href="grafik.html" aria-current=page>Menu og grafik</a><a href="laering.html">Fejl og lærdomme</a></nav></header>
+<main>
+<h1>Menu og grafik</h1>
+<p class="lead">Menuen og kortet var tegnet til 256 farver. C64 har 16 faste, og i hver lille celle må der kun være få af dem.</p>
+<h2>Reglerne</h2>
+<p>Menu og kort vises i 160 × 200 brede punkter. Hver celle på 4 × 8 punkter må bruge tre farver ud over én baggrund, der er fælles for hele skærmen. Banesider og resultat vises i 320 × 200 med to farver pr. 8 × 8 celle, så teksten kan læses.</p>
+<h2>Forløbet</h2>
+<div class="scroll"><table><thead><tr><th>Problem</th><th>Løsning</th></tr></thead><tbody><tr><td>Brune bogstaver og lyserødt logo</td><td>Farven vælges efter kulør fra en håndskrevet tabel i stedet for den nærmeste.</td></tr><tr><td>Lilla dragter på lemmingerne</td><td>Panelets lilla korn vandt cellerne; feltet gøres sort.</td></tr><tr><td>Stenbaggrund, der druknede teksten</td><td>Baggrunden på banesiderne er sort.</td></tr><tr><td>"Sports" kunne læses som "Smorts"</td><td>Stammenavnene har fået deres egen smalle skrift.</td></tr><tr><td>For få farver</td><td>Egen palet på Ultimate, valgt ud fra billederne; en til menu, en til kort, en til siderne.</td></tr><tr><td>Tynde streger forsvandt</td><td>Ny omregning, se nedenfor.</td></tr></tbody></table></div>
+<h2>Omregningen</h2><ol class="flow"><li><b>Vægt</b><span>Kanter og mørke omrids tæller mere end flader.</span></li><li><b>Pris</b><span>Hver af de 16 farver prissættes mod begge de oprindelige punkter bag et bredt punkt.</span></li><li><b>Celle</b><span>Alle 455 valg af tre farver prøves.</span></li><li><b>Baggrund</b><span>Den fælles farve vælges med samme sum.</span></li></ol>
+<p>Med egen palet ligger billedet nu tæt på originalen. Med C64's faste farver er der to valg: menuen regnes direkte, så fladerne er rolige, men lilla bliver gråt og rødt lyserødt. Kortet skal bruge farvetabellen, ellers bliver det grønne brunt, og det er derfor stribet.</p>
+<h2>To billed-AI'er</h2>
+<div class="scroll"><table><thead><tr><th>Forsøg</th><th>Udfald</th></tr></thead><tbody><tr><td>Google Antigravity fik hovedmenuen og reglerne</td><td>Skrev sit eget program med et bedre resultat end vores. Dets generelle regler er bygget ind.</td></tr><tr><td>FLUX.3 retter hele skærmen i ComfyUI</td><td>Gav ikke noget ud over omregningen alene.</td></tr><tr><td>FLUX.3 tegner knapper og logo om</td><td>Lettere at læse med egen palet, men andre bogstavformer. Ikke taget med.</td></tr></tbody></table></div>
+<h2>To udgaver</h2>
+<div class="scroll"><table><thead><tr><th></th><th>Ultimate</th><th>Uden Ultimate</th></tr></thead><tbody><tr><td>Farver</td><td>Egen palet</td><td>C64's 16</td></tr><tr><td>Baner</td><td>Hentes fra USB</td><td>De ti Classic-baner i REU</td></tr><tr><td>Fart</td><td>Turbo</td><td>1 MHz, sakker bagud</td></tr><tr><td>Status</td><td>Kører</td><td>Kun prøvet i VICE</td></tr></tbody></table></div>
+<p class="note">En C64 uden Ultimate kan ikke selv fylde sin REU. Til rigtig hardware mangler en indlæser fra diskette.</p>
+
+<p class="next"><a href="laering.html">Næste: Fejl og lærdomme &rarr;</a></p>
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>
