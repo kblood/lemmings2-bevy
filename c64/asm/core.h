@@ -34,6 +34,7 @@ extern unsigned char core_missing;
 extern unsigned kmouse_x, kmouse_y;
 extern unsigned char kmouse_keys;
 extern unsigned char fan;     /* viftens styrke, 0-8 */
+extern unsigned kview_x, kview_y; /* billedets sted (pc: Sim::scroll) */
 
 /* Banens stamme (0 = Classic). */
 extern unsigned char tribe;

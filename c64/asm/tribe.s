@@ -54,6 +54,14 @@ tribe_init:
     dex
     dex
     bpl 8b
+    ldx #4
+7:  lda #<no_hook
+    sta hook_pre,x
+    lda #>no_hook
+    sta hook_pre+1,x
+    dex
+    dex
+    bpl 7b
     lda #<no_ice
     sta hook_ice
     lda #>no_ice
@@ -793,7 +801,13 @@ music:
     jmp (hook_music)
 no_music:
     clc
+no_hook:
     rts
+/* kroge: foer lemmingerne og efter stemplerne (gynger, terraenets animation) */
+call_pre:
+    jmp (hook_pre)
+call_draw:
+    jmp (hook_draw)
 
 /* Nogle celler virker kun taet paa et af deres punkter ($9aaa). C = virker. */
 exact:
@@ -851,6 +865,7 @@ within:
 .globl tribe_ticks
 tribe_ticks:
     jsr hash_init
+    jsr call_pre
     jsr first_record
     lda #0
     sta changed
@@ -894,6 +909,7 @@ ticks_end:
     ldx OVL1+5
     jsr run_list
 1:  jsr flush_digs
+    jsr call_draw
     jsr give_tribe
     jsr take_mouse
     lda hash_on
@@ -1171,10 +1187,21 @@ kmouse_click: .space 1
 kmouse_held: .space 1
 kmouse_px: .space 2
 kmouse_py: .space 2
+/* billedudsnittet (pc: Sim::scroll): terraenets animation tegnes kun dér.
+ * Overlayet saetter banens start; spillet saetter det foer core_pass. */
+.globl kview_x, kview_y
+kview_x: .space 2
+kview_y: .space 2
 fan_on: .space 1
 fan: .space 1
 kmouse_end:
 hook_music: .space 2
+/* hook_catch: figuren er i luften og kan gribe en gynge (walk.s) */
+.globl hook_pre, hook_draw, hook_catch
+.balign 2
+hook_pre: .space 2
+hook_draw: .space 2
+hook_catch: .space 2
 .globl step_lo, step_hi, enter_lo, enter_hi
 step_lo: .space NSTATES
 step_hi: .space NSTATES
