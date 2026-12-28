@@ -427,3 +427,5 @@ Ikke begyndt.
 **Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`, `xrec` byte 13-14. Stangen tegnes ikke.
 
 **Flyttet 28/12, ødelæggere:** 07, 17, 24, 2e. `common/crater.s` deles med lunten. Twisterens vind venter på `lib/wind.s`; stråle, flamme og eksplosion tegnes ikke; laser, flamme og twister er langsomme ved 1 MHz.
+
+**Flyttet 28/12, vand og resten:** 0c, 0b, 26, 23, 1e, 0d, 19, 06. `lib/water.s`, `lib/ride.s`; attractorens hørerum på REU `$53F00`. Surferens vind venter på `lib/wind.s`.

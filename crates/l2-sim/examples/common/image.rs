@@ -14,6 +14,7 @@ const REU_THROWS: usize = 0x53000;
 /// Stangspringerens punktbaner ($386e6, ordtabel og baner) ligger over PROG.
 const PATHS: std::ops::Range<u32> = 0x386e6..0x38e40;
 const REU_PATHS: usize = 0x53100;
+const REU_MUSIC: usize = 0x53f00;
 const REU_PARTFRAMES: usize = 0x54800;
 const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
@@ -62,6 +63,10 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     }
     for a in PATHS {
         reu[REU_PATHS + (a - PATHS.start) as usize] = prog.u8(a);
+    }
+    // Attractorens hoererum: 11 raekker a 16 celler ($37e6c), uden for PROG.
+    for a in 0..22 {
+        reu[REU_MUSIC + a] = s.m.b(0x37e6c + a as u32);
     }
     masks(s, &mut reu);
     pour_rules(s, &mut reu);
