@@ -44,6 +44,8 @@ extern volatile u16 curx;
 #define E_PREVIEW 120
 #define E_LEVEL_PATCH 240
 #define E_COUNT 840
+#define E_PALETTES 1560         /* kun i andet saet: menu, kort, sider a 48 byte */
+#define ENTRIES 1561
 
 #define TRIBES 12
 #define LEVELS 10
@@ -120,11 +122,73 @@ __attribute__((noinline)) static void dma(u8 cmd, const void *c64, u32 addr, u16
 #define STASH(from, to, len) dma(0x90, from, to, len)
 #define COLOR(ab) (FRONT_COLOR + (u16)(ab) * 1024u)
 
+static u16 set_base;            /* 0 = billeder til Colodore, ENTRIES = egne paletter */
+
 __attribute__((noinline)) static u32 entry(u16 n)
 {
     static u8 b[4];
+    n += set_base;
     FETCH(b, FRONT_DATA + 16 + (u32)n * 4, 4);
     return FRONT_DATA + (b[0] | (u32)b[1] << 8 | (u32)b[2] << 16);
+}
+
+/* ---------- egne paletter ---------- */
+/* C64 Ultimate og Ultimate 64 kan skifte de 16 farver (Command Interface, maal 4:
+   $51 laes, $52 saet, $54 standard). Ellers bliver set_base 0, og intet skiftes. */
+static u8 pals[3][48];          /* menu, kort, sider */
+static u8 machine[48];          /* maskinens egne farver: saettes under banerne */
+static u8 pal_now = 255;        /* den palet, der er sat; 255 = maskinens */
+static u8 cmd[50];
+
+static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
+{
+    u8 speed_was = P8(0xD031), status;
+    cmd[0] = 4;
+    cmd[1] = op;
+    if (rgb) memcpy(cmd + 2, rgb, 48);
+    P8(0xD031) = 0;             /* uci.c taeller sin ventetid ved 1 MHz */
+    status = uci_command(cmd, rgb ? 50 : 2, reply, reply ? 49 : 0);
+    P8(0xD031) = speed_was;
+    return status;
+}
+
+/* Skaermen slukkes, til det naeste billede er sat: ellers ses det gamle i de nye farver.
+   Slukningen virker foerst fra naeste billede, derfor ventes der to gange. */
+static void blank(void)
+{
+    u8 i;
+    P8(0xD011) = 0x2B;
+    for (i = 0; i < 2; ++i) {
+        while (P8(0xD012) == 251) ;
+        while (P8(0xD012) != 251) ;
+    }
+}
+
+static void use_palette(u8 n)
+{
+    if (!set_base || n == pal_now) return;
+    blank();
+    palette_command(0x52, n == 255 ? machine : pals[n], 0);
+    pal_now = n;
+}
+
+static void palette_init(void)
+{
+    static u8 now[49];
+    u8 i;
+    u32 at;
+    if (!uci_present() || palette_command(0x51, 0, now)) return;
+    set_base = ENTRIES;
+    at = entry(E_PALETTES);
+    for (i = 0; i < 3; ++i) FETCH(pals[i], at + i * 48u, 48);
+    /* blev maskinen nulstillet i en menu, staar vores palet der endnu */
+    for (i = 0; i < 3; ++i)
+        if (!memcmp(now, pals[i], 48)) {
+            palette_command(0x54, 0, 0);
+            palette_command(0x51, 0, now);
+            break;
+        }
+    memcpy(machine, now, 48);
 }
 
 /* ---------- fremgangen (save.rs) ---------- */
@@ -580,8 +644,10 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
             draw_result();
             break;
         }
+        use_palette(screen == S_MAIN ? 0 : screen == S_MAP ? 1 : 2);
         flip();
     }
+    if (play >= 0) use_palette(255);    /* banerne er regnet til de normale farver */
     pointer_place();
     spr_on = 1;                 /* irq.s flytter nu haanden med musen */
     P8(0xD015) = 3;
@@ -609,6 +675,7 @@ uint8_t front_init(const char *pak, unsigned long offset)
     }
     FETCH(head, FRONT_DATA, 8);
     if (memcmp(head, "L2FE", 4)) return 0;
+    palette_init();
     map_data = entry(E_MAP_DATA);
     if (pak) {
         /* lemmings2.sav ligger ved siden af pakken */

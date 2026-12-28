@@ -2,7 +2,11 @@
 
 Undersøgt 28/12 2026. Hvert udsagn er mærket **dokumenteret** (leverandørens tekst), **andres**
 (andre har beskrevet at have kørt det), **simuleret** (regnet på pc'en her) eller **skøn**.
-Intet er prøvet på vores C64 Ultimate eller i VICE.
+Intet var prøvet, da undersøgelsen blev skrevet.
+
+**Status 28/12:** punkt 1 er bygget ind for menu, kort, baneside og resultat (`c64/front.c`,
+`c64-front.rs`: billederne ligger i to sæt) og startet på C64 Ultimate 1.2.1. Banerne bruger
+stadig maskinens egne farver.
 
 ## Kort svar
 
