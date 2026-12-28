@@ -302,7 +302,7 @@ egne nye filer i `lib/` og `common/`, og ingen anden gruppe retter i dem.
 | A. Byggere | 22 platformer, 1f stacker, 03 filler, 2f sandpourer, 30 gluepourer, 27 planter | `lib/pour.s`, `common/pourer.s` (link-art 13) | stempler, der tegner: **ejer `asm/terrain.s`** |
 | B. Ødelæggere | 07 bomber, 17 laser, 24 flamethrower, 2e twister | `common/crater.s`, `lib/beam.s` | kun det, der findes |
 | C. Skud og reb | 1a bazooker, 21 mortar, 05 archer, 1b spearer, 10 thrower, 2d roper | `lib/shot.s`, `lib/rope.s` | museinput i paritetsprøven; løbet fra D til 10/1b |
-| D. Fart og vægge | 02 runner, 20 polevaulter, 09 hopper, 2a rockclimber, 29 slider, 2c shimmier | `lib/run.s` (`follow_ground`) | det, der findes |
+| D. Fart og vægge (**flyttet**) | 02 runner, 20 polevaulter, 09 hopper, 2a rockclimber, 29 slider, 2c shimmier (og tilstandene 6c, 7d, 84, 85, 86) | `lib/run.s` (`follow_ground`: A = 0 jord, 1 væg, 2 ingen jord; `run_step`: C = 1, når figuren gjorde noget andet), `lib/column.s`, `lib/air.s`, `lib/slide.s` | Stangspringets punktbaner på REU `0x53100` (`image.rs`: lav banebillederne forfra). `xrec` 13–14: klippeklatrerens jordpeger. Shimmierens kode i `.ovl2` |
 | E. Luft | 04 ballooner, 28 parachute, 31 icaruswings, 32 hangglider, 0e carpet, 2b jetpack, 25 superlem | `lib/wind.s` | viften og musen (samme input som C) |
 | F. Vand og resten | 0c swimmer, 0b kayaker, 26 surfer, 23 diver, 1e skier, 0d roller, 19 magnoboots, 06 attractor | `lib/water.s`, `lib/ride.s` | det, der findes |
 | G. Objekter (ingen evner) | gynger (art 14), kontakter (10), flytbare kanoner | `common/swing.s`, `common/objects.s` | ejer `common/objects.s` |
