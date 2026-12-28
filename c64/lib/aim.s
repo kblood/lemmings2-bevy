@@ -17,7 +17,6 @@
 .section ".data", "aw", @progbits
 .globl aiming, aim_lock, rope_vec
 .balign 2
-rope_vec: .word shot_rts     /* lib/rope.s */
 aiming: .byte 0xff
 aim_lock: .byte 0
 
@@ -152,7 +151,8 @@ aim_click:
 7:  jmp xrec_store
 9:  rts
 call_rope:
-    jmp (rope_vec)
+    .byte 0x4c
+rope_vec: .word shot_rts     /* lib/rope.s */
 
 /* C=1: ikke affyret (pc launch_spear) */
 .section ".text.spear", "ax", @progbits

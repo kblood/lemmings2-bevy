@@ -36,7 +36,6 @@
 .section ".data", "aw", @progbits
 .globl shots, sv, limits, shot_run, hook_ropes
 .balign 2
-call_at: .word 0
 hook_ropes: .word shot_rts
 /* art -> trin (arternes filer saetter deres) */
 shot_run: .word shot_rts, shot_rts, shot_rts, shot_rts, shot_rts, shot_rts
@@ -787,7 +786,8 @@ shot_tick:
     jsr call_it
     jmp flush_plants
 call_it:
-    jmp (call_at)
+    .byte 0x4c             /* jmp; en (vektor) paa $xxFF laeser forkert */
+call_at: .word 0
 
 /* ---------- det, der saetter sig i jorden ---------- */
 .section ".text.shplant", "ax", @progbits
