@@ -55,8 +55,7 @@ impl Map {
     pub fn new(art: &Art, results: &Results) -> Map {
         let mut m = Map { dist: [0x46; TRIBES], ..Default::default() };
         for tribe in 0..TRIBES {
-            let piece = art.prog.u16((TARGETS_OF_TRIBES + tribe * 2) as u32) as usize / 2;
-            m.goal[piece % TRIBES] = 50 - 5 * results.done(tribe) as i32;
+            m.goal[piece_of(art, tribe)] = 50 - 5 * results.done(tribe) as i32;
         }
         m
     }
@@ -76,20 +75,42 @@ impl Map {
     }
 
     pub fn draw(&self, art: &Art, mouse: (i16, i16)) -> Canvas {
+        let mut c = self.ground(art);
+        for (i, d) in self.dist.iter().enumerate() {
+            let (x, y) = piece_at(art, i, *d);
+            draw(&mut c.px, &art.world.sprites, 0, i, x, y);
+        }
+        name(art, &mut c, mouse);
+        c
+    }
+
+    /// The map with its scenery, without the talisman and the name.
+    pub fn ground(&self, art: &Art) -> Canvas {
         let (p, w) = (&art.prog, &art.world);
         let mut c = Canvas { px: w.screen.clone(), palettes: vec![(0, w.palette)], ..Default::default() };
         for (i, &(_, frame)) in self.scenery.iter().enumerate() {
             let at = SCENERY + i * 12;
             draw(&mut c.px, &w.sprites, i + 1, frame, p.u16(at as u32) as i32, p.u16((at + 2) as u32) as i32);
         }
-        for (i, d) in self.dist.iter().enumerate() {
-            let [x, y, vx, vy] = std::array::from_fn(|k| p.s16((PIECES + i * 8 + k * 2) as u32) as i32);
-            draw(&mut c.px, &w.sprites, 0, i, x + (vx * d >> 8), y + (vy * d >> 8));
-        }
-        let name = p.bytes((0xf04a + sector(mouse) * 8) as u32, 8).unwrap_or(b"");
-        run(art, &mut c, &filled(art, 0xf0aa, 12, name), &[]);
         c
     }
+}
+
+/// The name of the tribe the pointer is on, on the sign at the bottom.
+pub fn name(art: &Art, c: &mut Canvas, mouse: (i16, i16)) {
+    let name = art.prog.bytes((0xf04a + sector(mouse) * 8) as u32, 8).unwrap_or(b"");
+    run(art, c, &filled(art, 0xf0aa, 12, name), &[]);
+}
+
+/// Where piece `i` of the talisman is drawn at a distance from its place.
+pub fn piece_at(art: &Art, i: usize, d: i32) -> (i32, i32) {
+    let [x, y, vx, vy] = std::array::from_fn(|k| art.prog.s16((PIECES + i * 8 + k * 2) as u32) as i32);
+    (x + (vx * d >> 8), y + (vy * d >> 8))
+}
+
+/// The piece that belongs to a tribe.
+pub fn piece_of(art: &Art, tribe: usize) -> usize {
+    art.prog.u16((TARGETS_OF_TRIBES + tribe * 2) as u32) as usize / 2 % TRIBES
 }
 
 /// Which of the twelve directions from the middle of the map a point lies in (`$eeb6`).

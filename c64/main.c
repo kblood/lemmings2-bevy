@@ -1,9 +1,10 @@
 /* Lemmings 2 paa C64. Reglerne er de samme som paa pc (crates/l2-sim,
-   haandoversat til 6502 i asm/); her er titel, menu, styring og takt, og
-   view.c tegner spilskaermen. Kraever en REU. */
+   haandoversat til 6502 i asm/); her er styring og takt under spillet, view.c
+   tegner spilskaermen, og front.c er menuerne. Kraever en REU. */
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include "front.h"
 #include "uci.h"
 #include "core.h"
 #include "reu.h"
@@ -66,10 +67,9 @@ static void turbo(u8 on)
 
 /* ---------- banedata fra SD/USB (pack.py, uci.c) ---------- */
 #define LEVEL_BYTES 0x80000ul
-static u8 data_missing;
 
-/* Henter banens REU-billede. Uden Command Interface (VICE, eller slaaet fra)
-   bruges det, der allerede ligger i REU'en. 0 = filen eller banen mangler. */
+static const char *pak_path;    /* den pakke, der sidst blev aabnet */
+
 static u8 open_pak(void)
 {
     static const char *const paks[] = {
@@ -82,13 +82,40 @@ static u8 open_pak(void)
     u8 i;
     for (i = 0; i < sizeof paks / sizeof paks[0]; ++i)
         if (!uci_open(paks[i])) break;
-    return (u8)(i < sizeof paks / sizeof paks[0]);
+    if (i == sizeof paks / sizeof paks[0]) return 0;
+    pak_path = paks[i];
+    return 1;
 }
 
+/* Uden Command Interface (VICE): banen kopieres fra VICE_LEVELS, hvis den er
+   lagt dertil (vice.sh). Ellers bruges det, der ligger i REU'en, medmindre den
+   er maerket som en anden bane ($7F053). */
+static u8 copy_level(u8 level)
+{
+    static u8 b[4];
+    u32 from = VICE_LEVELS + level * LEVEL_BYTES, o;
+    reu(FETCH, b, from + 0x30000ul, 4);
+    if (memcmp(b, "L2GF", 4)) {
+        reu(FETCH, b, 0x7f053ul, 2);
+        return (u8)(b[0] != 0xB5 || b[1] == level);
+    }
+    for (o = 0; o < LEVEL_BYTES; o += 0x200) {
+        reu(FETCH, (u8 *)0x9e00, from + o, 0x200);
+        reu(STASH, (u8 *)0x9e00, o, 0x200);
+    }
+    return 1;
+}
+
+/* Henter banens REU-billede. 0 = filen eller banen mangler. */
 static u8 load_level(u8 level)
 {
     u8 ok;
-    if (!uci_present()) return 1;
+    if (!uci_present()) {
+        turbo(1);
+        ok = copy_level(level);
+        turbo(0);
+        return ok;
+    }
     if (!open_pak()) return 0;
     ok = (u8)(!uci_seek(level * LEVEL_BYTES) && !uci_load_reu(0, LEVEL_BYTES));
     uci_close();
@@ -146,32 +173,6 @@ static void music_select(u8 t)
     music_fill();
 }
 
-/* ---------- tekst ---------- */
-/* Titel, menu og resultat er almindelig tekst: bank 0, skaerm $0400. */
-static void chr(u8 col, u8 row, char c)
-{
-    u16 o;
-    if (col >= 40 || row >= 25) return;
-    o = (u16)row * 40 + col;
-    P8(0x0400 + o) = (u8)((c >= 'A' && c <= 'Z') ? c - 64 : c);
-    P8(0xD800 + o) = 1;
-}
-
-static void text(u8 col, u8 row, const char *s)
-{
-    while (*s) chr(col++, row, *s++);
-}
-
-static void centred(u8 row, const char *s)
-{
-    text((u8)(40 - strlen(s)) / 2, row, s);
-}
-
-static void num(u8 col, u8 row, u16 n, u8 digits)
-{
-    while (digits) { --digits; chr((u8)(col + digits), row, (char)('0' + n % 10)); n /= 10; }
-}
-
 /* ---------- takten ---------- */
 /* CIA2: timer A taeller et skaermbillede i 1 MHz-cyklusser (ogsaa med turbo),
    timer B taeller billederne. */
@@ -197,15 +198,6 @@ static void frame_timer(u8 pal)
 }
 
 /* ---------- joystick port 2 og tastatur ---------- */
-#define IN_UP     0x0001
-#define IN_DOWN   0x0002
-#define IN_LEFT   0x0004
-#define IN_RIGHT  0x0008
-#define IN_FIRE   0x0010
-#define IN_PAUSE  0x0020
-#define IN_AGAIN  0x0040
-#define IN_MENU   0x0080
-
 #ifdef SCRIPT
 static u16 script_zero;      /* tabellens tider taeller fra banens start */
 #endif
@@ -272,10 +264,8 @@ static u16 read_input(void)
 }
 
 /* ---------- spillet ---------- */
-#define S_TITLE 0
-#define S_MENU 1
+#define S_FRONT 0             /* menuerne (front.c) */
 #define S_PLAY 2
-#define S_RESULT 4
 
 static u8 state, level;
 static u8 mouse_used;           /* musen scroller ved kanten */
@@ -288,7 +278,6 @@ static u16 gold_loss;
 #ifdef AUTOTEST
 static u16 passes;
 #endif
-static u8 saved, total;
 
 static u8 speed, scroll_wait;
 static u8 skill, paused, fast, armed, pending, acc, per_pass, sel_sent, gives;
@@ -346,8 +335,8 @@ static void start_level(void)
     u8 b[2];
     turbo(0);
     if (!load_level(level)) {
-        data_missing = 1;
-        state = S_MENU;
+        front_no_data();
+        state = S_FRONT;
         return;
     }
     reu(FETCH, b, 0x7f000ul, 1);
@@ -370,9 +359,8 @@ static void start_level(void)
 
 static void end_level(void)
 {
-    saved = (u8)core_status()[1];
-    total = core_state[10];
-    state = S_RESULT;
+    front_result(level, (u8)core_status()[1], core_state[10], (int)gold_loss);
+    state = S_FRONT;
 }
 
 /* Sigtekorn, scrolling, evner og knapper. Returnerer 1, hvis billedet skal
@@ -468,84 +456,13 @@ static void play(u16 held, u16 pressed, u8 frames)
     if ((u8)core_status()[2]) end_level();
 }
 
-static void title(u16 pressed)
-{
-    centred(2, "LEMMINGS 2");
-    centred(4, "PA C64");
-    centred(8, "TRYK FIRE");
-    if (pressed & IN_FIRE) state = S_MENU;
-}
-
-static void menu(u16 pressed)
-{
-    static const char *const tribes[12] = {
-        "CLASSIC", "BEACH", "CAVELEM", "CIRCUS", "EGYPTIAN", "HIGHLAND",
-        "MEDIEVAL", "OUTDOOR", "POLAR", "SHADOW", "SPACE", "SPORTS"
-    };
-    u8 i, tribe = (u8)(level / 10), lev = (u8)(level % 10);
-    if (mouse_moved) {          /* musen peger paa en linje */
-        u8 row = (u8)(cury / 8);
-        mouse_moved = 0;
-        if (row >= 4 && row < 14) {
-            lev = (u8)(row - 4);
-            level = (u8)(tribe * 10 + lev);
-        }
-    }
-    centred(1, "VAELG BANE");
-    text(14, 2, "            ");
-    centred(2, tribes[tribe]);
-    for (i = 0; i < 10; ++i) {
-        text(14, (u8)(4 + i), (i == lev) ? ">" : " ");
-        text(16, (u8)(4 + i), "BANE ");
-        num(21, (u8)(4 + i), (u16)(i + 1), 2);
-    }
-    if (data_missing) centred(15, "INGEN BANEDATA PA SD/USB");
-    centred(16, "OP/NED: STAMME  FIRE: START");
-    /* kernen har kun Classic-evnerne og deres banebredde */
-    centred(18, tribe ? "KUN CLASSIC KAN SPILLES ENDNU" : "                             ");
-    centred(20, "JOYSTICK 2: SIGTEKORN, FIRE: GIV");
-    centred(21, "MOD KANTEN: SCROLL");
-    centred(22, "1-8 EVNE  SPACE PAUSE  R FORFRA  M MENU");
-    if (pressed & IN_LEFT) level = (u8)(lev == 0 ? level + 9 : level - 1);
-    if (pressed & IN_RIGHT) level = (u8)(lev == 9 ? level - 9 : level + 1);
-    if (pressed & IN_UP) level = (u8)(level >= 10 ? level - 10 : level + 110);
-    if (pressed & IN_DOWN) level = (u8)(level >= 110 ? level - 110 : level + 10);
-    if (pressed & IN_FIRE) { state = S_PLAY; starting = 1; data_missing = 0; }
-}
-
-static void result(u16 pressed)
-{
-    u8 lost = (u8)(total - saved), won = 0;
-    const char *medal = "-";
-    if (saved) {
-        if (lost <= gold_loss) medal = "GULD";
-        else if (lost > total / 2) medal = "BRONZE";
-        else medal = "SOLV";
-        won = (u8)(medal[0] == 'G' || medal[0] == 'S');
-    }
-    centred(6, won ? "VUNDET" : "TABT");
-    text(12, 10, "REDDET ");
-    num(19, 10, saved, 3);
-    text(23, 10, "AF ");
-    num(26, 10, total, 3);
-    centred(12, medal);
-    centred(15, won ? "FIRE: NAESTE BANE" : "FIRE: PROEV IGEN");
-    centred(17, "VENSTRE: MENU");
-    if (pressed & IN_FIRE) {
-        if (won) level = (u8)((level + 1) % 120);
-        state = S_PLAY;
-        starting = 1;
-    }
-    if (pressed & IN_LEFT) state = S_MENU;
-    if (pressed & IN_AGAIN) { state = S_PLAY; starting = 1; }
-}
-
 int main(void)
 {
     u16 last, previous = 0, stable = 0;
-    u8 pal, drawn = 255, drawn_level = 255;
+    u8 pal, front_on = 1;
     if (!reu_ok()) {
-        puts("LEMMINGS 2 KRAEVER EN REU\nPAA MINDST 512 KB.");
+        /* smaa bogstaver vises som store i tegnsaettet */
+        puts("lemmings 2 kraever en reu\npaa mindst 8 mb.");
         for (;;) ;
     }
     pal = P8(0x02A6);               /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
@@ -556,18 +473,12 @@ int main(void)
     P8(0x01) = 0x37;
     P8(0xDD02) |= 3;
     view_off(vic11, vic16);
+    P8(0xD011) = 0x0B;          /* sort skaerm mens der hentes */
     music_load();
-    curx = 160;
-    cury = 80;
+    curx = 144;                 /* paa PLAY, og ved siden af forhaandsvisningens pile, */
+    cury = 152;                 /* saa to tryk paa fire starter banen */
     irq_install();
     frame_timer(pal);
-    /* uden Command Interface (VICE) ligger kun een bane i REU'en; startprogrammet
-       skriver dens nummer i $7F053-54, saa menuen viser den rigtige */
-    {
-        static u8 chosen[2];
-        reu(FETCH, chosen, 0x7f053ul, 2);
-        if (chosen[0] == 0xB5 && chosen[1] < 120) level = chosen[1];
-    }
 #ifdef AUTOTEST
     /* test/autplay.sh: spil banen i REU'en uden billede, saa hurtigt det gaar */
     reu(FETCH, &core_fast, 0x7f040ul, 1);
@@ -584,6 +495,22 @@ int main(void)
     }
     core_fast = 0;
 #endif
+    /* skaermbillederne ligger efter de 120 baner og 256 KB musik i pakken */
+    if (!front_init(pak_path, 120 * LEVEL_BYTES + 0x40000ul)) {
+        view_off(vic11, vic16);
+        puts("mangler skaermbillederne (front.bin)\ni reu'en. se c64/lagring.md.");
+        for (;;) ;
+    }
+    front_show();
+    front_open(-1);
+    /* uden Command Interface (VICE) ligger kun nogle baner i REU'en; startprogrammet
+       skriver den valgtes nummer i $7F053-54, og saa aabnes den */
+    {
+        static u8 chosen[2];
+        reu(FETCH, chosen, 0x7f053ul, 2);
+        if (chosen[0] == 0xB5 && chosen[1] < 120) front_open(chosen[1]);
+    }
+    turbo(1);
     last = frame_count();
     for (;;) {
         u16 now, raw, held, pressed;
@@ -611,62 +538,67 @@ int main(void)
             if (click & 0x01) pressed |= IN_PAUSE;
         }
         mouse_live = 1;
-        if (state != S_PLAY) music_select(0);
-
-        if (state != drawn || level != drawn_level) {
-            drawn = state;
-            drawn_level = level;
-            if (state != S_PLAY) memset((void *)0x0400, 32, 1000);
-        }
-        switch (state) {
-        case S_TITLE:
-            title(pressed);
-            break;
-        case S_MENU:
-            menu(pressed);
-            break;
-        case S_PLAY:
-            if (starting) {
-                starting = 0;
-                music_select(SILENT);
-                spr_on = 0;
-                start_level();
-                if (state != S_PLAY) break;
-                showing = view_start();
-                if (!showing) {
-                    centred(12, "INGEN GRAFIK I BANEDATA");
-                    centred(14, "M: MENU");
-                    break;
-                }
-                skill = view_skill(0);
-                curx = 160;
-                cury = 80;
+        if (state != S_PLAY) {
+            int n;
+            music_select(0);
+            if (!front_on) {
+                front_on = 1;
                 turbo(1);
-                spr_on = 1;
-                music_select(1);
-                last = frame_count();
-#ifdef SCRIPT
-                script_zero = last;
-#endif
-                break;
+                front_show();
             }
+            n = front_tick(held, pressed, frames);
+            if (n >= 0) {
+                level = (u8)n;
+                state = S_PLAY;
+                starting = 1;
+                front_on = 0;
+            }
+            continue;
+        }
+        front_on = 0;
+        if (starting) {
+            static u8 b;
+            starting = 0;
+            music_select(SILENT);
+            spr_on = 0;
+            P8(0xD015) = 0;
+            start_level();
+            if (state != S_PLAY) continue;
+            /* kampagnen: saa mange som blev reddet paa banen foer */
+            reu(FETCH, &b, 0x7f052ul, 1);
+            if (!b) core_state[10] = front_total(level);
+            showing = view_start();
+            if (!showing) {
+                front_no_data();
+                state = S_FRONT;
+                continue;
+            }
+            skill = view_skill(0);
+            curx = 160;
+            cury = 80;
+            turbo(1);
+            spr_on = 1;
+            music_select(1);
+            last = frame_count();
+#ifdef SCRIPT
+            script_zero = last;
+#endif
+        } else {
             if (pressed & IN_AGAIN) starting = 1;
-            else if (pressed & IN_MENU) state = S_MENU;
-            else if (showing) {
+            else if (pressed & IN_MENU) {
+                front_open(-1);
+                state = S_FRONT;
+            } else if (showing) {
                 play(held, pressed, frames);
                 report();
             }
-            break;
-        default:
-            result(pressed);
-            break;
         }
         if (showing && (starting || state != S_PLAY)) {
             spr_on = 0;
             view_off(vic11, vic16);
-            turbo(0);
+            P8(0xD011) &= 0xEF; /* sort indtil naeste billede */
+            turbo(1);
             showing = 0;
-            drawn = 255;
         }
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Starter build/l2c64.prg paa en C64 Ultimate, vaelger en bane med joysticket
+"""Starter build/l2c64.prg paa en C64 Ultimate, starter en bane med joysticket
 og gemmer skaermen (fra maskinens videostroem) som PNG.
 Brug: C64U_HOST=<adresse> python3 c64/test/u64-play.py <mappe til billeder>"""
 import json, os, socket, struct, sys, time, urllib.request
@@ -58,8 +58,7 @@ def shot(name):
 
 call("/v1/runners:run_prg", open(os.path.join(ROOT, "c64/build/l2c64.prg"), "rb").read(),
      "application/octet-stream", "POST")
-time.sleep(6); shot("1-titel")
-joy("fire"); shot("2-banevalg")
-joy("down"); shot("3-beach")
-joy("fire"); time.sleep(3); shot("4-spil")
-time.sleep(10); shot("5-spil-senere")
+time.sleep(8); shot("1-hovedmenu")
+joy("fire"); shot("2-forhaandsvisning")    # markoeren staar paa PLAY
+joy("fire"); time.sleep(3); shot("3-spil")
+time.sleep(10); shot("4-spil-senere")

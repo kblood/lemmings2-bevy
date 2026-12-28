@@ -28,9 +28,8 @@ fxhi:	.zero 1
 fxstep:	.zero 1
 fxwave:	.zero 1
 
-.section .bss.mring,"aw",@nobits
-.balign 256
-mring:	.zero 1024		; 64 billeder a 16 byte
+; ringen, 64 billeder a 16 byte: fri RAM bag skaerm B, uden for programmet
+mring = $c800
 
 .section .text.irq,"ax",@progbits
 irq_install:
@@ -254,6 +253,7 @@ mouse:	lda $dc01		; knapperne: et nyt tryk huskes
 	clc
 	adc #13
 	sta $d000
+	sta $d002		; menuernes haand er to sprites
 	lda curx+1
 	adc #0
 	sta $d010
@@ -261,6 +261,7 @@ mouse:	lda $dc01		; knapperne: et nyt tryk huskes
 	clc
 	adc #40
 	sta $d001
+	sta $d003
 9:	rts
 
 live:	lda mouse_live

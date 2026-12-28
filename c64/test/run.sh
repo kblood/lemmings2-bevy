@@ -8,8 +8,8 @@ if [ -n "$drive" ]; then dr="-8 $drive"; else dr=""; fi
 if [ "$reu" = 0 ]; then reuopt="+reu"; else reuopt="-reu -reusize $reu"; fi
 rm -f "$shot"
 GDK_BACKEND=x11 timeout 300 xvfb-run -a x64sc -default -warp +sound \
-  $VICE_EXTRA $dr -kernal "$VICE_ROMS/kernal-901227-03.bin" -basic "$VICE_ROMS/basic-901226-01.bin" \
-  -chargen "$VICE_ROMS/chargen-901225-01.bin" $reuopt \
+  $dr -kernal "$VICE_ROMS/kernal-901227-03.bin" -basic "$VICE_ROMS/basic-901226-01.bin" \
+  -chargen "$VICE_ROMS/chargen-901225-01.bin" $reuopt $VICE_EXTRA \
   -autostartprgmode 1 -limitcycles "$cycles" -exitscreenshot "$shot" \
   -autostart "$prg" >"${shot%.png}.log" 2>&1
 test -f "$shot"
