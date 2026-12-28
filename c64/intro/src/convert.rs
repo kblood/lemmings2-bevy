@@ -1,5 +1,7 @@
 //! Et Amiga-billede som C64-bitmap: multicolour (160 brede punkter, baggrund + 3 farver pr. celle),
-//! og hires (2 farver pr. celle) i de tegnraekker, hvor det rammer bedre - det er dér, teksten staar.
+//! og hires (2 farver pr. celle) i tegnraekker med skrift, hvor det rammer bedre. Fremgangsmaaden
+//! er menuens (c64-front.rs): hvert kildepunkt vejes efter kanter og omrids, et bredt punkt prises
+//! paa begge de punkter, det daekker, og alle saet af tre farver proeves i hver celle.
 
 use crate::amiga::{H, Picture, W};
 
@@ -25,74 +27,6 @@ pub struct Frame {
     pub hires: u32,
 }
 
-/// Menuens regler (c64-front.rs, `colour`): en eller to C64-farver efter kuloer og lys.
-fn colour([r, g, b]: [u8; 3]) -> (u8, u8) {
-    let (max, min) = (r.max(g).max(b) as f32, r.min(g).min(b) as f32);
-    let (v, s) = (max / 255.0, if max == 0.0 { 0.0 } else { (max - min) / max });
-    let one = |c| (c, c);
-    if v < 0.17 {
-        return one(0);
-    }
-    if s < 0.18 {
-        return match v {
-            v if v < 0.25 => (0, 11),
-            v if v < 0.40 => one(11),
-            v if v < 0.58 => one(12),
-            v if v < 0.88 => one(15),
-            _ => one(1),
-        };
-    }
-    let d = max - min;
-    let (r, g, b) = (r as f32, g as f32, b as f32);
-    let hue = 60.0 * if max == r { ((g - b) / d).rem_euclid(6.0) } else if max == g { (b - r) / d + 2.0 } else { (r - g) / d + 4.0 };
-    match hue {
-        h if !(14.0..335.0).contains(&h) => match v {
-            v if v < 0.30 => (0, 2),
-            v if v < 0.65 || s > 0.6 => one(2),
-            _ => one(10),
-        },
-        h if h < 40.0 => match v {
-            v if v < 0.25 => (0, 9),
-            v if v < 0.50 => one(9),
-            v if v < 0.90 => one(8),
-            _ if s < 0.6 => one(10),
-            _ => one(8),
-        },
-        h if h < 70.0 => match v {
-            v if v < 0.45 => one(9),
-            v if v < 0.65 => one(8),
-            v if v < 0.82 => (8, 7),
-            _ => one(7),
-        },
-        h if h < 165.0 => match v {
-            v if v < 0.24 => (0, 5),
-            v if v < 0.80 || s > 0.75 => one(5),
-            _ => one(13),
-        },
-        h if h < 195.0 => one(if v < 0.45 { 11 } else { 3 }),
-        h if h < 260.0 => match v {
-            v if v < 0.22 => one(0),
-            v if v < 0.30 => (0, 6),
-            v if v < 0.60 => one(6),
-            _ if s < 0.45 => (14, 15),
-            _ => one(14),
-        },
-        h if h < 290.0 => match v {
-            v if v < 0.30 => (0, 6),
-            v if v < 0.60 => (6, 4),
-            _ if s < 0.45 => (14, 15),
-            _ => one(4),
-        },
-        _ => match v {
-            v if v < 0.22 => (0, 6),
-            v if v < 0.36 => (2, 6),
-            v if v < 0.50 => (4, 11),
-            v if v < 0.75 => one(4),
-            _ => one(10),
-        },
-    }
-}
-
 fn lab(c: [u8; 3]) -> [f32; 3] {
     let [r, g, b] = c.map(|v| {
         let v = v as f32 / 255.0;
@@ -108,35 +42,37 @@ fn lab(c: [u8; 3]) -> [f32; 3] {
     ]
 }
 
-fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
+fn weighed(a: [f32; 3], b: [f32; 3], chroma: f32) -> f32 {
     let d = [0, 1, 2].map(|i| (a[i] - b[i]) * (a[i] - b[i]));
-    d[0] + 4.0 * (d[1] + d[2])
+    d[0] + chroma * (d[1] + d[2])
 }
+
+/* C64'ens faste farver, valgt ved at se paa proevebilleder (L2_INTRO_BILLEDER): */
+/// moerke farver loeftes, saa de ikke alle ender som sort
+const GAMMA: f32 = 0.9;
+/// Amiga-farvernes kuloer forstaerkes
+const SATURATION: f32 = 1.3;
+/// kuloerens vaegt mod lyshedens
+const CHROMA: f32 = 2.0;
+/// kuloeren, hvorfra en farve regnes for staerk (kun dem forstaerkes og straffes)
+const STRONG: f32 = 0.11;
+/// straf for en anden kuloertone (ellers bliver orange lyseroedt)
+const HUE: f32 = 5.0;
+/// saa meget mindre vejer lysheden for staerk orange og gul: C64'ens er moerkere end Amiga'ens
+const BRIGHT: f32 = 0.65;
+/// saa mange skarpe, lyse punkter i en tegncelle er skrift
+const TEXT: usize = 14;
 
 pub fn rgb12(c: u16) -> [u8; 3] {
     [(c >> 8 & 15) as u8 * 17, (c >> 4 & 15) as u8 * 17, (c & 15) as u8 * 17]
 }
 
-/// De 16 farver, der regnes til.
-pub struct Palette {
-    lab: [[f32; 3]; 16],
-    near: [[f32; 16]; 16],
-}
-
-impl Palette {
-    pub fn new(rgb: [[u8; 3]; 16]) -> Palette {
-        let l = rgb.map(lab);
-        Palette { lab: l, near: std::array::from_fn(|a| std::array::from_fn(|b| dist(l[a], l[b]))) }
-    }
-    fn nearest(&self, c: [f32; 3]) -> u8 {
-        (0..16).min_by(|&a, &b| dist(c, self.lab[a]).total_cmp(&dist(c, self.lab[b]))).unwrap() as u8
-    }
-}
+/// Omkostningen ved at vise hver af de 4096 Amiga-farver med hver af de 16.
+type Costs = Vec<[f32; 16]>;
 
 pub struct Converter {
-    pair: Vec<(u8, u8)>,
     lab: Vec<[f32; 3]>,
-    pub fixed: Palette,
+    fixed: Costs,
 }
 
 /// Saa mange farver i Amiga-billedet.
@@ -151,11 +87,25 @@ pub struct Own {
 
 impl Converter {
     pub fn new() -> Converter {
-        Converter {
-            pair: (0..4096).map(|c| colour(rgb12(c))).collect(),
-            lab: (0..4096).map(|c| lab(rgb12(c))).collect(),
-            fixed: Palette::new(C64),
-        }
+        let lab: Vec<[f32; 3]> = (0..4096).map(|c| lab(rgb12(c))).collect();
+        let fixed = lab.iter().map(|&[l, a, b]| {
+            // moerke farver loeftes, saa de ikke alle ender som sort. Kun staerke farver faar
+            // forstaerket kuloeren: ellers bliver hvide og graa flader blaa og groenne
+            let c = a.hypot(b);
+            let strong = ((c - STRONG) / 0.08).clamp(0.0, 1.0);
+            let sat = 1.0 + (SATURATION - 1.0) * strong;
+            let want = [if l > 0.0 { l.powf(GAMMA) } else { 0.0 }, a * sat, b * sat];
+            // rabatten paa lysheden gaelder kun orange og gult: roedt skal ikke blive moerkeroedt paa blaat
+            let orange = (34.0..100.0).contains(&b.atan2(a).to_degrees());
+            C64.map(crate::convert::lab).map(|p| {
+                let pc = p[1].hypot(p[2]);
+                // en kuloert farve skal helst have samme kuloertone (graa tael som halvt forkert)
+                let turn = if pc < 0.03 { 0.5 } else { (1.0 - (a * p[1] + b * p[2]) / (c * pc).max(1e-6)) / 2.0 };
+                let d = want[0] - p[0];
+                weighed(want, p, CHROMA) - if orange { BRIGHT * strong * d * d } else { 0.0 } + HUE * turn * strong * c.min(0.15)
+            })
+        }).collect();
+        Converter { lab, fixed }
     }
 
     pub fn own(&self, pic: &Picture, before: Option<&Own>) -> Own {
@@ -187,8 +137,8 @@ impl Converter {
                     if weight[i] == 0 {
                         continue;
                     }
-                    let best = (0..16).min_by(|&a, &b| dist(labs[i], pal[a]).total_cmp(&dist(labs[i], pal[b]))).unwrap() as u8;
-                    if dist(labs[i], pal[best as usize]) < dist(labs[i], pal[group[i] as usize]) {
+                    let best = (0..16).min_by(|&a, &b| weighed(labs[i], pal[a], 4.0).total_cmp(&weighed(labs[i], pal[b], 4.0))).unwrap() as u8;
+                    if weighed(labs[i], pal[best as usize], 4.0) < weighed(labs[i], pal[group[i] as usize], 4.0) {
                         group[i] = best;
                         moved = true;
                     }
@@ -198,7 +148,7 @@ impl Converter {
                 }
             }
             let pal = rgb.map(lab);
-            let error = (0..SOURCE).map(|i| weight[i] as f32 * dist(labs[i], pal[group[i] as usize])).sum();
+            let error = (0..SOURCE).map(|i| weight[i] as f32 * weighed(labs[i], pal[group[i] as usize], 4.0)).sum();
             (error, Own { rgb, group })
         };
         // fra bunden: de 15 hyppigste farver faar hver sin gruppe
@@ -213,7 +163,7 @@ impl Converter {
         }
         let seed_lab: Vec<[f32; 3]> = seeds.iter().map(|&c| lab(c)).collect();
         for i in 0..SOURCE {
-            group[i] = (0..seeds.len()).min_by(|&a, &b| dist(labs[i], seed_lab[a]).total_cmp(&dist(labs[i], seed_lab[b]))).unwrap() as u8;
+            group[i] = (0..seeds.len()).min_by(|&a, &b| weighed(labs[i], seed_lab[a], 4.0).total_cmp(&weighed(labs[i], seed_lab[b], 4.0))).unwrap() as u8;
         }
         let fresh = run(group);
         match before {
@@ -225,128 +175,199 @@ impl Converter {
         }
     }
 
-    /// De `n` hyppigste farver i cellen (uden `skip`).
-    fn top(&self, px: &[u8], skip: Option<u8>, n: usize) -> Vec<u8> {
-        let mut count = [0u32; 16];
-        for &p in px {
-            count[p as usize] += 1;
-        }
-        if let Some(s) = skip {
-            count[s as usize] = 0;
-        }
-        let mut order: Vec<u8> = (0..16).filter(|&c| count[c as usize] > 0).collect();
-        order.sort_by_key(|&c| (u32::MAX - count[c as usize], c));
-        order.truncate(n);
-        order
+    /// Hvor meget hvert kildepunkt taeller: kanter mere end flader, og moerke omrids mest.
+    fn weights(&self, src: &[u16]) -> Vec<f32> {
+        (0..W * H).map(|i| {
+            let (x, y, p) = (i % W, i / W, self.lab[src[i] as usize]);
+            let near = [(x > 0).then(|| i - 1), (x + 1 < W).then(|| i + 1), (y > 0).then(|| i - W), (y + 1 < H).then(|| i + W)];
+            let (mut edge, mut lighter) = (0f32, 0f32);
+            for j in near.into_iter().flatten() {
+                let q = self.lab[src[j] as usize];
+                edge = edge.max(weighed(p, q, 1.0));
+                lighter = lighter.max(q[0] - p[0]);
+            }
+            let w = if edge > 0.22 * 0.22 { 2.2 } else if edge > 0.12 * 0.12 { 1.48 } else { 1.0 };
+            if p[0] < 0.35 && lighter > 0.2 { w * 1.8 } else { w }
+        }).collect()
     }
 
-    fn closest(&self, pal: &Palette, want: u8, among: &[u8]) -> usize {
-        (0..among.len()).min_by(|&a, &b| pal.near[want as usize][among[a] as usize].total_cmp(&pal.near[want as usize][among[b] as usize])).unwrap_or(0)
+    /// Tegnraekker med skrift: lyse, skarpe punkter op ad moerke. Kun dér maa der skiftes til hires.
+    fn text_rows(&self, src: &[u16]) -> u32 {
+        let l = |i: usize| self.lab[src[i] as usize][0];
+        let mut rows = 0;
+        for row in 0..25 {
+            let mut cells = 0;
+            for col in 0..40 {
+                let mut n = 0;
+                for y in row * 8..row * 8 + 8 {
+                    for x in (col * 8).max(1)..(col * 8 + 8).min(W - 1) {
+                        let i = y * W + x;
+                        n += (l(i) > 0.6 && (l(i) - l(i - 1) > 0.35 || l(i) - l(i + 1) > 0.35)) as usize;
+                    }
+                }
+                cells += (n >= TEXT) as usize;
+            }
+            if cells >= 3 {
+                rows |= 1 << row;
+            }
+        }
+        rows
     }
 
-    /// `own`: billedets egne farver, ellers C64'ens faste med menuens farveregler.
+    /// Bedste multicolour-celle mod baggrunden `bg`: fejlen, de tre farver og de otte byte.
+    fn multi(cost: &[[f32; 16]; 32], bg: u8, before: Option<[u8; 3]>) -> (f32, [u8; 3], [u8; 8]) {
+        // kandidater: de to billigste farver for hvert punkt
+        let mut used = 0u32;
+        for c in cost {
+            let first = (0..16).min_by(|&a, &b| c[a].total_cmp(&c[b])).unwrap();
+            let second = (0..16).filter(|&a| a != first).min_by(|&a, &b| c[a].total_cmp(&c[b])).unwrap();
+            used |= 1 << first | 1 << second;
+        }
+        let list: Vec<u8> = (0..16).filter(|&c| c != bg && used >> c & 1 != 0).collect();
+        let base: [f32; 32] = std::array::from_fn(|i| cost[i][bg as usize]);
+        let sum = |set: [u8; 3]| -> f32 {
+            (0..32).map(|i| base[i].min(cost[i][set[0] as usize]).min(cost[i][set[1] as usize]).min(cost[i][set[2] as usize])).sum()
+        };
+        let n = list.len();
+        let mut best = (f32::MAX, [bg; 3]);
+        for i in 0..n.max(1) {
+            for j in (i + 1).min(n)..n.max((i + 1).min(n) + 1) {
+                for k in (j + 1).min(n)..n.max((j + 1).min(n) + 1) {
+                    let set = [i, j, k].map(|x| list.get(x).copied().unwrap_or(bg));
+                    let e = sum(set);
+                    if e < best.0 {
+                        best = (e, set);
+                    }
+                }
+            }
+        }
+        // de samme farver som sidst, hvis de naesten er lige saa gode: saa flimrer det mindre
+        if let Some(set) = before {
+            let e = sum(set);
+            if e <= best.0 * 1.04 {
+                best = (e, set);
+            }
+        }
+        let four = [bg, best.1[0], best.1[1], best.1[2]];
+        let mut bytes = [0u8; 8];
+        for (i, c) in cost.iter().enumerate() {
+            let v = (0..4).min_by(|&a, &b| c[four[a] as usize].total_cmp(&c[four[b] as usize])).unwrap();
+            bytes[i / 4] |= (v as u8) << (6 - 2 * (i % 4));
+        }
+        (best.0, best.1, bytes)
+    }
+
+    /// Bedste hires-celle: fejlen, skaermbyten og de otte byte.
+    fn high(cost: &[[f32; 16]; 64], before: Option<u8>) -> (f32, u8, [u8; 8]) {
+        let mut used = 0u32;
+        for c in cost {
+            let first = (0..16).min_by(|&a, &b| c[a].total_cmp(&c[b])).unwrap();
+            let second = (0..16).filter(|&a| a != first).min_by(|&a, &b| c[a].total_cmp(&c[b])).unwrap();
+            used |= 1 << first | 1 << second;
+        }
+        let list: Vec<u8> = (0..16).filter(|&c| used >> c & 1 != 0).collect();
+        let sum = |a: u8, b: u8| -> f32 { cost.iter().map(|c| c[a as usize].min(c[b as usize])).sum() };
+        let mut best = (f32::MAX, [0u8; 2]);
+        for (i, &a) in list.iter().enumerate() {
+            for &b in &list[i..] {
+                let e = sum(a, b);
+                if e < best.0 {
+                    best = (e, [a, b]);
+                }
+            }
+        }
+        if let Some(s) = before {
+            let e = sum(s & 15, s >> 4);
+            if e <= best.0 * 1.04 {
+                best = (e, [s & 15, s >> 4]);
+            }
+        }
+        let two = best.1;
+        let mut bytes = [0u8; 8];
+        for (i, c) in cost.iter().enumerate() {
+            bytes[i / 8] |= ((c[two[1] as usize] < c[two[0] as usize]) as u8) << (7 - i % 8);
+        }
+        (best.0, two[1] << 4 | two[0], bytes)
+    }
+
+    /// `own`: billedets egne farver, ellers C64'ens faste.
     pub fn convert(&self, pic: &Picture, own: Option<&Own>, before: Option<&Frame>) -> Frame {
         let src: Vec<u16> = pic.pix.iter().map(|&i| pic.colors[i as usize]).collect();
-        let own_pal = own.map(|o| Palette::new(o.rgb));
-        let pal = own_pal.as_ref().unwrap_or(&self.fixed);
-        // gennemsnittet af de to punkter, et bredt punkt daekker
-        let half: Vec<u16> = (0..160 * H).map(|i| {
-            let (x, y) = (i % 160, i / 160);
-            let (a, b) = (rgb12(src[y * W + x * 2]), rgb12(src[y * W + x * 2 + 1]));
-            let m: [u16; 3] = std::array::from_fn(|k| (a[k] as u16 + b[k] as u16) / 2);
-            (m[0] + 8) / 17 << 8 | (m[1] + 8) / 17 << 4 | (m[2] + 8) / 17
-        }).collect();
-        // de oenskede farver i begge oploesninger
-        let (wide, fine): (Vec<u8>, Vec<u8>) = match own {
-            Some(_) => {
-                let near: std::collections::HashMap<u16, u8> = half.iter().chain(&src).map(|&c| (c, 0)).collect::<std::collections::HashMap<_, _>>().into_keys().map(|c| (c, pal.nearest(self.lab[c as usize]))).collect();
-                (half.iter().map(|c| near[c]).collect(), src.iter().map(|c| near[c]).collect())
+        let own_costs: Option<Costs> = own.map(|o| {
+            let pal = o.rgb.map(lab);
+            let mut costs = vec![[0f32; 16]; 4096];
+            for &c in &pic.colors {
+                costs[c as usize] = pal.map(|p| weighed(self.lab[c as usize], p, 1.0));
             }
-            None => (
-                half.iter().enumerate().map(|(i, &c)| {
-                    let (p, q) = self.pair[c as usize];
-                    if (i % 160 + i / 160) % 2 == 0 { p } else { q }
-                }).collect(),
-                src.iter().map(|&c| {
-                    let (p, q) = self.pair[c as usize];
-                    if p == 0 { q } else { p }
-                }).collect(),
-            ),
-        };
+            costs
+        });
+        let costs = own_costs.as_ref().unwrap_or(&self.fixed);
+        let weight = self.weights(&src);
+        let fine = |i: usize| -> [f32; 16] { costs[src[i] as usize].map(|d| d * weight[i]) };
+        // et bredt punkt: summen over begge de punkter, det daekker
+        let wide: Vec<[f32; 16]> = (0..160 * H).map(|i| {
+            let at = i / 160 * W + i % 160 * 2;
+            let (a, b) = (fine(at), fine(at + 1));
+            std::array::from_fn(|c| a[c] + b[c])
+        }).collect();
+        // baggrunden: den af de tre hyppigste, der giver mindst fejl
         let mut count = [0u32; 16];
-        for &p in &wide {
-            count[p as usize] += 1;
+        for c in &wide {
+            count[(0..16).min_by(|&a, &b| c[a].total_cmp(&c[b])).unwrap()] += 1;
         }
-        let mut bg = (0..16).max_by_key(|&c| count[c]).unwrap() as u8;
-        // samme baggrund som sidst, hvis den stadig er naesten lige saa hyppig: saa aendres faerre byte
+        let mut order: Vec<u8> = (0..16).collect();
+        order.sort_by_key(|&c| u32::MAX - count[c as usize]);
+        let cell = |row: usize, col: usize| -> [[f32; 16]; 32] { std::array::from_fn(|i| wide[(row * 8 + i / 4) * 160 + col * 4 + i % 4]) };
+        let rows: Vec<Vec<[[f32; 16]; 32]>> = (0..25).map(|r| (0..40).map(|c| cell(r, c)).collect()).collect();
+        let total = |bg: u8| -> f32 { rows.iter().flatten().map(|c| Self::multi(c, bg, None).0).sum() };
+        let mut bg = order[0];
+        let mut least = total(bg);
+        for &c in &order[1..3] {
+            if count[c as usize] > 1000 {
+                let e = total(c);
+                if e < least {
+                    (bg, least) = (c, e);
+                }
+            }
+        }
+        // samme baggrund som sidst, hvis den stadig er naesten lige saa god
         if let Some(b) = before {
-            if count[b.background as usize] * 3 >= count[bg as usize] * 2 {
+            if b.background != bg && total(b.background) <= least * 1.04 {
                 bg = b.background;
             }
         }
+        let text = self.text_rows(&src);
         let mut f = Frame { data: vec![0; BYTES], background: bg, hires: 0 };
         for row in 0..25 {
-            let mut multi = [(0u8, 0u8, [0u8; 8]); 40];
-            let mut high = [(0u8, [0u8; 8]); 40];
-            let (mut em, mut eh) = (0f32, 0f32);
-            for col in 0..40 {
-                let px: Vec<u8> = (0..32).map(|i| wide[(row * 8 + i / 4) * 160 + col * 4 + i % 4]).collect();
-                let mut three = self.top(&px, Some(bg), 3);
-                three.resize(3, bg);
-                let four = [bg, three[0], three[1], three[2]];
-                let mut bytes = [0u8; 8];
-                for (i, &p) in px.iter().enumerate() {
-                    let v = self.closest(pal, p, &four);
-                    bytes[i / 4] |= (v as u8) << (6 - 2 * (i % 4));
-                    for k in 0..2 {
-                        let s = src[(row * 8 + i / 4) * W + (col * 4 + i % 4) * 2 + k];
-                        em += dist(self.lab[s as usize], pal.lab[four[v] as usize]);
-                    }
-                }
-                multi[col] = (four[1] << 4 | four[2], four[3], bytes);
-                // hires: det farvepar, der giver mindst fejl; skarpe kanter (bogstaver) vejer tungest
-                let at: [usize; 64] = std::array::from_fn(|i| (row * 8 + i / 8) * W + col * 8 + i % 8);
-                let px = at.map(|a| fine[a]);
-                let cost: Vec<[f32; 16]> = at.iter().map(|&a| {
-                    let c = self.lab[src[a] as usize];
-                    let mut edge = 0f32;
-                    for n in [a.checked_sub(1), Some(a + 1), a.checked_sub(W), Some(a + W)].into_iter().flatten() {
-                        if let Some(&s) = src.get(n) {
-                            edge = edge.max((c[0] - self.lab[s as usize][0]).abs());
-                        }
-                    }
-                    let w = 1.0 + 6.0 * (edge - 0.2).max(0.0);
-                    pal.lab.map(|p| w * dist(c, p))
-                }).collect();
-                let mut present = self.top(&px, None, 8);
-                present.sort();
-                let mut best = (f32::MAX, [present[0]; 2]);
-                for (i, &a) in present.iter().enumerate() {
-                    for &b in &present[i..] {
-                        let e: f32 = cost.iter().map(|c| c[a as usize].min(c[b as usize])).sum();
-                        if e < best.0 {
-                            best = (e, [a, b]);
-                        }
-                    }
-                }
-                let two = best.1;
-                let mut bytes = [0u8; 8];
-                for (i, c) in cost.iter().enumerate() {
-                    let v = (c[two[1] as usize] < c[two[0] as usize]) as usize;
-                    bytes[i / 8] |= (v as u8) << (7 - i % 8);
-                    eh += dist(self.lab[src[at[i]] as usize], pal.lab[two[v] as usize]);
-                }
-                high[col] = (two[1] << 4 | two[0], bytes);
-            }
+            let was_high = before.is_some_and(|b| b.hires >> row & 1 != 0);
+            let multi: Vec<_> = (0..40).map(|col| {
+                let at = row * 40 + col;
+                let set = before.filter(|_| !was_high).map(|b| [b.data[SCREEN + at] >> 4, b.data[SCREEN + at] & 15, b.data[COLOR + at]]);
+                Self::multi(&rows[row][col], bg, set)
+            }).collect();
+            let high: Vec<_> = if text >> row & 1 != 0 {
+                (0..40).map(|col| {
+                    let cost: [[f32; 16]; 64] = std::array::from_fn(|i| fine((row * 8 + i / 8) * W + col * 8 + i % 8));
+                    Self::high(&cost, before.filter(|_| was_high).map(|b| b.data[SCREEN + row * 40 + col]))
+                }).collect()
+            } else {
+                Vec::new()
+            };
+            let em: f32 = multi.iter().map(|m| m.0).sum();
+            let eh: f32 = high.iter().map(|h| h.0).sum();
             // lidt traeghed, saa en raekke ikke skifter frem og tilbage
-            let keep = before.is_some_and(|b| b.hires >> row & 1 != 0);
-            let hires = eh < em * if keep { 0.95 } else { 0.8 };
+            let hires = !high.is_empty() && eh < em * if was_high { 1.05 } else { 0.95 };
             if hires {
                 f.hires |= 1 << row;
             }
             for col in 0..40 {
                 let at = row * 40 + col;
-                let (screen, color, bytes) = if hires { (high[col].0, 0, high[col].1) } else { multi[col] };
+                let (screen, color, bytes) = if hires {
+                    (high[col].1, 0, high[col].2)
+                } else {
+                    let (_, set, bytes) = multi[col];
+                    (set[0] << 4 | set[1], set[2], bytes)
+                };
                 f.data[at * 8..at * 8 + 8].copy_from_slice(&bytes);
                 f.data[SCREEN + at] = screen;
                 f.data[COLOR + at] = color;
@@ -355,14 +376,14 @@ impl Converter {
         f
     }
 
-    /// Billedet, som C64'en viser det (320 x 200 RGB).
-    pub fn show(&self, f: &Frame, rgb: &[[u8; 3]; 16]) -> Vec<u8> {
-        let mut out = vec![0; W * H * 3];
+    /// Billedet, som C64'en viser det: et farvenummer pr. punkt (320 x 200).
+    pub fn numbers(&self, f: &Frame) -> Vec<u8> {
+        let mut out = vec![0; W * H];
         for y in 0..H {
             for x in 0..W {
                 let cell = y / 8 * 40 + x / 8;
                 let b = f.data[cell * 8 + y % 8];
-                let c = if f.hires >> (y / 8) & 1 != 0 {
+                out[y * W + x] = if f.hires >> (y / 8) & 1 != 0 {
                     if b >> (7 - x % 8) & 1 != 0 { f.data[SCREEN + cell] >> 4 } else { f.data[SCREEN + cell] & 15 }
                 } else {
                     match b >> (6 - (x % 8 & 6)) & 3 {
@@ -372,9 +393,13 @@ impl Converter {
                         _ => f.data[COLOR + cell] & 15,
                     }
                 };
-                out[(y * W + x) * 3..(y * W + x) * 3 + 3].copy_from_slice(&rgb[c as usize]);
             }
         }
         out
+    }
+
+    /// Billedet, som C64'en viser det (320 x 200 RGB).
+    pub fn show(&self, f: &Frame, rgb: &[[u8; 3]; 16]) -> Vec<u8> {
+        self.numbers(f).iter().flat_map(|&c| rgb[c as usize]).collect()
     }
 }
