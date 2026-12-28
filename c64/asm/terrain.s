@@ -1,6 +1,6 @@
 /* PLAN-C64 runde 66/71: M1 step 2a: terrænsondering i asm.
  * spejler l2-sim/src/terrain.rs ptr()/word()/bit() for solid-planet:
- *   row(y)  = y*COLS*2  naar 0 <= y < 672, ellers 0   (rowtab)
+ *   row(y)  = y*cols*2  naar 0 <= y < 672, ellers 0   (rowtab, tribe.s)
  *   at      = (x>>4)*2 + row          (byte-offset i planet)
  *   word    = u16 LE paa REU_PLANES + 4*PLANE_SIZE + at   (solid-planet)
  *   bit     = 0x8000 >> (x&15)                    (masktab)
@@ -9,10 +9,11 @@
  */
 
 .include "layout.inc"
+.include "tribe.inc"
 
 .equ SOLID_PLANE_OFF, 4 * PLANE_SIZE   /* 125952 = 0x1EC00 */
 
-.section ".text", "ax", @progbits
+.section ".text.kern", "ax", @progbits
 
 .globl solid_at
 solid_at:
@@ -33,7 +34,7 @@ valid_row:
     beq row_done
 row_page:
     clc
-    adc #164
+    adc row_stride
     dex
     bne row_page
 row_done:
@@ -130,18 +131,6 @@ so_zero:
     rts
 
 .section ".data", "a", @progbits
-rowlo:
-    .set row, 0
-    .rept 256
-    .byte <(row * 164)
-    .set row, row + 1
-    .endr
-rowhi:
-    .set row, 0
-    .rept 256
-    .byte >(row * 164)
-    .set row, row + 1
-    .endr
 /* masktab: 0x8000 >> n for n i 0..15 (LE) */
 masktab:
     .byte 0x00, 0x80, 0x00, 0x40, 0x00, 0x20, 0x00, 0x10
@@ -181,10 +170,11 @@ paint: .space 1
 dig_x: .space MAX_LEMS
 dig_page: .space MAX_LEMS
 dig_y: .space MAX_LEMS
+dig_ypage: .space MAX_LEMS
 rows_left: .space 1
 pixels_left: .space 1
 plane: .space 1
-.section ".text", "ax", @progbits
+.section ".text.kern", "ax", @progbits
 .globl queue_dig
 queue_dig:
     ldx dig_count
@@ -201,6 +191,9 @@ queue_dig:
     lda current+2
     sbc #2
     sta dig_y,x
+    lda current+3
+    sbc #0
+    sta dig_ypage,x
     inc dig_count
     /* Steel probes at -4, 0, +4 span at most two 16-pixel cells.
      * The two endpoints therefore cover the centre as well. */
@@ -209,8 +202,9 @@ queue_dig:
     lda dig_page,x
     sta t_x+1
     jsr steel_at
-    bne steel_done
-    clc
+    beq 1f
+    rts
+1:  clc
     lda t_x
     adc #8
     sta t_x
@@ -218,11 +212,36 @@ queue_dig:
     inc t_x+1
 steel_at:
     lda current+2
+    ldx current+3
+    jmp steel_row
+/* A = k: proev feltet ved (t_x, py - k); t_y saettes til py - k. */
+.globl steel_up
+steel_up:
+    sta t_rlo
+    sec
+    lda current+2
+    sbc t_rlo
+    sta t_y
+    lda current+3
+    sbc #0
+    sta t_y+1
+    tax
+    lda t_y
+/* A/X = y (lo/hi), t_x = x: staalflaget for feltet. Over banen: raekke 0. */
 .globl steel_row
 steel_row:
-    lsr
-    lsr
-    lsr
+    cpx #3
+    bcc row_in
+    lda #0
+    tax
+row_in:
+    stx t_rhi
+    lsr t_rhi
+    ror
+    lsr t_rhi
+    ror
+    lsr t_rhi
+    ror
     tax
     lda t_x+1
     asl
@@ -271,7 +290,7 @@ stamp:
 stamp_next:
     lda dig_y,x
     sta t_y
-    lda #0
+    lda dig_ypage,x
     sta t_y+1
     lda dig_kind,x
     sta paint
@@ -304,7 +323,7 @@ dig_pixel:
     jsr next_pixel
     dec pixels_left
     bne dig_pixel
-    inc t_y
+    jsr next_row
     dec rows_left
     bne dig_row
 stamp_done:
@@ -315,6 +334,11 @@ stamp_done:
     lda #0
     sta dig_count
     rts
+next_row:
+    inc t_y
+    bne 1f
+    inc t_y+1
+1:  rts
 next_pixel:
     inc t_x
     bne advanced
@@ -323,15 +347,16 @@ advanced:
     rts
 
 erase_pixel:
+    /* udenfor banen (ogsaa negative tal): map_h = rows*8, map_w = cols*16 */
     lda t_y
-    cmp #192
+    cmp map_h
+    lda t_y+1
+    sbc map_h+1
     bcs clipped
-    lda t_x+1
-    cmp #5
-    bcc inside
-    bne clipped
     lda t_x
-    cmp #32
+    cmp map_w
+    lda t_x+1
+    sbc map_w+1
     bcc inside
 clipped:
     rts
@@ -341,6 +366,7 @@ inside:
     lda paint
     bne writable
     lda t_y
+    ldx t_y+1
     jsr steel_row
     bne clipped
 writable:
@@ -405,17 +431,23 @@ next_plane:
 gfx_pixel:
     lda #1
     sta gfx_dirty
+    /* cellelinjen (t_y >> 3, hoejst 83) */
+    lda t_y+1
+    sta gfx_off
     lda t_y
-    lsr
-    lsr
-    lsr
+    lsr gfx_off
+    ror
+    lsr gfx_off
+    ror
+    lsr gfx_off
+    ror
     tax
     lda t_x
     and #0xf8
     clc
-    adc gfx_rowlo,x
+    adc cellrow_lo,x
     sta gfx_off
-    lda gfx_rowhi,x
+    lda cellrow_hi,x
     adc t_x+1
     sta gfx_off+1
     lda t_y
@@ -547,9 +579,7 @@ gfx_shift2:
 gfx_pair:
     .byte 0xc0, 0x30, 0x0c, 0x03
 .section ".bss", "aw", @nobits
-.globl gfx_rowlo, gfx_rowhi, gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
-gfx_rowlo: .space 32
-gfx_rowhi: .space 32
+.globl gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
 gfx_brick: .space 1
 gfx_dirty: .space 1
 gfx_lem_screen: .space 1
@@ -557,7 +587,7 @@ gfx_lem_colour: .space 1
 gfx_cell: .space 8
 gfx_off: .space 2
 gfx_byte: .space 1
-.section ".text", "ax", @progbits
+.section ".text.kern", "ax", @progbits
 
 /* Trinnet fylder seks pixel med farve 7 og fast grund. */
 .globl queue_brick
@@ -569,6 +599,9 @@ queue_brick:
     sec
     sbc #1
     sta dig_y,x
+    lda current+3
+    sbc #0
+    sta dig_ypage,x
     lda current
     ldy current+4
     bpl brick_right
@@ -596,10 +629,45 @@ queue_mask:
     sta dig_page,x
     lda current+2
     sta dig_y,x
+    lda current+3
+    sta dig_ypage,x
+    inc dig_count
+    rts
+
+/* Et stempel fra stammekoden (PC: queue(x, y, -maske, billede, ERASE)):
+ * A = maske (1-12), Y = billede, t_x/t_y = punktet. */
+.globl queue_stamp
+queue_stamp:
+    ldx dig_count
+    cpx #MAX_LEMS
+    bcc 1f
+    lda #MISSING_QUEUE
+    jmp missing
+1:  sta t_mask
+    sty t_mask+1
+    ldx t_mask
+    lda mask_first,x
+    clc
+    adc t_mask+1
+    ora #0x80
+    ldx dig_count
+    sta dig_kind,x
+    lda t_x
+    sta dig_x,x
+    lda t_x+1
+    sta dig_page,x
+    lda t_y
+    sta dig_y,x
+    lda t_y+1
+    sta dig_ypage,x
     inc dig_count
     rts
 
 mask_stamp:
+    lda paint           /* N-flaget efter cmp #2 duer ikke for $80/$81 */
+    bpl classic_mask
+    jmp wide_mask
+classic_mask:
     lsr
     lsr
     clc
@@ -626,10 +694,7 @@ mask_stamp:
     lda #0x91
     sta reu_cmd
     jsr reu_transfer
-    clc
-    lda t_y
-    adc mask_buf+1
-    sta t_y
+    jsr add_dy
 mask_row:
     ldx dig_index
     clc
@@ -659,10 +724,87 @@ transparent:
     bne mask_pixel
     inc mask_index
     inc mask_index
-    inc t_y
+    jsr next_row
     dec mask_buf+2
     bne mask_row
     jmp stamp_done
+
+add_dy:
+    ldx #0
+    lda mask_buf+1
+    bpl 1f
+    dex
+1:  clc
+    adc t_y
+    sta t_y
+    txa
+    adc t_y+1
+    sta t_y+1
+    rts
+
+/* Stammernes masker: REU_MASKS + 128 * nummer, 16 eller 32 punkter brede.
+ * [0] dx, [1] dy, [2] raekker, [3] ord pr. raekke, derefter raekkerne. */
+wide_mask:
+    and #0x7f
+    sta reu_addr+1
+    lda #0
+    lsr reu_addr+1
+    ror
+    sta reu_addr
+    lda reu_addr+1
+    clc
+    adc #>REU_MASKS
+    sta reu_addr+1
+    lda #(REU_MASKS >> 16)
+    sta reu_addr+2
+    lda #<mask_buf
+    sta reu_c64
+    lda #>mask_buf
+    sta reu_c64+1
+    lda #96
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    sta paint
+    sta mask_index
+    lda #0x91
+    sta reu_cmd
+    jsr reu_transfer
+    jsr add_dy
+wide_row:
+    ldx dig_index
+    ldy #0
+    lda mask_buf
+    bpl 1f
+    dey
+1:  clc
+    adc dig_x,x
+    sta t_x
+    tya
+    adc dig_page,x
+    sta t_x+1
+    lda mask_buf+3
+    sta rows_left
+wide_word:
+    lda #16
+    sta pixels_left
+wide_pixel:
+    ldx mask_index
+    asl mask_buf+4,x
+    rol mask_buf+5,x
+    bcc 2f
+    jsr erase_pixel
+2:  jsr next_pixel
+    dec pixels_left
+    bne wide_pixel
+    inc mask_index
+    inc mask_index
+    dec rows_left
+    bne wide_word
+    jsr next_row
+    dec mask_buf+2
+    bne wide_row
+    jmp stamp_done
 .section ".bss", "aw", @nobits
-mask_buf: .space 64
+mask_buf: .space 96
 mask_index: .space 1

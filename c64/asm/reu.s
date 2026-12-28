@@ -40,6 +40,42 @@ reu_transfer:
     plp
     rts
 
+/* Som reu_transfer, men C64-adressen er RAM under I/O ($D000-$DFFF): DMA'en
+ * venter paa en skrivning til $FF00 (kommandobit 4 = 0), som sker med $01 = $34.
+ * $FF00 ligger i bitmap B og skrives tilbage uaendret. */
+.globl reu_transfer_ram
+reu_transfer_ram:
+    php
+    sei
+    lda reu_c64
+    sta 0xDF02
+    lda reu_c64 + 1
+    sta 0xDF03
+    lda reu_addr
+    sta 0xDF04
+    lda reu_addr + 1
+    sta 0xDF05
+    lda reu_addr + 2
+    sta 0xDF06
+    lda reu_len
+    sta 0xDF07
+    lda reu_len + 1
+    sta 0xDF08
+    lda #0
+    sta 0xDF0A
+    lda reu_cmd
+    and #0xEF
+    sta 0xDF01
+    lda 0x01
+    tax
+    lda #0x34
+    sta 0x01
+    lda 0xFF00
+    sta 0xFF00
+    stx 0x01
+    plp
+    rts
+
 .section .bss.bwait, "aw", @nobits
 busy_to:	.zero 1
 

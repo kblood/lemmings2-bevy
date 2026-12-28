@@ -3,11 +3,11 @@
 //! og M2-kernen kan faa sine data uden host-parsee i C64.
 //! Specifikt spejler layout.inc's REU-kort: plane-ord i bulk,
 //! entrances pakket efter OBJECTS, statiske ANIMS i reserve.
-#[path = "common/skills.rs"]
-mod skills;
+#[path = "common/image.rs"]
+mod image;
 
 use l2_data::{level::Level, program::Program, source::find_folder};
-use l2_sim::{Assets, Sim, mem::ENTRANCES, terrain::PLANE};
+use l2_sim::{Assets, Sim};
 use std::sync::Arc;
 
 fn main() {
@@ -38,54 +38,8 @@ fn main() {
         let s = Sim::new(assets, level, 60);
         println!("bane {n}: cols={} minutes={} seconds={}", s.cols, s.minutes, s.seconds);
 
-        let mut reu = vec![0u8; 512 * 1024];
-        for i in 0..5 * PLANE {
-            reu[i * 2..i * 2 + 2].copy_from_slice(&s.planes.read(i as u32).to_le_bytes());
-        }
-        // layout.inc: packed entrances after OBJECTS, static ANIMS in reserve.
-        for (src, dst, len) in [(ENTRANCES, 0x41204, 32), (0xb54c, 0x7a600, 126 * 20)] {
-            for j in (0..len).step_by(2) {
-                reu[dst + j..dst + j + 2].copy_from_slice(&s.m.w(src + j as u32).to_le_bytes());
-            }
-        }
+        let mut reu = image::build(&prog, &s);
         reu[0x7f200..0x7f400].copy_from_slice(&sprites);
-        skills::write(&s, &mut reu);
-        reu[0x7f000] = s.minutes as u8;
-        reu[0x7f050..0x7f052].copy_from_slice(&s.level.gold_loss.to_le_bytes());
-        // Exit = liquid link 0 (contact.rs). Baner er hoejere end 192 px
-        // (Holiday/Ocean op til 720 px), saa scan fuld hoyde og bredde;
-        // en doer kan spanne to celler - den foerste findes raekker foerst.
-        let mut door = None;
-        let mut water = 0x7f00e;
-        for y in (0..720).step_by(8) {
-            for x in (0..s.cols * 16).step_by(16) {
-                let c = s.cell(x as i16, y as i16);
-                // Store contiguous runs of water cells as (row, first, end).
-                if c & 0x0fc0_1800 == 0x401000 {
-                    let col = (x / 16) as u8;
-                    if water > 0x7f00e && reu[water - 3] == y as u8 && reu[water - 1] == col {
-                        reu[water - 1] += 1;
-                    } else {
-                        assert!(water < 0x7f00e + 48);
-                        reu[water..water + 3].copy_from_slice(&[y as u8, col, col + 1]);
-                        water += 3;
-                    }
-                }
-                if c & 0x0fc0_1800 == 0x1000 {
-                    if door.is_none() {
-                        door = Some(((x as i16) + ((c >> 13) & 15) as i16, (y as i16) + ((c >> 17) & 7) as i16));
-                    }
-                }
-            }
-        }
-        let (x, y) = door.unwrap();
-        reu[0x7f001..0x7f003].copy_from_slice(&x.to_le_bytes());
-        reu[0x7f003] = y as u8;
-        reu[0x7f004] = 0x50 + s.a.index as u8;
-        reu[0x7f005] = s.m.w(0xc02c + s.a.index as u32 * 2) as u8;
-        for (i, &skill) in s.level.skills.iter().enumerate() {
-            reu[0x7f006 + i] = skill as u8;
-        }
         // Handlingsplan fra solve.rs-dump (kriterie 70): u32 antal +
         // poster (u16 pass, u8 lemming, u8 slot) ved 0x7f100.
         {

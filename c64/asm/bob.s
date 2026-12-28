@@ -7,7 +7,8 @@
  * vinduets venstre kant (-12..159), bob_y er linjer, som byte (negative er
  * 236..255). Alt udenfor de oeverste 160 linjer og 40 celler klippes.
  *
- * Bitmappen ligger under BASIC eller KERNAL, saa $01 = $35 imens. */
+ * Bitmappen ligger under BASIC eller KERNAL og tabellerne under I/O
+ * ($D000-$DFFF), saa $01 = $34 imens. */
 
 .section ".zp.bss", "aw", @nobits
 ptr:    .space 2
@@ -35,14 +36,14 @@ tmp:    .space 1
 9:
 .endm
 
-.section ".text", "ax", @progbits
+.section ".text.kern", "ax", @progbits
 .globl bob_draw
 bob_draw:
     php
     sei
     lda $01
     sta save
-    lda #$35
+    lda #$34            /* tabellerne ligger under I/O */
     sta $01
 
     /* tabellerne for forskydningen 0-3 */
@@ -159,7 +160,8 @@ done:
     plp
     rts
 
-.section ".bss.bob", "aw", @nobits
+/* tabellerne i RAM under I/O (link.ld), resten i programmet */
+.section ".bss.bobtab", "aw", @nobits
 .balign 256
 .globl bob_shr, bob_shl, bob_keep, bob_rowlo, bob_rowhi, bob_frame, bob_x, bob_y, bob_page
 bob_shr:    .space 4 * 256
@@ -167,6 +169,7 @@ bob_shl:    .space 4 * 256
 bob_keep:   .space 256
 bob_rowlo:  .space 160
 bob_rowhi:  .space 160
+.section ".bss.bob", "aw", @nobits
 bob_frame:  .space 64
 bob_x:      .space 1
 bob_y:      .space 1

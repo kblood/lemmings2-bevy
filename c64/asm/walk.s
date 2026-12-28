@@ -2,28 +2,29 @@
  * For Classic 0 the terrain pointer is reconstructed from x,y at each
  * probe. No moving objects or catch in the thin walk path. */
 .include "layout.inc"
-.equ px, current
-.equ py, current + 2
-.equ dir, current + 4
-.equ state, current + 6
-.equ frame, current + 8
-.equ fall, current + 10
-.equ turned, current + 12
-.equ gone, current + 13
+.include "tribe.inc"
 
-.section ".text", "ax", @progbits
+.section ".text.kern", "ax", @progbits
 .globl step
 step:
-    lda state
+    ldx state
     bne dispatch
     jmp step_walk
 dispatch:
-    cmp #0x50
-    bcc dispatch_other
-    cmp #0x5c
+    cpx #0x50
+    bcc dispatch_table
+    cpx #0x5c
     bcc exit_step
-dispatch_other:
-    jmp normal_step
+dispatch_table:
+    cpx #NSTATES
+    bcs 1f
+    lda step_lo,x
+    sta step_vec
+    lda step_hi,x
+    sta step_vec+1
+    jmp (step_vec)
+1:  txa
+    jmp missing
 exit_step:
     lda frame
     clc
@@ -149,54 +150,7 @@ drift:
     jmp reverse
 still_wet:
     rts
-normal_step:
-    cmp #0x5d
-    beq drown
-    cmp #0x33
-    bne check_burst
-    jmp block
-check_burst:
-    cmp #0x18
-    bne check_float
-    jmp explode
-check_float:
-    cmp #0x16
-    bne check_mine
-    jmp float_step
-check_mine:
-    cmp #0x15
-    bne check_bash
-    jmp mine
-check_bash:
-    cmp #0x14
-    bne check_climb
-    jmp bash
-check_climb:
-    cmp #0x12
-    bne check_once
-    jmp climb
-check_once:
-    cmp #0x13
-    bne check_finish
-    jmp build
-check_finish:
-    cmp #0x7b
-    beq finish_once
-    cmp #0x7d
-    bne check_dig
-finish_once:
-    jmp once
-check_dig:
-    cmp #0x11
-    bne check_fall
-    jmp dig
-check_fall:
-    cmp #0x40
-    bne not_falling
-    jmp fall_step
-not_falling:
-    cmp #0x42
-    bne not_stunned
+stunned:
     jsr probe
     bne recover
     jmp enter_fall
@@ -207,9 +161,7 @@ recover:
     cmp #35
     bne done
     jmp enter_walk
-not_stunned:
-    cmp #0x5e
-    bne trapped
+splat:
     inc frame
     lda frame
     cmp #16
@@ -225,12 +177,52 @@ trapped:
     jsr down
     jmp enter_walk
 
+/* De faelles tilstande: tribe.s laegger dem i tabellen ved banestart,
+ * stammens overlay oven i. Poster: tilstand, trin, indgang (0 = lad staa). */
+.section ".rodata.res_states", "a", @progbits
+.globl res_states
+res_states:
+    .byte 0x11
+    .word dig, 0
+    .byte 0x12
+    .word climb, 0
+    .byte 0x13
+    .word build, 0
+    .byte 0x14
+    .word bash, 0
+    .byte 0x15
+    .word mine, 0
+    .byte 0x16
+    .word float_step, 0
+    .byte 0x18
+    .word explode, 0
+    .byte 0x33
+    .word block, 0
+    .byte 0x40
+    .word fall_step, 0
+    .byte 0x42
+    .word stunned, 0
+    .byte 0x5d
+    .word drown, 0
+    .byte 0x5e
+    .word splat, 0
+    .byte 0x6b
+    .word trapped, 0
+    .byte 0x7b
+    .word once, 0
+    .byte 0x7d
+    .word once, 0
+    .byte 0xff
+.section ".text.kern", "ax", @progbits
+
+.globl advance_frame
 advance_frame:
     inc frame
     lda frame
     and #7
     sta frame
     rts
+.globl beside
 beside:
     clc
     lda px
@@ -246,6 +238,8 @@ step_walk:
     /* Cache a known solid foot pixel with air directly above it.
      * Each terrain write invalidates its column in erase_pixel. */
     ldx px
+    lda py+1
+    bne walk_probe
     lda flat_y,x
     beq walk_probe
     cmp py
@@ -274,6 +268,12 @@ higher:
     lda old_y + 1
     sta py + 1
     lda abilities
+    and #0x20
+    beq no_rock
+    lda #0x2a
+    jmp enter_state
+no_rock:
+    lda abilities
     and #8
     beq no_climb
     lda #0x12
@@ -289,6 +289,7 @@ turn:
     lda #0xff
     sta turned
     jmp beside
+.globl reverse
 reverse:
     lda dir
     eor #0xfe
@@ -304,6 +305,8 @@ ground:
     sta turned
     rts
 remember_floor:
+    lda py+1
+    bne ground
     ldx px
     lda py
     sta flat_y,x
@@ -320,8 +323,14 @@ lower:
     dec tries
     bne lower
     jsr ground
-    jmp enter_fall
+    lda abilities
+    and #0x10
+    beq 1f
+    lda #0x29
+    jmp enter_state
+1:  jmp enter_fall
 
+.globl up
 up:
     lda py
     bne up_low
@@ -329,15 +338,18 @@ up:
 up_low:
     dec py
     rts
+.globl down
 down:
     inc py
     bne down_done
     inc py + 1
 down_done:
     rts
+.globl probe
 probe:
     jsr probe_coords
     jmp solid_at
+.globl probe_coords
 probe_coords:
     lda px
     sta t_x
@@ -370,6 +382,11 @@ drop_pixel:
     cmp #16
     bcc falling
     lda abilities
+    and #0x40
+    beq 1f
+    lda #0x28
+    jmp enter_state
+1:  lda abilities
     and #4
     beq falling
     lda #0
@@ -391,6 +408,7 @@ land:
 fatal:
     lda #0x5e
     bne load_anim
+.globl enter_fall
 enter_fall:
     lda #3
     sta fall
@@ -402,6 +420,11 @@ enter_fall:
 enter_walk:
     lda #0
     sta turned
+    sta xrec+X_V28
+    sta xrec+X_V28+1
+    lda abilities
+    and #1
+    asl
 .globl load_anim
 load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
@@ -436,6 +459,10 @@ fetch_anim:
     lda #0
     sta reu_len + 1
     jsr reu_transfer
+    lda anim_buf+2
+    sta xrec+X_HOTX
+    lda anim_buf+4
+    sta xrec+X_HOTY
     ldx #1
 anim_copy:
     lda anim_buf, x
@@ -457,7 +484,7 @@ tries: .space 1
 anim_index: .space 1
 anim_buf: .space 16
 
-.section ".text", "ax", @progbits
+.section ".text.kern", "ax", @progbits
 dig:
     inc frame
     lda frame
@@ -497,8 +524,6 @@ dig_done:
 dig_dx: .byte 0,1,2,254,255
 dig_hi: .byte 0,0,0,255,255
 
-.equ abilities, current + 14
-.equ counter, current + 15
 .globl assign_skill
 assign_skill:
     ldx gone
@@ -696,22 +721,15 @@ bash:
 bash_queue:
     jsr queue_mask
     jsr probe_coords
-    lda py
-    sec
-    sbc #1
-    jsr steel_row
+    lda #1
+    jsr steel_up
     bne stop_bash
-    lda py
-    sec
-    sbc #9
-    jsr steel_row
+    lda #9
+    jsr steel_up
     bne stop_bash
     jsr forward_seven
-    lda py
-    sec
-    sbc #6
-    sta t_y
-    jsr steel_row
+    lda #6
+    jsr steel_up
     bne stop_bash
     lda frame
     cmp #5
@@ -780,22 +798,16 @@ mine_frame:
 mine_queue:
     jsr queue_mask
     jsr probe_coords
-    lda py
-    sec
-    sbc #1
-    jsr steel_row
+    lda #1
+    jsr steel_up
     bne stop_mine
     ldx #6
     jsr forward_loop
-    lda py
-    sec
-    sbc #6
-    jsr steel_row
+    lda #6
+    jsr steel_up
     bne stop_mine
-    lda py
-    sec
-    sbc #1
-    jsr steel_row
+    lda #1
+    jsr steel_up
     beq mine_done
 stop_mine:
     jmp enter_walk
@@ -901,11 +913,12 @@ burst_pixel:
 .section ".bss", "aw", @nobits
 .globl blocker_count
 blocker_count: .space 1
+.section ".bss.gap", "aw", @nobits
 block_x: .space MAX_LEMS
 block_page: .space MAX_LEMS
 block_y: .space MAX_LEMS
 block_id: .space MAX_LEMS
-.section ".text", "ax", @progbits
+.section ".text.kern", "ax", @progbits
 block:
     inc frame
     lda frame

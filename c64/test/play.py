@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Spiller en bane i VICE med en tabel af joystickstillinger og gemmer et
 skaermbillede. Kraever ./build.sh script og en reu<N>.reu med grafik.
-  python3 test/play.py <skud.png> <billeder> [--bane N] [--antal N] [tid:stilling ...]
-To tryk paa fire (foerst efter ca. billede 300, naar menuen er hentet) starter banen.
+  python3 test/play.py <skud.png> <billeder> [--bane N] [--antal N] [--menu] [tid:stilling ...]
+Et tryk paa fire (efter ca. billede 300, naar menuen er hentet) starter banen.
 tid er i skaermbilleder (50 pr. sekund); stilling er bogstaver af
 u d l r f (fire), eller - for slip."""
 import os, subprocess, sys, tempfile
@@ -16,6 +16,9 @@ def opt(name, default):
         return value
     return default
 level, total = opt("--bane", 0), opt("--antal", 0)
+menu = "--menu" in args                        # begynd i hovedmenuen
+if menu:
+    args.remove("--menu")
 shot, frames, steps = args[0], int(args[1]), args[2:]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, root)
@@ -23,6 +26,16 @@ import image as reu_image
 # banen alene: tabellen ligger i dens billede, og en kopi af banen ville overskrive den
 image = reu_image.image(level, classic=False)
 image[0x7f052] = total
+if not menu:
+    image[0x7f053:0x7f055] = bytes([0xB5, level])   # menuen aabner banens forhaandsvisning
+# stammens overlay til netop script-udgaven (./build.sh script skriver det ikke selv)
+with tempfile.TemporaryDirectory() as tmp:
+    one = os.path.join(tmp, "level.reu")
+    with open(one, "wb") as f:
+        f.write(image[:0x80000])
+    subprocess.run([sys.executable, f"{root}/ovl.py", f"{root}/build/l2c64-script.prg", one], check=True, stdout=subprocess.DEVNULL)
+    with open(one, "rb") as f:
+        image[:0x80000] = f.read()
 table = bytearray()
 for step in steps:
     at, what = step.split(":")
