@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lemmings 2 til Bevy og C64</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. Fra Amiga til Commodore 64.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html" aria-current=page>Overblik</a><a href="pc.html">PC-udgaven</a><a href="c64.html">Vejen til C64</a><a href="skaerm.html">Skærm og styring</a><a href="lager.html">Lager og fart</a><a href="lyd.html">Musik</a><a href="laering.html">Fejl og lærdomme</a></nav></header>
+<main>
+<h1>Fra Amiga til Commodore 64</h1>
+<p class="lead">Lemmings 2 genskabt som ny motor i Rust og Bevy, og derefter presset ned i en C64 Ultimate. Her står, hvordan det gik til, også det der gik galt.</p>
+
+<dl class="facts">
+<div><dt>Baner sammenlignet med originalen</dt><dd>124 / 124</dd></div>
+<div><dt>Evner i PC-udgaven</dt><dd>51</dd></div>
+<div><dt>Lemminger på C64 på én gang</dt><dd>100</dd></div>
+<div><dt>Trin i sekundet</dt><dd>12,5</dd></div>
+</dl>
+<h2>Forløbet</h2>
+<ol class="time"><li><time>24. december 2026</time><h3>PC-udgaven lægges på GitHub</h3><p>Motoren findes allerede. Kun kode kommer med; spillets filer læses fra ens egen kopi.</p></li><li><time>26. december</time><h3>C64 planlægges og prøves</h3><p>Rust bygges til 6502. Reglerne fylder for meget, så den del der kører hvert trin, skrives i hånden.</p></li><li><time>26.–27. december</time><h3>Kernen passer med originalen</h3><p>Gang, fald og otte evner giver samme tilstand som PC-udgaven, trin for trin.</p></li><li><time>27. december</time><h3>Rigtig maskine</h3><p>Samme resultat på en C64 Ultimate. Kursen lægges om: REU, filer på USB og turbo i stedet for en almindelig C64.</p></li><li><time>27. december</time><h3>Det ligner et spil</h3><p>Ny spilskærm med banens billede, panel, sigtekorn, scrolling og 100 lemminger.</p></li><li><time>28. december</time><h3>Musik og mus</h3><p>Amigaens titel- og Classic-melodi omsat til SID og bygget ind. 1351-mus. Én fil på USB sætter maskinen op og starter spillet.</p></li></ol>
+<h2>To projekter</h2>
+<p>C64-udgaven låner værktøj fra <a href="https://claude.ai/artifact/RFGKXbXvDmm1njrF7aMwXB">bevy-retro</a>, et kit der får små Bevy-spil til at køre på DOS, Amiga og PC og har metoder til C64.
+Lydomsætteren og joystick-rutinerne kommer derfra. Bevy-retro har sin egen side.</p>
+<h2>Om billeder og lyd</h2>
+<p>Siden viser ingen grafik eller musik fra det originale spil. De tilhører andre, og de ligger heller ikke i git.</p>
+
+<p class="next"><a href="pc.html">Næste: PC-udgaven &rarr;</a></p>
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>

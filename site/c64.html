@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vejen til C64 · Lemmings 2</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. Vejen til C64.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html">Overblik</a><a href="pc.html">PC-udgaven</a><a href="c64.html" aria-current=page>Vejen til C64</a><a href="skaerm.html">Skærm og styring</a><a href="lager.html">Lager og fart</a><a href="lyd.html">Musik</a><a href="laering.html">Fejl og lærdomme</a></nav></header>
+<main>
+<h1>Vejen til C64</h1>
+<p class="lead">64 KB og en 6502 mod et spil skrevet til 68000. Planen var at dele reglerne som Rust. Den holdt kun delvist.</p>
+<h2>Planen</h2>
+<p>Forbilledet var et tidligere projekt, hvor regler i ren heltals-Rust bygges både til PC og til 6502. Derfor blev reglerne gjort uafhængige af standardbiblioteket, adresser ændret til 32 bit, og banedata flyttet til REU'en (RAM-udvidelsen).</p>
+<h2>Væggen</h2>
+<p>Den delte kerne endte med at kunne oversættes til 6502. Men programmet blev for stort. Selv efter en lang række forsøg på at skære fra lå koden på omkring 46–47 KB, før der var plads til grafik og data.</p>
+<ol class="flow"><li><b>Rust til 6502</b><span>Virker, men fylder for meget.</span></li><li><b>Skæringer</b><span>Tynde varianter, pakning, opdeling. Alle målt, ingen nok.</span></li><li><b>Håndskrevet 6502</b><span>Gang, fald og evner skrevet i assembler med Rust-udgaven som facit.</span></li></ol>
+<h2>Sådan blev den kontrolleret</h2>
+<p>PC-udgaven skriver en kontrolsum for tilstanden efter hvert trin. C64-kernen skal give den samme. En fejl viser sig med nummeret på det første trin, der afviger.</p>
+<div class="scroll"><table><thead><tr><th>Prøve</th><th>Resultat</th><th>Hvor</th></tr></thead><tbody><tr><td>Gang og fald</td><td>1000 af 1000 trin ens</td><td>VICE og C64 Ultimate</td></tr><tr><td>Otte evner: klatrer, graver, bygger, vægbryder, minearbejder, faldskærm, sprænger, blokør</td><td>Ens i alle 1000–1001 trin</td><td>VICE</td></tr><tr><td>Ti faste løsninger på Classic-banerne</td><td>10 af 10, 2400 trin hver</td><td>VICE</td></tr><tr><td>Spillet spiller selv de ti baner</td><td>10 af 10 vundet</td><td>VICE</td></tr></tbody></table></div>
+<h2>Kursskiftet</h2>
+<p>En god udgave til en almindelig C64 virkede usandsynlig. Målet blev derfor en <b>C64 Ultimate</b> med 16 MB REU, ekstra fart og filer på USB eller SD-kort. En kassetteudgave kan komme senere.</p>
+
+<p class="next"><a href="skaerm.html">Næste: Skærm og styring &rarr;</a></p>
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>

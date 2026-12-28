@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Musik · Lemmings 2</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. Musik.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html">Overblik</a><a href="pc.html">PC-udgaven</a><a href="c64.html">Vejen til C64</a><a href="skaerm.html">Skærm og styring</a><a href="lager.html">Lager og fart</a><a href="lyd.html" aria-current=page>Musik</a><a href="laering.html">Fejl og lærdomme</a></nav></header>
+<main>
+<h1>Musik</h1>
+<p class="lead">Amigaen spiller samplede instrumenter på fire kanaler. C64's lydchip har tre stemmer og fire bølgeformer.</p>
+<h2>Omsæt noderne, ikke lyden</h2><ol class="flow"><li><b>Instrumenter</b><span>Grundtonen findes i hvert sample, og den bølgeform der ligner mest vælges.</span></li><li><b>Afspil</b><span>Modulet spilles 50 gange i sekundet og giver tonehøjde og styrke pr. kanal.</span></li><li><b>Tre af fire</b><span>De kraftigste kanaler får stemmerne og bliver på dem, så længe de er med.</span></li><li><b>SID-registre</b><span>Værktøjet fra bevy-retro skriver dem ud.</span></li></ol>
+<p>Første metode lod værktøjet gætte tonerne ud fra den færdige lyd. Den fik det bedste tal (afstand 3,9 mod 6,6) og lød klart værst. Tallet kunne altså ikke bruges til at vælge. Ørerne afgjorde det.</p>
+<h2>Målt</h2><div class="scroll"><table><thead><tr><th>Hvad</th><th>Størrelse eller værdi</th></tr></thead><tbody><tr><td>Registre</td><td>750 byte i sekundet; 120 s = 88 KB</td></tr><tr><td>Samme melodi som ordrer til bevy-retros afspiller</td><td>30 KB</td></tr><tr><td>Lydstyrkens forløb mod værktøjets prøvelyd: VICE / rigtig maskine</td><td>0,69 / 0,35</td></tr></tbody></table></div>
+<p>Forskellen mellem emulator og maskine er ikke undersøgt. Maskinen har ingen fysiske SID-chips.</p>
+<h2>I spillet</h2>
+<p>Titel- og Classic-melodien ligger i REU'en og spilles af en afbrydelse 50 gange i sekundet. Før spillede spillet en midlertidig melodi fra hovedløkken, som sakkede bagud, når der var travlt. De andre stammers melodier mangler.</p>
+
+<p class="next"><a href="laering.html">Næste: Fejl og lærdomme &rarr;</a></p>
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>

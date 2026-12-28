@@ -1,40 +1,36 @@
-; Raster-afbrydelsen (billedtæller, mus, joystick, taster, sigtekorn, musik) og tegningen af figurer.
-; Mus, joystick og taster læses af bevy-retro, c64/run/input/pointer.s.
+; Raster-afbrydelsen, een gang pr. billede uanset hvor travlt hovedloekken har:
+; musik (registre fra en ring, som main.c fylder fra REU'en), lydeffekter paa
+; stemme 3 og en 1351-mus i port 1, der flytter sigtekornet.
 
-SCROLLS = 0
-
-.global irq_install, blit
-.global frames, pr_in, pr_out, pr_kind, pr_x, pr_xh, pr_y, mouse_x, mouse_y
-.global bsrc, bdst, bofs, masktab
-.global music
+.global irq_install
+.global sfx, mring, mhead, mtail
+.global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on
 
 .section .zp.bss,"aw",@nobits
-bsrc:	.zero 2
-bdst:	.zero 2
-bofs:	.zero 1
-btmp:	.zero 1
-brow:	.zero 1
+mptr:	.zero 2
 
 .section .bss.irq,"aw",@nobits
-frames:	.zero 1
+sfx:	.zero 1
+mhead:	.zero 1			; naeste plads, main.c skriver (0-63)
+mtail:	.zero 1			; naeste billede, der spilles
+curx:	.zero 2
+cury:	.zero 1
+mouse_live: .zero 1		; musen maa flytte sigtekornet
+mouse_moved: .zero 1
+mouse_click: .zero 1		; bit 4: venstre trykket, bit 0: hoejre
+spr_on:	.zero 1
 pot_x:	.zero 1
 pot_y:	.zero 1
-mouse_x: .zero 2
-mouse_y: .zero 1
+delta:	.zero 1
 buttons: .zero 1
-keep:	.zero 1
-stick:	.zero 1
-push:	.zero 1
-fire:	.zero 1
-held_key: .zero 1
-high_old: .zero 1
-high_new: .zero 1
-pr_in:	.zero 1
-pr_out:	.zero 1
-pr_kind: .zero 8
-pr_x:	.zero 8
-pr_xh:	.zero 8
-pr_y:	.zero 8
+fxtime:	.zero 1
+fxhi:	.zero 1
+fxstep:	.zero 1
+fxwave:	.zero 1
+
+.section .bss.mring,"aw",@nobits
+.balign 256
+mring:	.zero 1024		; 64 billeder a 16 byte
 
 .section .text.irq,"ax",@progbits
 irq_install:
@@ -44,58 +40,58 @@ irq_install:
 	sta $dd0d
 	lda $dc0d
 	lda $dd0d
-	lda #0
-	sta $dc03
-	lda #<irq
+	lda #<irq_ram		; $01 = $35: vektoren i RAM
 	sta $fffe
-	lda #>irq
+	lda #>irq_ram
 	sta $ffff
+	lda #<irq_kernal	; $01 = $37: gennem KERNAL
+	sta $0314
+	lda #>irq_kernal
+	sta $0315
 	lda #<nmi
 	sta $fffa
+	sta $0318
 	lda #>nmi
 	sta $fffb
-	lda #251
+	sta $0319
+	ldx #24
+	lda #0
+1:	sta $d400,x
+	dex
+	bpl 1b
+	lda #$0f
+	sta $d418
+	lda #$c0		; POT-indgangene foelger port 1
+	sta $dc02
+	lda #$40
+	sta $dc00
+	lda #120		; langt fra linje 251, hvor view.c skifter skaerm
 	sta $d012
 	lda $d011
 	and #$7f
 	sta $d011
-	; CIA1 timer A som frames-takt: $DC0C/$DC0D = TIMA, $DC0E = kontrol.
-	; phi2/64 = 7697 Hz; TIMA = 154 giver ~50 Hz (PAL). KERNAL's egen
-	; timer doer med $01 = $35, uden poke naaede frames kun ~6 Hz
-	; (runde 211). $D40C/D40B er SID-stemmer, ikke CIA - den fælde er
-	; logget her, saa ingen gaaer i den igen.
-	; Kontinuerlig timer A paa phi2/1024: TIMA 19 giver ~48,8 Hz,
-	; som er CLOSE ENOUGH til PAL 50 Hz til frames-takten.
-	; CIA-timeren er stoppet (runde 239): med TIMA=19 og $21 fyrede
-	; hashandleren alt for ofte og spiste loopet (~60M cyklus pr.
-	; iteration). Raster-IRQ ($d012/$d01a) driver nu hashandleren
-	; i skærmbakken (~50 Hz).
-	lda #$00
-	sta $dc0d
-	lda #$00
-	sta $dc0e
-	lda #$00
+	lda #1
 	sta $d01a
+	lda #$ff
 	sta $d019
 	cli
 	rts
 
 nmi:	rti
 
-irq:	pha
+irq_ram:
+	pha
 	txa
 	pha
 	tya
 	pha
+irq_kernal:			; KERNAL har allerede gemt A, X og Y
+	cld
 	lda #$01
 	sta $d019
-	lda #$03
-	sta $d020
-	inc frames
-	; input/cross er fjernet fra hashandleren (runde 239): med dem
-	; døde alle REU-transfers i main-loopet. Tastatur/joystick
-	; pollaes i loopet i stedet (kriterie 66).
 	jsr music
+	jsr effect
+	jsr mouse
 	pla
 	tay
 	pla
@@ -103,69 +99,202 @@ irq:	pha
 	pla
 	rti
 
-; sigtekornet er sprite 0
-cross:	lda #0
-	sta keep
-	lda mouse_x
+; 15 registre pr. billede, fem pr. stemme: frekvens lo/hi, bredde, kontrol, rate
+music:	ldx mtail
+	cpx mhead
+	beq 9f
+	txa			; mptr = mring + x * 16
+	asl
+	asl
+	asl
+	asl
+	sta mptr
+	txa
+	lsr
+	lsr
+	lsr
+	lsr
 	clc
-	adc #13			; 24 - 11
+	adc #>mring
+	sta mptr+1
+	inx
+	txa
+	and #63
+	sta mtail
+	ldy #0
+	ldx #0
+1:	cpx #14			; stemme 3 laanes af lydeffekterne
+	bne 2f
+	lda fxtime
+	bne 9f
+2:	lda (mptr),y
+	sta $d400,x
+	iny
+	lda (mptr),y
+	sta $d401,x
+	iny
+	lda (mptr),y
+	sta $d403,x
+	iny
+	iny
+	lda (mptr),y
+	and #$f0
+	sta $d405,x
+	lda (mptr),y
+	ora #$f0
+	sta $d406,x
+	dey
+	lda (mptr),y
+	sta $d404,x
+	iny
+	iny
+	txa
+	clc
+	adc #7
+	tax
+	cpx #21
+	bne 1b
+9:	rts
+
+effect: ldx sfx
+	beq 5f
+	lda #0
+	sta sfx
+	sta $d412
+	sta $d40e
+	sta $d413
+	lda #$f4
+	sta $d414
+	lda fxlen-1,x
+	sta fxtime
+	lda fxfreq-1,x
+	sta fxhi
+	lda fxadd-1,x
+	sta fxstep
+	lda fxw-1,x
+	sta fxwave
+5:	lda fxtime
+	beq 8f
+	dec fxtime
+	bne 6f
+	lda fxwave
+	and #$fe
+	sta $d412
+	rts
+6:	lda fxhi
+	clc
+	adc fxstep
+	sta fxhi
+	sta $d40f
+	lda fxwave
+	sta $d412
+8:	rts
+
+mouse:	lda $dc01		; knapperne: et nyt tryk huskes
+	eor #$ff
+	and #$11
+	tax
+	eor buttons
+	stx buttons
+	and buttons
+	ora mouse_click
+	sta mouse_click
+	lda $d419
+	ldy #0
+	jsr moved
+	beq 2f
+	jsr live
+	beq 2f
+	ldx #0
+	lda delta
+	bpl 1f
+	dex
+1:	clc
+	adc curx
+	sta curx
+	txa
+	adc curx+1
+	sta curx+1
+	bpl 3f
+	lda #0			; til venstre for skaermen
+	sta curx
+	sta curx+1
+3:	lda curx+1
+	beq 2f
+	lda curx
+	cmp #64			; 319 er yderst
+	bcc 2f
+	lda #63
+	sta curx
+2:	lda $d41a
+	ldy #1
+	jsr moved
+	beq 7f
+	jsr live
+	beq 7f
+	lda delta		; POT Y vokser opad
+	bmi 4f
+	lda cury
+	sec
+	sbc delta
+	bcs 6f
+	lda #0
+	beq 6f
+4:	lda cury
+	sec
+	sbc delta		; minus et negativt tal
+	bcs 5f			; laan betyder her: under 256
+	cmp #200
+	bcc 6f
+5:	lda #199
+6:	sta cury
+7:	lda spr_on
+	beq 9f
+	lda curx		; som view_cursor i view.c
+	clc
+	adc #13
 	sta $d000
-	lda mouse_x+1
+	lda curx+1
 	adc #0
 	sta $d010
-	lda mouse_y
+	lda cury
 	clc
-	adc #40			; 50 - 10
+	adc #40
 	sta $d001
-	rts
+9:	rts
 
-.include "input/pointer.s"
+live:	lda mouse_live
+	beq 1f
+	sta mouse_moved
+1:	rts
 
-; 8 rækker a 2 bytes fra bsrc ind i bitmappen ved bdst (+ bofs 0-7)
-.section .text.blit,"ax",@progbits
-blit:	lda #0
-	sta brow
-1:	ldy brow
-	lda (bsrc),y
-	beq 2f
-	tax
-	ldy bofs
-	lda (bdst),y
-	and masktab,x
-	stx btmp
-	ora btmp
-	sta (bdst),y
-2:	ldy brow
-	iny
-	lda (bsrc),y
+; A: POT-vaerdien, Y: akse. Halve skridt modulo 64; returnerer Z=1, naar
+; musen ikke har flyttet sig, ellers afstanden i `delta`.
+moved:	tax
+	sec
+	sbc pot_x,y
+	and #$7f
+	cmp #$40
+	bcs 1f
+	lsr
 	beq 3f
-	tax
-	lda bofs
-	clc
-	adc #8
-	tay
-	lda (bdst),y
-	and masktab,x
-	stx btmp
-	ora btmp
-	sta (bdst),y
-3:	inc bofs
-	lda bofs
-	cmp #8
-	bne 4f
-	lda #0
-	sta bofs
-	lda bdst
-	clc
-	adc #64			; 320
-	sta bdst
-	lda bdst+1
-	adc #1
-	sta bdst+1
-4:	lda brow
-	clc
-	adc #2
-	sta brow
-	cmp #16
-	bne 1b
+	bne 2f
+1:	ora #$c0
+	cmp #$ff
+	beq 3f
+	sec
+	ror
+2:	sta delta
+	txa
+	sta pot_x,y
+	lda #1
 	rts
+3:	lda #0
+	rts
+
+.section .rodata.irq,"a",@progbits
+; evne, hjemme, fald, vundet
+fxlen:	.byte 6, 14, 18, 40
+fxfreq:	.byte $20, $28, $18, $20
+fxadd:	.byte $04, $03, $ff, $02
+fxw:	.byte $11, $21, $81, $21

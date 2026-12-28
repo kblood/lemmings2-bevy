@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PC-udgaven · Lemmings 2</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. PC-udgaven.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html">Overblik</a><a href="pc.html" aria-current=page>PC-udgaven</a><a href="c64.html">Vejen til C64</a><a href="skaerm.html">Skærm og styring</a><a href="lager.html">Lager og fart</a><a href="lyd.html">Musik</a><a href="laering.html">Fejl og lærdomme</a></nav></header>
+<main>
+<h1>PC-udgaven</h1>
+<p class="lead">En ny motor, der spiller Amiga-udgavens baner. Reglerne er oversat fra det originale 68000-program.</p>
+<h2>Delene</h2><ol class="flow"><li><b>l2-data</b><span>Læser baner, stilarter, figurer, skrifter, musik og effekter fra spillets filer.</span></li><li><b>l2-sim</b><span>Reglerne. Uden Bevy, uden ur og uden tilfældighed udefra: samme input giver samme spil.</span></li><li><b>l2-app</b><span>Skærmbilleder, tegning og lydmiks som almindelig Rust, med Bevy udenom.</span></li></ol>
+<h2>Originalen som facit</h2>
+<p>I stedet for at gætte på, om en regel er rigtig, sammenlignes motoren med optagelser fra det originale program. Efter hvert trin sammenlignes hver lemming, terrænet, lydene, uret og tælleren.</p>
+<div class="scroll"><table><thead><tr><th>Optagelser</th><th>Ens</th><th>Trin</th></tr></thead><tbody><tr><td>Banerne ved start</td><td>124 af 124</td><td>–</td></tr><tr><td>Baner uden input</td><td>124 af 124</td><td>86.800</td></tr><tr><td>51 evner × 6 terræner × 2 retninger</td><td>612 af 612</td><td>159.120</td></tr><tr><td>Tilfældige evner</td><td>109 af 109 og 124 af 124</td><td>43.600 og 110.701</td></tr><tr><td>Tilfældig mus</td><td>124 af 124</td><td>173.263</td></tr><tr><td>Lemminger tabt ned på genstande</td><td>124 af 124</td><td>111.600</td></tr></tbody></table></div>
+<p>Ét trin er ét gennemløb af originalens hovedløkke, 12,5 i sekundet. Billederne sammenlignes på samme måde, punkt for punkt. Testene gemmer kun kontrolsummer, ikke billeder.</p>
+<h2>Ikke gjort eller ikke efterprøvet</h2>
+<ul><li>Intro, pokalscenen og slutningen.</li><li>Web-udgaven bygger, men er ikke prøvet i en browser.</li>
+<li>Mus og taster er testet i koden, ikke med hånden i vinduet.</li><li>Intet er sammenlignet med en rigtig Amiga.</li></ul>
+<p class="note">Arbejdet før 24. december er ikke bevaret trin for trin i git, så denne side beskriver resultatet og metoden, ikke historien.</p>
+
+<p class="next"><a href="c64.html">Næste: Vejen til C64 &rarr;</a></p>
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>

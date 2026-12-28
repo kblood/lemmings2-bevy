@@ -35,12 +35,16 @@ filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i RE
 og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
 
 1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
-   (begge kræver L2_DATA), derefter `python3 c64/pack.py`. `c64-reu` skriver filerne forfra, så kør
-   altid `c64-gfx` efter den (`test/plan.sh` kalder `c64-reu`).
-2. Læg `c64/build/l2levels.pak` i mappen `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik
-   (eller i `/Temp`).
-3. Slå "Command Interface" til (menuen "C64 and Cartridge Settings"), sæt REU til mindst 512 KB.
-4. Byg med `sh c64/build.sh` og start `c64/build/l2c64.prg`.
+   (begge kræver L2_DATA), musikken med `cargo run --release -- reu` i `c64/musik/`, og til sidst
+   `python3 c64/pack.py`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
+   (`test/plan.sh` kalder `c64-reu`).
+2. `sh c64/build.sh`.
+3. Læg tre filer i `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik:
+   `build/l2levels.pak`, `build/l2c64.prg` omdøbt til `lemmings2.prg`, og `lemmings2.cfg`.
+4. Start `lemmings2.prg` fra Ultimatens filoversigt. Firmwaren sætter selv indstillingerne i
+   `lemmings2.cfg`, fordi navnet er det samme (C64 Ultimate 1.2.0 og nyere): REU til med 16 MB,
+   "Command Interface" til og "Turbo Control" på "C64U Turbo Registers". Prøvet 28/12 på 1.2.1 med
+   Command Interface og turbo slået fra i forvejen.
 
 Prøver på maskinen: `C64U_HOST=<adresse> python3 c64/test/ucitest.py` (load til REU) og
 `... c64/test/u64-play.py <mappe>` (starter spillet, vælger en bane og gemmer skærmbilleder).
@@ -82,6 +86,9 @@ lemmingfarverne tilbage (`asm/terrain.s`). I tætte celler kan en lemming derfor
 
 ### Styring
 
+En 1351-mus i port 1 flytter også sigtekornet; venstre knap er fire, højre er pause. Mod kanten
+scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
+
 | joystick (port 2) | tastatur | gør |
 |---|---|---|
 | retning | cursortaster | flyt sigtekornet; mod skærmkanten scroller banen |
@@ -93,10 +100,20 @@ lemmingfarverne tilbage (`asm/terrain.s`). I tætte celler kan en lemming derfor
 
 ### Turbo
 
-Sæt "Turbo Control" til "C64U Turbo Registers" (U64 Specific Settings). Spillet sætter selv
+"Turbo Control" skal stå på "C64U Turbo Registers" (det gør `lemmings2.cfg`). Spillet sætter selv
 hastigheden under spil (`$D031`) og går ned på 1 MHz under indlæsning. Takten holdes af CIA2 på
 12,5 trin i sekundet. Målt på C64 Ultimate 1.2.1 med 100 lemminger: fuld fart. Uden turbo (VICE,
 1 MHz) sakker uret bagud, når mange lemminger er ude.
+
+### Spil i VICE
+
+`sh c64/vice.sh [bane]` åbner en bane (1-120) i VICE (`x64sc`) med banebilledet i REU'en. RETURN er fire, piletasterne og musen flytter. Menuen kan ikke hente en anden bane uden Command
+Interface, og der er ingen turbo, så spillet sakker bagud, når mange lemminger er ude.
+
+`startapp/` er det samme som et lille program med en knap pr. bane (`cargo build --release` i mappen;
+til Windows `--target x86_64-pc-windows-gnu`). Ved siden af programmet lægges `l2c64.prg`,
+`l2levels.pak` og eventuelt `vice/` (med `x64sc`) og `roms/`. `--start N` starter bane N uden vindue.
+Banens nummer skrives i REU `$7F053` (`$B5`, nummer), så spillets menu viser den rigtige.
 
 ### Prøver med styring
 

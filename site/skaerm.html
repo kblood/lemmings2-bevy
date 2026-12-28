@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skærm og styring · Lemmings 2</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. Skærm og styring.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html">Overblik</a><a href="pc.html">PC-udgaven</a><a href="c64.html">Vejen til C64</a><a href="skaerm.html" aria-current=page>Skærm og styring</a><a href="lager.html">Lager og fart</a><a href="lyd.html">Musik</a><a href="laering.html">Fejl og lærdomme</a></nav></header>
+<main>
+<h1>Skærm og styring</h1>
+<p class="lead">Den første spilbare skærm viste tegn i stedet for terræn. Dommen var klar: det lignede ikke en port af noget.</p>
+<h2>Ny skærm</h2>
+<p>PC'en regner banens billede, panelet og lemmingerne om til C64's multicolour-bitmap på forhånd og lægger det i REU'en. C64'en skal kun hente det, kameraet ser.</p>
+<ol class="flow"><li><b>Hent</b><span>40 × 20 tegn fra REU'en ind i den skjulte skærm med DMA.</span></li><li><b>Tegn</b><span>Lemmingerne tegnes oven i billedet af en blitter i assembler.</span></li><li><b>Skift</b><span>De to skærme byttes mellem to billeder, så intet blinker.</span></li></ol>
+<p>Første forsøg brugte hardwaresprites og kunne kun vise otte lemminger. En stamme er 60. Nu tegnes de i bitmappen, der er plads til 100, og den eneste sprite er sigtekornet.</p>
+<h2>REU-kortet</h2>
+<div class="scroll"><table><thead><tr><th>Adresse</th><th>Indhold</th></tr></thead><tbody><tr><td><code>0x30000</code></td><td>Hoved: mål, farver, evner, antal, scrollgrænser</td></tr><tr><td><code>0x30400</code></td><td>Panelet</td></tr><tr><td><code>0x32000</code></td><td>Banens bitmap</td></tr><tr><td><code>0x3a000</code>, <code>0x3b000</code></td><td>Banens skærm- og farveram</td></tr><tr><td><code>0x5c000</code></td><td>Tabel over lemmingbilleder pr. tilstand</td></tr><tr><td><code>0x5c400</code></td><td>Lemmingbillederne, 64 byte pr. billede</td></tr></tbody></table></div>
+<h2>Styring</h2>
+<div class="scroll"><table><thead><tr><th>Joystick i port 2</th><th>Tastatur</th><th>Gør</th></tr></thead><tbody><tr><td>Retning</td><td>Piletaster</td><td>Flytter sigtekornet; mod kanten scroller banen</td></tr><tr><td>Fire på en lemming</td><td>RETURN</td><td>Giver den valgte evne</td></tr><tr><td>Fire på panelet</td><td>1–8 eller QWEASDZX</td><td>Vælger evne</td></tr><tr><td>Fire på pause</td><td>Mellemrum</td><td>Pause</td></tr><tr><td>Fire to gange på nuke</td><td></td><td>Giv op</td></tr><tr><td></td><td>R / M</td><td>Forfra / menu</td></tr></tbody></table></div>
+<p>Lemmingerne må bruge de farver, cellen har. I tætte felter kan en lemming derfor få banens farver.</p>
+<h2>Mangler</h2>
+<p>Klap, udgang og andre figurer står stille. Vifte og nuke-effekt findes ikke. Kun Classic-stammen kan spilles.</p>
+
+<p class="next"><a href="lager.html">Næste: Lager og fart &rarr;</a></p>
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>

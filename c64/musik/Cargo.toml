@@ -1,0 +1,16 @@
+# Musikken til C64: Amiga-modulet omsat til SID. Se ../MUSIK.md.
+# Staar uden for workspacet, fordi den kraever bevy-retro ved siden af dette repo.
+[package]
+name = "l2-c64-musik"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+l2-data = { path = "../../crates/l2-data" }
+retro-c64-sound = { path = "../../../bevy-retro/c64/sound" }
+
+[profile.release]
+opt-level = 3
+
+[workspace]

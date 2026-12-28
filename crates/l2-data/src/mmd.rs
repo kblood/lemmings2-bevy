@@ -117,6 +117,16 @@ impl Module {
     }
 }
 
+impl Module {
+    /// The samples of an instrument, and where the looped part begins.
+    pub fn sample(&self, i: usize) -> Option<(Vec<f32>, usize)> {
+        let w = self.instruments[i].wave.as_ref()?;
+        let s: Vec<f32> = w.sum.windows(2).map(|p| (p[1] - p[0]) as f32 / 128.0).collect();
+        Some((s, w.end - w.loop_len))
+    }
+    pub fn instruments(&self) -> usize { self.instruments.len() }
+}
+
 impl Wave {
     fn new(data: &[u8], rep: usize, replen: usize) -> Wave {
         let mut s: Vec<i8> = data.iter().map(|&b| b as i8).collect();
@@ -300,6 +310,25 @@ impl Player {
             }
             c.hw_vol = c.vol;
         }
+    }
+
+    /// One tick on; for each channel (instrument, period, volume) if it sounds, and whether it was struck now.
+    pub fn step(&mut self) -> (f64, [Option<(usize, i32, i32, bool)>; 4]) {
+        let before: [f64; 4] = core::array::from_fn(|i| self.ch[i].pos);
+        self.tick();
+        let secs = (TEMPO_DIVIDEND / self.tempo.max(1) + 1) as f64 / CIA_CLOCK;
+        let mut out = [None; 4];
+        for (i, c) in self.ch.iter_mut().enumerate() {
+            let Some(p) = c.playing else { continue };
+            let Some(w) = self.m.instruments[p].wave.as_ref() else { continue };
+            if c.hw_period == 0 { continue; }
+            let struck = c.pos == 0.0 && before[i] >= 0.0;
+            out[i] = Some((p, c.hw_period, c.hw_vol, struck));
+            c.pos += PAULA_CLOCK / c.hw_period as f64 * secs;
+            if c.pos >= w.end as f64 && w.loop_len == 0 { c.playing = None; }
+            else { while c.pos >= w.end as f64 { c.pos -= w.loop_len as f64; } }
+        }
+        (secs, out)
     }
 
     /// Next stereo pair, -1..1.

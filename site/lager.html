@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lager og fart · Lemmings 2</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. Lager og fart.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html">Overblik</a><a href="pc.html">PC-udgaven</a><a href="c64.html">Vejen til C64</a><a href="skaerm.html">Skærm og styring</a><a href="lager.html" aria-current=page>Lager og fart</a><a href="lyd.html">Musik</a><a href="laering.html">Fejl og lærdomme</a></nav></header>
+<main>
+<h1>Lager og fart</h1>
+<p class="lead">120 baner fylder mere, end nogen diskette kan. Og 1 MHz er ikke nok til 100 lemminger.</p>
+<h2>Hvor banerne ligger</h2>
+<p>Hver bane er et færdigt REU-billede på 512 KB. De ligger efter hinanden i én fil på 60 MB, og ved banestart beder spillet maskinen (Command Interface) om at hente det rigtige stykke direkte ind i REU'en. Ingen udpakning.</p>
+<div class="scroll"><table><thead><tr><th>Mulighed</th><th>Plads</th><th>Vurdering</th></tr></thead><tbody><tr><td>Filer på USB/SD, hentet til REU</td><td>Hele kortet</td><td>Valgt og prøvet</td></tr><tr><td>Kassettefil</td><td>Op til 4 MB</td><td>Mulig senere; udpakker mangler</td></tr><tr><td>Diskette D64/D71/D81</td><td>170–800 KB</td><td>For lille og langsom (ca. 400 byte/s)</td></tr><tr><td>DNP</td><td>Op til 16 MB</td><td>Ikke emuleret som drev af maskinen</td></tr></tbody></table></div>
+<h2>Ét sted at starte</h2>
+<p>Ved siden af <code>lemmings2.prg</code> på USB-stikket ligger <code>lemmings2.cfg</code>. Maskinen sætter selv REU, Command Interface og turbo efter den, når spillet startes.</p>
+<h2>Fart</h2>
+<p>Med indstillingen "C64U Turbo Registers" skruer spillet selv op under spil og ned til 1 MHz under indlæsning. Takten holdes af et ur i maskinen på 12,5 trin i sekundet.</p>
+<p>Med 100 lemminger gik 30 spilsekunder på 30 rigtige sekunder. Uden turbo, for eksempel i VICE, sakker spillet bagud, cirka en fjerdedel med 50 ude.</p>
+<p class="note">Først så det ud til, at turbo slet ikke virkede. Indstillingen stod på Off, og måletælleren løb rundt. Rigtigt målt giver maskinen op til 63 gange normal fart.</p>
+<h2>Prøv den i VICE</h2>
+<pre>sh c64/vice.sh 1      # bane 1-120; RETURN starter</pre>
+<p>Banefilerne skal først laves ud fra ens egen kopi af spillet; opskriften står i <code>c64/LAGRING.md</code>.</p>
+
+<p class="next"><a href="lyd.html">Næste: Musik &rarr;</a></p>
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>

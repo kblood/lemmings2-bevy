@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fejl og lærdomme · Lemmings 2</title>
+<meta name="claude:search" content="Udviklingsloggen for en ny motor til Lemmings 2 i Rust og Bevy og dens udgave til Commodore 64. Flere sider på dansk med tidslinje, tabeller og diagrammer. Fejl og lærdomme.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">Lemmings 2 <span>/ udviklingslog</span></a><nav><a href="index.html">Overblik</a><a href="pc.html">PC-udgaven</a><a href="c64.html">Vejen til C64</a><a href="skaerm.html">Skærm og styring</a><a href="lager.html">Lager og fart</a><a href="lyd.html">Musik</a><a href="laering.html" aria-current=page>Fejl og lærdomme</a></nav></header>
+<main>
+<h1>Fejl og lærdomme</h1>
+<p class="lead">Det meste af tiden gik med ting, der så ud til at virke, eller så ud til at være umulige.</p>
+<h2>Fejl der narrede os</h2><div class="scroll"><table><thead><tr><th>Symptom</th><th>Årsag</th></tr></thead><tbody><tr><td>Disken gav aldrig data</td><td><code>LOAD</code> med A forskellig fra 0 verificerer i stedet for at hente. Ingen fejlmelding.</td></tr><tr><td>Turbo virker ikke</td><td>Indstillingen var slået fra, og tælleren løb rundt.</td></tr><tr><td>Tastatur og joystick død på rigtig maskine</td><td>Portenes retningsregistre blev aldrig sat, og rækker og kolonner var byttet om.</td></tr><tr><td>Mellemrum gav altid evnen til samme lemming</td><td>Koden ledte efter de forkerte tilstande.</td></tr><tr><td>Banen løste sig selv</td><td>Testens løsningsplan kørte også i normalt spil.</td></tr><tr><td>Vinderlyd ved at give op</td><td>Forkert effektnummer.</td></tr><tr><td>Knapperne nederst til højre manglede toppen</td><td>Panelets tekstlinje lå hen over dem.</td></tr></tbody></table></div>
+<h2>Arbejdsmåden</h2>
+<ul>
+<li><b>Ét facit.</b> Kontrolsummer pr. trin gjorde "virker det?" til et ja eller nej.</li>
+<li><b>Log for hver runde.</b> Planen noterede, hvad der var prøvet, hvad der virkede, og hvad der ikke var prøvet.</li>
+<li><b>Flere agenter.</b> Afgrænsede opgaver, for eksempel en evne ad gangen, blev givet til andre agenter og flettet ind, når pariteten holdt.</li>
+<li><b>Grønne tests er ikke et spil.</b> Alle kriterier var krydset af, og skærmen lignede stadig ikke spillet. Det opdagede et menneske.</li>
+<li><b>Se billedet, ikke hukommelsen.</b> En hukommelsesudlæsning kan være rigtig, mens skærmen er tom.</li>
+</ul>
+
+
+</main>
+<footer>Et hobbyprojekt, ikke tilknyttet rettighedshaverne til Lemmings. Kildekode uden spillets filer:
+<a href="https://github.com/kblood/lemmings2-bevy">github.com/kblood/lemmings2-bevy</a>. Skrevet med hjælp fra AI-agenter.</footer>
+</body>
+</html>

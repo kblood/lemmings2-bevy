@@ -17,10 +17,11 @@ typedef uint32_t u32;
 #define P16(a) (*(volatile u16 *)(a))
 
 /* ---------- irq.s og sound.s ---------- */
-extern volatile u8 sfx, note_len;
-u8 masktab[256];            /* bruges af blit i irq.s */
+/* irq.s: musik, lydeffekter og mus */
+extern volatile u8 sfx, mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_on, cury;
+extern volatile u16 curx;
+extern u8 mring[1024];
 void irq_install(void);
-void music(void);
 extern u8 core_state[];
 
 static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
@@ -69,7 +70,7 @@ static u8 data_missing;
 
 /* Henter banens REU-billede. Uden Command Interface (VICE, eller slaaet fra)
    bruges det, der allerede ligger i REU'en. 0 = filen eller banen mangler. */
-static u8 load_level(u8 level)
+static u8 open_pak(void)
 {
     static const char *const paks[] = {
         "/SD/lemmings2/l2levels.pak",        "/SD/C64/lemmings2/l2levels.pak",
@@ -78,14 +79,71 @@ static u8 load_level(u8 level)
         "/Usb0/lemmings2/l2levels.pak",      "/Usb1/lemmings2/l2levels.pak",
         "/Temp/l2levels.pak",
     };
-    u8 i, ok;
-    if (!uci_present()) return 1;
+    u8 i;
     for (i = 0; i < sizeof paks / sizeof paks[0]; ++i)
         if (!uci_open(paks[i])) break;
-    if (i == sizeof paks / sizeof paks[0]) return 0;
+    return (u8)(i < sizeof paks / sizeof paks[0]);
+}
+
+static u8 load_level(u8 level)
+{
+    u8 ok;
+    if (!uci_present()) return 1;
+    if (!open_pak()) return 0;
     ok = (u8)(!uci_seek(level * LEVEL_BYTES) && !uci_load_reu(0, LEVEL_BYTES));
     uci_close();
     return ok;
+}
+
+/* ---------- musik ---------- */
+/* REU $80000: "L2MU", u16 billeder i titelmelodien, u16 i banens; melodierne
+   ligger paa +$10 og +$20000 med 16 byte pr. billede. Ligger efter banerne i
+   l2levels.pak; uden Command Interface skal den vaere lagt i REU'en. */
+#define MUSIC 0x80000ul
+#define SILENT 255
+static u16 tune_len[2], tune_pos;
+static u8 tune = SILENT;
+
+static void music_load(void)
+{
+    static u8 head[8];
+    if (uci_present() && open_pak()) {
+        if (!uci_seek(120 * LEVEL_BYTES)) uci_load_reu(MUSIC, 0x40000ul);
+        uci_close();
+    }
+    reu(FETCH, head, MUSIC, 8);
+    if (memcmp(head, "L2MU", 4)) return;
+    tune_len[0] = (u16)(head[4] | (u16)head[5] << 8);
+    tune_len[1] = (u16)(head[6] | (u16)head[7] << 8);
+}
+
+static void music_fill(void)
+{
+    if (tune == SILENT || !tune_len[tune]) return;
+    for (;;) {
+        u8 h = mhead;
+        u16 n = (u8)(mtail - h - 1) & 63, left = tune_len[tune] - tune_pos;
+        if (n < 8) return;
+        if (n > 64u - h) n = 64u - h;
+        if (n > left) n = left;
+        reu(FETCH, mring + (u16)h * 16,
+            MUSIC + (tune ? 0x20000ul : 0x10ul) + (u32)tune_pos * 16, (u16)(n * 16));
+        tune_pos += n;
+        if (tune_pos >= tune_len[tune]) tune_pos = 0;
+        mhead = (u8)((h + n) & 63);
+    }
+}
+
+static void music_select(u8 t)
+{
+    if (t == tune) return;
+    tune = t;
+    tune_pos = 0;
+    __asm__ volatile("sei");
+    mtail = mhead;
+    P8(0xD404) = 0; P8(0xD40B) = 0; P8(0xD412) = 0;
+    __asm__ volatile("cli");
+    music_fill();
 }
 
 /* ---------- tekst ---------- */
@@ -169,8 +227,11 @@ static u16 read_input(void)
     static const u8 letters[8] = { K(6,7), K(1,1), K(6,1), K(2,1), K(5,1), K(2,2), K(4,1), K(7,2) };
     static const u8 digits[8] = { K(0,7), K(3,7), K(0,1), K(3,1), K(0,2), K(3,2), K(0,3), K(3,3) };
     u16 in;
-    u8 i, joy;
+    u8 i, joy, mouse;
+    __asm__ volatile("sei");    /* afbrydelsen laeser musen paa samme porte */
     P8(0xDC02) = 0x00;          /* port A og joystick 2: indgange */
+    P8(0xDC03) = 0x00;
+    mouse = (u8)(~P8(0xDC01) & 0x11);
     P8(0xDC03) = 0xFF;
     P8(0xDC01) = 0xFF;
     joy = (u8)(~P8(0xDC00) & 0x1F);
@@ -190,7 +251,7 @@ static u16 read_input(void)
 #endif
     in = joy;
     key_skill = 0;
-    if (!joy) {                 /* joystick og taster deler linjer */
+    if (!joy && !mouse) {       /* joystick, mus og taster deler linjer */
         for (i = 0; i < 8; ++i)
             if (key(letters[i]) || key(digits[i])) key_skill = (u8)(i + 1);
         if (key(K(4,7))) in |= IN_PAUSE;        /* mellemrum */
@@ -204,6 +265,9 @@ static u16 read_input(void)
         }
     }
     P8(0xDC01) = 0xFF;
+    P8(0xDC02) = 0xC0;          /* POT-indgangene tilbage til port 1 */
+    P8(0xDC00) = 0x40;
+    __asm__ volatile("cli");
     return in;
 }
 
@@ -214,8 +278,7 @@ static u16 read_input(void)
 #define S_RESULT 4
 
 static u8 state, level;
-static u16 curx;
-static u8 cury;
+static u8 mouse_used;           /* musen scroller ved kanten */
 static u8 starting;             /* banen skal hentes og startes */
 static u8 showing;              /* spilskaermen er fremme */
 static u8 vic11, vic16;
@@ -338,6 +401,14 @@ static u8 control(u16 held, u16 pressed, u8 frames)
     if ((held & IN_RIGHT) && curx > 311) sx = 1;
     if ((held & IN_UP) && cury < 8) sy = -1;
     if ((held & IN_DOWN) && cury > 191) sy = 1;
+    if (held & (IN_UP | IN_DOWN | IN_LEFT | IN_RIGHT)) mouse_used = 0;
+    if (mouse_moved) { mouse_moved = 0; mouse_used = 1; }
+    if (mouse_used) {
+        if (curx < 2) sx = -1;
+        if (curx > 317) sx = 1;
+        if (cury < 2) sy = -1;
+        if (cury > 197) sy = 1;
+    }
     scroll_wait = (u8)(scroll_wait > frames ? scroll_wait - frames : 0);
     if ((sx || sy) && !scroll_wait) {
         redraw |= view_scroll(sx, sy);
@@ -385,12 +456,14 @@ static void play(u16 held, u16 pressed, u8 frames)
 #ifdef AUTOTEST
         ++passes;
 #endif
+        music_fill();
         ++steps;
         acc -= per;
         pending = 0;
     }
     if (acc > per) acc = per;
     if (steps || redraw || view_dirty()) view_render();
+    music_fill();
     view_panel(skill, armed ? SAY_NUKE : paused ? SAY_PAUSE : SAY_NOTHING);
     if ((u8)core_status()[2]) end_level();
 }
@@ -410,6 +483,14 @@ static void menu(u16 pressed)
         "MEDIEVAL", "OUTDOOR", "POLAR", "SHADOW", "SPACE", "SPORTS"
     };
     u8 i, tribe = (u8)(level / 10), lev = (u8)(level % 10);
+    if (mouse_moved) {          /* musen peger paa en linje */
+        u8 row = (u8)(cury / 8);
+        mouse_moved = 0;
+        if (row >= 4 && row < 14) {
+            lev = (u8)(row - 4);
+            level = (u8)(tribe * 10 + lev);
+        }
+    }
     centred(1, "VAELG BANE");
     text(14, 2, "            ");
     centred(2, tribes[tribe]);
@@ -461,34 +542,32 @@ static void result(u16 pressed)
 
 int main(void)
 {
-    u16 i, last, previous = 0, stable = 0;
+    u16 last, previous = 0, stable = 0;
     u8 pal, drawn = 255, drawn_level = 255;
     if (!reu_ok()) {
         puts("LEMMINGS 2 KRAEVER EN REU\nPAA MINDST 512 KB.");
         for (;;) ;
     }
-    i = 0;
-    do {
-        u8 c = 0;
-        if (!(i & 0xC0)) c |= 0xC0;
-        if (!(i & 0x30)) c |= 0x30;
-        if (!(i & 0x0C)) c |= 0x0C;
-        if (!(i & 0x03)) c |= 0x03;
-        masktab[i] = c;
-    } while (++i < 256);
     pal = P8(0x02A6);               /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
     per_pass = pal ? 4 : 5;         /* 12,5 og 12 trin i sekundet */
-    if (!pal) note_len = 11;
     __asm__ volatile("sei");
-    vic11 = P8(0xD011);
+    vic11 = P8(0xD011) & 0x7F;  /* bit 8 af raster-afbrydelsens linje */
     vic16 = P8(0xD016);
     P8(0x01) = 0x37;
     P8(0xDD02) |= 3;
     view_off(vic11, vic16);
-    irq_install();
-    frame_timer(pal);
+    music_load();
     curx = 160;
     cury = 80;
+    irq_install();
+    frame_timer(pal);
+    /* uden Command Interface (VICE) ligger kun een bane i REU'en; startprogrammet
+       skriver dens nummer i $7F053-54, saa menuen viser den rigtige */
+    {
+        static u8 chosen[2];
+        reu(FETCH, chosen, 0x7f053ul, 2);
+        if (chosen[0] == 0xB5 && chosen[1] < 120) level = chosen[1];
+    }
 #ifdef AUTOTEST
     /* test/autplay.sh: spil banen i REU'en uden billede, saa hurtigt det gaar */
     reu(FETCH, &core_fast, 0x7f040ul, 1);
@@ -509,10 +588,12 @@ int main(void)
     for (;;) {
         u16 now, raw, held, pressed;
         u8 frames;
-        do now = frame_count(); while (now == last);
+        do {
+            music_fill();
+            now = frame_count();
+        } while (now == last);
         frames = (u8)(now - last > 8 ? 8 : now - last);
         last = now;
-        for (i = 0; i < frames && i < 4; ++i) music();
 
         /* to ens laesninger foer en aendring tros */
         raw = read_input();
@@ -520,6 +601,17 @@ int main(void)
         previous = raw;
         pressed = held & ~stable;
         stable = held;
+        {   /* museklik er husket af afbrydelsen, ogsaa naar loekken er langsom */
+            u8 click;
+            __asm__ volatile("sei");
+            click = mouse_click;
+            mouse_click = 0;
+            __asm__ volatile("cli");
+            if (click & 0x10) pressed |= IN_FIRE;
+            if (click & 0x01) pressed |= IN_PAUSE;
+        }
+        mouse_live = 1;
+        if (state != S_PLAY) music_select(0);
 
         if (state != drawn || level != drawn_level) {
             drawn = state;
@@ -536,6 +628,8 @@ int main(void)
         case S_PLAY:
             if (starting) {
                 starting = 0;
+                music_select(SILENT);
+                spr_on = 0;
                 start_level();
                 if (state != S_PLAY) break;
                 showing = view_start();
@@ -548,6 +642,8 @@ int main(void)
                 curx = 160;
                 cury = 80;
                 turbo(1);
+                spr_on = 1;
+                music_select(1);
                 last = frame_count();
 #ifdef SCRIPT
                 script_zero = last;
@@ -566,6 +662,7 @@ int main(void)
             break;
         }
         if (showing && (starting || state != S_PLAY)) {
+            spr_on = 0;
             view_off(vic11, vic16);
             turbo(0);
             showing = 0;

@@ -26,4 +26,8 @@ with open(out, "wb") as pak:
         image[0x7F040] = 0
         image[0x7F100:0x7F164] = bytes(100)
         pak.write(image)
+    music = build / "music.bin"
+    if not music.exists():
+        sys.exit(f"mangler {music} (se MUSIK.md)")
+    pak.write(music.read_bytes())
 print(f"{out}: {LEVELS} baner, {out.stat().st_size} byte")
