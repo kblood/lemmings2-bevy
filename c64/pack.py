@@ -13,6 +13,7 @@ import sys
 
 build = pathlib.Path(__file__).resolve().parent / "build"
 LEVELS, SIZE, MUSIC = 120, 512 * 1024, 256 * 1024
+TUNES_PAK, TUNES = 0x4840000, 12 * 0x18000   # main.c
 out = build / "l2levels.pak"
 with open(out, "wb") as pak:
     for n in range(LEVELS):
@@ -46,4 +47,12 @@ with open(out, "wb") as pak:
             sys.exit(f"{front}: stoerre end 4 MB, introens plads")
         pak.write(bytes(at - pak.tell()))
         pak.write(intro.read_bytes())
+    # stammernes melodier paa fast plads, 8 MB efter introens
+    tunes = build / "tunes.bin"
+    if not tunes.exists() or tunes.stat().st_size != TUNES:
+        sys.exit(f"mangler {tunes} (se MUSIK.md)")
+    if pak.tell() > TUNES_PAK:
+        sys.exit(f"{intro}: stoerre end 8 MB, melodiernes plads")
+    pak.write(bytes(TUNES_PAK - pak.tell()))
+    pak.write(tunes.read_bytes())
 print(f"{out}: {LEVELS} baner, {out.stat().st_size} byte")

@@ -14,6 +14,9 @@ const LEVEL_BYTES: usize = 512 * 1024;
 const REU_BYTES: usize = 16 * 1024 * 1024;
 const MUSIC: usize = 0x80000;
 const MUSIC_BYTES: usize = 0x40000;
+/// Stammernes melodier: pladsen i pakken og i REU'en (main.c, image.py).
+const TUNES_PAK: usize = 0x484_0000;
+const TUNE_SLOT: usize = 0x18000;
 const FRONT: usize = 0x100000;
 const CLASSIC: usize = 0x600000;
 const TRIBES: [&str; 12] = ["Classic", "Beach", "Cavelem", "Circus", "Egyptian", "Highland",
@@ -66,7 +69,16 @@ fn start(level: usize, hundred: bool, full: bool, mouse: bool, extra: &[String])
             if &head[..4] != b"L2FE" || size > CLASSIC - FRONT {
                 return Err(std::io::Error::other("pakken har ingen skærmbilleder (kør pack.py igen)"));
             }
-            read(at, &mut image[FRONT..FRONT + size])
+            read(at, &mut image[FRONT..FRONT + size])?;
+            for n in 0..12 {
+                let to = match n {
+                    0..5 => 0xB0_0000 + n * TUNE_SLOT,
+                    5..10 => 0xB8_0000 + (n - 5) * TUNE_SLOT,
+                    _ => 0x50_0000 + (n - 10) * TUNE_SLOT,
+                };
+                read(TUNES_PAK + n * TUNE_SLOT, &mut image[to..to + TUNE_SLOT])?;
+            }
+            Ok(())
         })
         .map_err(|e| format!("Kan ikke læse bane {} i {}: {e}", level + 1, pak.display()))?;
     if hundred {

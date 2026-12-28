@@ -1,7 +1,7 @@
 //! Amiga-musikken omsat til SID, taget fra modulets noder.
 //!   cargo run --release -- [tune] [ud-mappe] [sekunder]
 //! Kraever L2_DATA. Skriver original.wav, sid.wav (et gaet paa lyden) og tune.sid.
-use l2_data::{mmd::{Module, Player}, source::{Source, find_folder}};
+use l2_data::{STYLES, mmd::{Module, Player}, source::{Source, find_folder}};
 use retro_c64_sound::{Kind, convert, curve::{Curve, Tick, Wave}, heard::{RATE, difference}};
 use std::sync::Arc;
 const PAULA: f64 = 3_546_895.0;
@@ -189,24 +189,45 @@ fn registers(c: &retro_c64_sound::Converted, frames: usize) -> Vec<u8> {
     data
 }
 
-/// The game's REU area: "L2MU", the two lengths in pictures, the menu's tune
-/// at +$10 and the level's at +$20000, 16 bytes a picture, 256 KB in all.
+/// One tune as the game plays it: 16 bytes a picture, at most two minutes.
+fn frames(src: &impl Source, name: &str) -> Vec<u8> {
+    let m = Arc::new(Module::parse(&src.load(name).unwrap()).unwrap());
+    let sound = mixed(&m);
+    let secs = sound.len() as f64 / RATE as f64;
+    let c = convert(Kind::Music, sound, Some(written(&m, secs)));
+    let n = ((secs * 50.0) as usize).min(6000);
+    let mut out = vec![0; n * 16];
+    for (f, r) in registers(&c, n).chunks(15).enumerate() {
+        out[f * 16..f * 16 + 15].copy_from_slice(r);
+    }
+    println!("{name}: {secs:.1} s");
+    out
+}
+
+/// Room for a tribe's tune in `tunes.bin` and in the REU.
+const SLOT: usize = 0x18000;
+
+/// Two files. `music.bin`, the area at REU $80000: "L2MU", the two lengths in
+/// pictures, the menu's tune at +$10 and the ending's at +$20000, 256 KB in
+/// all. `tunes.bin`, the twelve tribes' tunes, a slot each: "L2TU", the length
+/// in pictures, and the registers at +16.
 fn reu(src: &impl Source, out: &str) {
     let mut area = vec![0u8; 0x40000];
     area[..4].copy_from_slice(b"L2MU");
-    for (i, (name, at)) in [("Maintune", 0x10), ("classic/tune", 0x20000)].into_iter().enumerate() {
-        let m = Arc::new(Module::parse(&src.load(name).unwrap()).unwrap());
-        let sound = mixed(&m);
-        let secs = sound.len() as f64 / RATE as f64;
-        let c = convert(Kind::Music, sound, Some(written(&m, secs)));
-        let frames = ((secs * 50.0) as usize).min(6000);
-        for (f, r) in registers(&c, frames).chunks(15).enumerate() {
-            area[at + f * 16..at + f * 16 + 15].copy_from_slice(r);
-        }
-        area[4 + i * 2..6 + i * 2].copy_from_slice(&(frames as u16).to_le_bytes());
-        println!("{name}: {secs:.1} s");
+    for (i, (name, at)) in [("Maintune", 0x10), ("endtune", 0x20000)].into_iter().enumerate() {
+        let t = frames(src, name);
+        area[at..at + t.len()].copy_from_slice(&t);
+        area[4 + i * 2..6 + i * 2].copy_from_slice(&((t.len() / 16) as u16).to_le_bytes());
     }
     std::fs::write(out, area).unwrap();
+    let mut tunes = vec![0u8; STYLES.len() * SLOT];
+    for (style, slot) in STYLES.iter().zip(tunes.chunks_mut(SLOT)) {
+        let t = frames(src, &format!("{style}/tune"));
+        slot[..4].copy_from_slice(b"L2TU");
+        slot[4..6].copy_from_slice(&((t.len() / 16) as u16).to_le_bytes());
+        slot[16..16 + t.len()].copy_from_slice(&t);
+    }
+    std::fs::write(std::path::Path::new(out).with_file_name("tunes.bin"), tunes).unwrap();
 }
 
 fn main() {
