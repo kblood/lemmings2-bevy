@@ -65,9 +65,12 @@ airborne:
     bne 1b
 3:  clc
     rts
+/* retter sig selv: i .data, saa rettelsen overlever, at koden hentes igen */
+.section ".data.scan", "aw", @progbits
 scan:
     lda 0xffff,y
     rts
+.section ".text", "ax", @progbits
 
 /* A = tilstanden efter flyvningen */
 finish:

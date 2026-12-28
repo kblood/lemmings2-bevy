@@ -34,6 +34,7 @@ step2d:
     sta v28
     lda #0
     sta aim_lock
+    jsr aim_off
     jmp add11
 2:  lda v2c
     ora v2c+1

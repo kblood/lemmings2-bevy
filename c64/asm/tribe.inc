@@ -11,11 +11,13 @@
 .equ OVL1_SIZE, 0x1000
 .equ OVL2, 0xc480
 .equ OVL2_SIZE, 0x0b80
-.equ OVL3, 0x7800
-.equ OVL3_SIZE, 0x1000
+.equ OVL3, 0x7C00
+.equ OVL3_SIZE, 0x0C00
 
 /* REU (crates/l2-sim/examples/common/image.rs skriver banens data) */
 .equ REU_OVERLAY, 0x3c000   /* 16 KB: "L2OV"-hoved og stammens kode */
+/* kodestykker, der deles om et vindue (lib/seg.s, ovl.py): 8 a 4 KB */
+.equ REU_SEG,     0x28000
 .equ REU_PROG,    0x4a000   /* programmets tabeller, adresse $4000-$CFFF */
 .equ REU_THROWS,  0x53000   /* pc'ens faerdige kast ($2a8c), hoej byte foerst */
 .equ REU_XREC,    0x54000   /* 16 byte pr. lemming */

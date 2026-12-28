@@ -93,7 +93,64 @@ step04:
     bcc 2b
     inc list+1
     bne 2b
-9:  rts
+9:  jsr pricked            /* et skuds spids i ballonen ($fd52) */
+    bcc 1f
+    lda #0x40
+    jmp enter_state
+1:  rts
+
+/* C=1: et skud undervejs har spidsen i x-5..x+9, y-30..y-14. Skudposterne
+ * (lib/shot) er der kun paa baner med skud; ellers er adressen 0. */
+.weak shots
+pricked:
+    lda #>shots
+    beq 8f
+    ldx #0
+1:  lda shots+26,x
+    ora shots+27,x
+    beq 3f
+    sec
+    lda shots+16,x
+    sbc px
+    tay
+    lda shots+17,x
+    sbc px+1
+    sta list+1              /* skraldeplads: listen er faerdig */
+    tya
+    clc
+    adc #5
+    tay
+    lda list+1
+    adc #0
+    bne 3f
+    cpy #15
+    bcs 3f
+    sec
+    lda shots+18,x
+    sbc py
+    tay
+    lda shots+19,x
+    sbc py+1
+    sta list+1
+    tya
+    clc
+    adc #30
+    tay
+    lda list+1
+    adc #0
+    bne 3f
+    cpy #17
+    bcs 3f
+    sec
+    rts
+3:  txa
+    clc
+    adc #32
+    tax
+    cpx #6*32
+    bne 1b
+8:  clc
+    rts
 
 .section ".data", "aw", @progbits
 list: .word 0

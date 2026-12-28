@@ -113,8 +113,7 @@ throws:
     lda stone
     beq 9f
     lda v26
-    .byte 0x4c
-ball_vec: .word shot_rts     /* skills/10 og 1b saetter deres kast */
+    jmp call_ball
 9:  lda v26
     jsr call_spin
     bcc 3f
@@ -146,9 +145,6 @@ walk_on:
     lda #0
     jmp enter_state
 3:  rts
-call_spin:
-    .byte 0x4c
-spin_vec: .word shot_rts
 /* slip skuddet, hvis det stadig holdes */
 let_go:
     lda v26
@@ -208,6 +204,15 @@ put_stale:
     lda keep_stale
     sta stale_dx,x
     rts
+
+/* i .data: vektorerne overlever, at koden hentes igen (lib/seg) */
+.section ".data.vec", "aw", @progbits
+call_ball:
+    .byte 0x4c
+ball_vec: .word shot_rts     /* skills/10 og 1b saetter deres kast */
+call_spin:
+    .byte 0x4c
+spin_vec: .word shot_rts
 
 .section ".data.throws", "aw", @progbits
 .balign 2

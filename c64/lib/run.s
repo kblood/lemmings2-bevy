@@ -6,7 +6,9 @@
  * run_step       et halvt loeberskridt. C = 1: figuren gjorde noget andet.
  *
  * Proeverne foelger pc'ens jordpeger: kolonnen er px + stale_dx, som kun er
- * forskellig fra px, naar klippeklatreren blev afvist undervejs. */
+ * forskellig fra px, naar klippeklatreren blev afvist undervejs.
+ * Loeber den ud over en kant, springer den: jumperen skal med. */
+/* needs: skills/01-jumper */
 .include "layout.inc"
 .include "tribe.inc"
 

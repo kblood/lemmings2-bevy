@@ -76,7 +76,7 @@ Ikke flyttet:
 | `asm/flight.s` | flugt: fælles for alle stammer, ligger i kernen |
 | `tribes/<stamme>/*.s` | kode, kun den stamme har (ingen endnu) |
 | `ovl/head.s`, `tail.s`, `ovl.sh`, `ovl.py` | bygger overlays |
-| `plads.py`, `anslag.txt` | plads tilbage pr. bane |
+| `lib/seg.s` | kodestykker fra REU'en under spillet ("Kodestykker") |
 | `link.ld`, `swap.S` | hukommelsesplanen og skiftet mellem kerne og menuer |
 
 `ovl.py` bygger ét overlay pr. bane: de `skills/`-filer, der passer til banens
@@ -122,7 +122,7 @@ step1d:
 ```
 
 4. Kør `python3 c64/test/paritet.py circus:4 --skills 1d`, og til sidst
-   `c64/test/stammer.sh` og `python3 c64/plads.py --kort`.
+   `c64/test/stammer.sh`.
 
 Gode forbilleder: `skills/1d-stomper.s` (kortest), `08-scooper.s` (masker og
 pc-tabeller), `0f-clubbasher.s` og `1c-fencer.s` (`lib/digstep.s`).
@@ -242,7 +242,7 @@ overlayenes assertions skrives af `ovl.py`).
 | Område | Under spillet | Uden for spillet |
 |---|---|---|
 | `$033C`–`$03FB` | kernens celletabel | |
-| `$0400`–`$07FF` | lemmingbilledernes tabel, kernens rækketabeller | KERNAL-skærm (kun fejlbeskeder ved start) |
+| `$0400`–`$07FF` | kernens rækketabeller og rutinerne pr. tilstand | KERNAL-skærm (kun fejlbeskeder ved start) |
 | `$0801`–`$57FF` | program, data, bss og stak (ned fra `KERN` = `$5800`) | samme |
 | `$5800`–`$7BFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5800`–`$87FF`) |
 | `$7C00`–`$87FF` | overlay, del 3: 3072 byte | menuerne |
@@ -256,40 +256,10 @@ overlayenes assertions skrives af `ovl.py`).
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
-Hver bane har **10109 byte** til sit overlay. I dag bruger de højst ca. 4500.
-
-### Plads med de evner, der mangler
-
-`python3 c64/plads.py` (efter `sh c64/ovl.sh`) viser hver bane: det byggede nu,
-anslaget for de manglende evner og biblioteker (`anslag.txt`, ca. 9 byte pr.
-linje i pc'ens kode) og resten. Når en fil findes, tælles den målt i stedet;
-`anslag.txt` skal ikke rettes. Målt 28/12, mindste rest pr. stamme:
-
-| beach | cavelem | circus | egyptian | highland | medieval | outdoor | polar | shadow | space | sports |
-|---|---|---|---|---|---|---|---|---|---|---|
-| −435 | 577 | 168 | 490 | 950 | −750 | 3260 | −1000 | −1791 | 540 | −83 |
-
-105 baner har plads. Fem løber over efter anslaget: 96 (−1791), 89 (−1000), 70
-(−750), 20 (−435) og 118 (−83). Bygget fejler for dem, først når deres sidste
-evner kommer (`ovl.py` siger hvilken bane og fil). Så, i denne rækkefølge:
-
-1. Skriv mindre: `superlem` (bane 89, 96, 20, 118) og `roper` er anslået til
-   1400 og 600 byte og står på næsten alle fem. Læg tabeller i REU'en.
-2. Del `common/objects.s`, så en bane kun får de objektarter, den har (flere
-   filer med hver sin `kun:`-linje). Bane 96 og 70 har objekter.
-3. Sænk `KERN` i `link.ld` til `$5400` og læg `OVL3` på `$7800`, `$1000` byte
-   (`asm/tribe.inc` og `REGIONS` i `ovl.py`): 2048 byte mere til alle baner, men
-   programmet har så kun ca. 950 byte til stak og ny resident kode i stedet for
-   3000. Lav det som en særskilt commit, og meld det.
-
-Fri plads (målt 28/12, `llvm-readelf -S build/l2c64.prg.elf`):
-
-| | byte | til |
-|---|---|---|
-| program, bss og stak | ca. 3000, heraf stakken | ny resident kode og data |
-| kernens område | ca. 400 | det, alle stammer bruger hvert trin |
-| menuernes område | ca. 2100 | menuerne |
-| `$DA40`–`$DAFF`, `$DF00`–`$DFFF` | 448 | tabeller (kun med `$01` = `$34`) |
+Hver bane har ca. **10100 byte** til sit overlay; resten deles (se
+"Kodestykker"). Programmet har efter `build.sh script` ca. 690 byte til stak og
+ny resident kode (testudgaven ca. 350). Den bløde stak bruges ikke i dag (llvm-mos
+giver funktionerne faste pladser); `link.ld` kræver mindst 256 byte.
 
 Regler:
 
@@ -300,13 +270,39 @@ Regler:
 - En funktion i `front.c`, der skal kaldes under spillet, skal omdøbes til
   `LOWCODE` i `build.sh` ligesom `front_total`. `front.c` oversættes derfor uden LTO.
 - Kernens kode skal stå i `.text.kern`; almindelig `.text` bliver i programmet.
-- Vokser kernen forbi `$8000`, eller menuerne forbi `$8800`: sænk `KERN` i `link.ld`.
+- Vokser kernen forbi `$7C00`, eller menuerne forbi `$8800`: sænk `KERN` i `link.ld`.
 - prg'en fylder ca. 37 KB, for stak og bss er nuller i filen, og menuerne ligger
   efter kernen (op til ca. `$9C00`). Efter en reset skal den hentes igen; `RUN`
   alene virker ikke.
 - Programmet linkes ikke længere med Rust-biblioteket (kun `memcpy`, `memcmp` og
   `strlen` blev brugt; llvm-mos' egne sparer ca. 1 KB). `build.sh` kræver derfor
   ikke docker.
+
+### Kodestykker fra REU'en
+
+Alle evner er flyttet, og på 31 af de 110 baner kan banens kode ikke være i
+RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
+`ovl.py` lader dér hele filer deles om et vindue i overlayet:
+
+- Kun når banen ikke kan være der. Rækkefølgen står i `PAGE_FIRST` (kode, der
+  sjældent kører) og `PAGE_LAST` (tages nødigst); højst 8 stykker på `$28000` +
+  stykke · `$1000` i banens billede.
+- Kald udefra går gennem en tre-linjers trampolin (`jsr seg_call`, stykke,
+  adresse); `lib/seg.s` henter stykket med REU-DMA og kalder. A, X, Y og flagene
+  går uændret begge veje. Det forrige stykke hentes kun tilbage, hvis kaldet kom,
+  mens kode i vinduet var i gang.
+- `.data` bliver altid i RAM. Kode, der skriver i sig selv, og tabeller, som
+  andre filer læser, skal stå i `.data.navn`, ellers hentes de friske hver gang,
+  eller de ligger der ikke. Kun absolutte adresser (ADDR16/LO/HI) omdirigeres;
+  relative hop må ikke pege ind i en anden fil.
+- `build/ovl/map` viser for hver bane, hvad der deles. `OVL_PAGE_ALL=1` tvinger
+  så mange filer i vinduet, som der kan være (prisprøve).
+
+Målt i VICE (1 MHz, 800 trin med mus, snit af cyklusser pr. trin): bane 13 (et
+stykke, sjældent i brug) 60600, bane 101 98100, bane 12 (3 stykker) 103900, bane
+46 (3) 100000, bane 96 (5) 113300. Tvinges mest muligt i vinduet, bliver det
+62000–185000, mest på bane 37 (80200 → 184900). Ét trin ved 12,5 Hz er ca.
+78800 cyklusser, så 1 MHz sakker bagud på de tunge baner, også uden deling.
 
 ## Hvem bruger hvad
 
@@ -386,7 +382,7 @@ Fælles filer, og reglen for dem:
 |---|---|
 | `asm/tribe.s`, `tribe.inc`, `walk.s`, `core.s`, `flight.s`, `core.h` | kun tilføjelser, i en commit uden andet, så de andre kan hente den med det samme. Rør ikke Classics forløb. Kernen har ca. 400 byte tilbage til alle fire |
 | `crates/l2-sim/examples/common/image.rs` | nye tabeller i banebilledet (skud, vind): en egen funktion pr. gruppe og én linje i `build()`. REU: agent 2 `$53100`–`$534FF`, agent 4 `$53500`–`$53BFF`, de andre `$53C00`–`$53FFF`. Lav banebillederne forfra bagefter |
-| `test/paritet.*`, `examples/c64-paritet.rs`, `ovl.py`, `link.ld`, `plads.py`, `anslag.txt` | rettes ikke; meld, hvad der mangler |
+| `test/paritet.*`, `examples/c64-paritet.rs`, `ovl.py`, `link.ld` | rettes ikke; meld, hvad der mangler |
 | `test/stammer.sh` | hver agent føjer sine evner til `SKILLS`-listen som det sidste; ved konflikt tages foreningen |
 | `STAMMER.md` | hver agent retter kun sit eget afsnit under "Status pr. agent" |
 
@@ -398,7 +394,7 @@ Fremgangsmåde for hver agent:
    `c64/build/levels.skills`), med den og de allerede flyttede, og commit, når
    den stemmer. Brug `--mus` eller et script med `mus`-linjer til evner, der
    følger musen.
-3. Før aflevering: prøverne under "Paritet" og `plads.py --kort`. Grenene flettes
+3. Før aflevering: prøverne under "Paritet". Grenene flettes
    én ad gangen, og prøverne køres efter hver fletning.
 
 Til sidst en agent pr. et par stammer, der spiller stammens ti baner igennem med
@@ -424,12 +420,6 @@ flugten, det prikkede reb og sprøjt; det, der sætter sig i jorden, tegnes.
 | `lib/aim.s` | sigte, museklik, lige skud (05, 2d) |
 | `lib/rope.s` | rebene (2d) |
 
-- **Plads:** `KERN` er sænket til `$5400`, og overlayets 3. del ligger på
-  `$7800`, `$1000` byte. Programmet har ca. 640 byte til stak og ny resident kode.
-- **Otte baner har stadig ikke plads til alt** (19, 32, 46, 70, 89, 96, 109,
-  119). `ovl.py` udelader dér roper (bane 19: archer) og skriver det; evnen
-  melder "ikke flyttet". Det meste går til `common/objects.s` (2,7 KB): deles den
-  efter objektart, bliver der plads på flere.
 - **REU:** `$59000` skudbilleder, `$5A600` pc'ens `$38206` (vinkeltabellen, også
   til viften), `$5A800` rebenes punkter. `$53100`–`$5385A` er stangspringets.
 - **Superlem og ballon (luft):** `free_shot`, `drop_shot`, `special_shot`,
@@ -440,11 +430,6 @@ flugten, det prikkede reb og sprøjt; det, der sætter sig i jorden, tegnes.
 - **Ingen `jmp (vektor)` i overlayfiler:** ligger vektoren på `$xxFF`, læser
   6502'eren højbyten forkert (bane 102 resattede, da overlayet voksede 4 byte).
   Ret i stedet operanden: `.byte 0x4c` og så `vektor: .word ...`.
-- **Prøver:** `stammer.sh` med `PARITET_MUS=1 CYCLES_PER_PASS=1500000`: 98/110.
-  Uden mus 82/110, for dér har pc'en en mus og C64-prøven ingen, så sigte-evnerne
-  (05, 2d) er et billede forskudt. Tilbage med mus: de 8 baner ovenfor, 14, 95
-  og 108 (springeren lander forskelligt, objekterne afviger) og 69 (kun jorden).
-
 #### 3. Fart, vægge og vand
 
 Ikke begyndt.
@@ -473,12 +458,6 @@ Ikke begyndt.
 Flyttet: 04, 25, 2b, 28, 32, 31, 0e, og vinden i surferen (26) og twisteren
 (2e). `lib/wind.s` (kraften i et punkt og `wind_push`), `lib/drift.s` (maal,
 `height`, `drift`), `lib/move.s`; tabellerne paa REU `$53900`-`$53CB5`.
-`KERN` er `$5800` (tabellen under "RAM"), for bane 96 loeb over. Programmet har
-derefter ca. 1650 byte til stak og ny resident kode (`__heap_start` `$517E`).
-Efter `plads.py` mangler der stadig plads paa fire baner, naar skud og reb
-kommer: 96 (-1949), 70 (-443), 89 (-377) og 20 (-118). Bane 96 kraever baade et
-delt `common/objects.s` og eventuelt mere (`KERN` `$5400`).
-
 Paa stammebaner med `--mus` stemmer alle syv; surferen med et script, der
 graver figurer i vandet. `stammer.sh` har 04, 2b, 28, 32, 31, 0e, men ikke 25:
 uden mus staar pc'ens mus paa `scroll + 16` og C64'ens paa (0, 0), saa

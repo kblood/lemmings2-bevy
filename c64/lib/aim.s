@@ -1,6 +1,6 @@
 /* Sigtet og de lige skud (bueskytten og rebkasteren; pc: launch, launch_spear,
- * fly_straight, run_spear, game.rs click). aiming: den figur, der sigter, $ff
- * ingen; aim_lock: et klik giver ikke andet. Et skud, der sigtes til, kommer
+ * fly_straight, run_spear, game.rs click). aiming (tribe.s): den figur, der
+ * sigter, $ff ingen; aim_lock: et klik giver ikke andet. Et skud, der sigtes til, kommer
  * fra museklikket (.ovl.input). */
 /* needs: lib/shot, lib/strike */
 .include "layout.inc"
@@ -15,10 +15,8 @@
     .word aim_click
 
 .section ".data", "aw", @progbits
-.globl aiming, aim_lock, rope_vec
+.globl rope_vec
 .balign 2
-aiming: .byte 0xff
-aim_lock: .byte 0
 
 .section ".text.aiminit", "ax", @progbits
 aim_init:
@@ -26,35 +24,46 @@ aim_init:
     sta shot_run+6
     lda #>run_spear
     sta shot_run+7
+    lda #<leave_aim
+    sta hook_leave
+    lda #>leave_aim
+    sta hook_leave+1
     rts
 
 /* ---------- sigtet ---------- */
 .section ".text.aimown", "ax", @progbits
-/* C=1: ingen sigter. En sigtende, der har forladt tilstanden ad en anden vej,
- * slippes (pc: leave). */
+/* C=1: ingen sigter */
 .globl aim_none
 aim_none:
     lda aiming
     cmp #0xff
     beq 3f
-    cmp tick_index
-    beq 2f
-    jsr record_at
-    ldy #13
-    jsr record
-    bne aim_done
-    ldy #6
-    jsr record
-    cmp #5
-    beq 2f
-    cmp #0x2d
-    bne aim_done
-2:  clc
+    clc
     rts
 3:  sec
     rts
+/* pc leave: en figur med sigtemaerket gaar i en ny tilstand: sigtet slippes
+ * for alle, ogsaa naar det nu er en andens */
+leave_aim:
+    lda xrec+X_STAT
+    and #16
+    beq 9f
+    jsr aim_off
+    lda #0xff
+    sta aiming
+    lda #0
+    sta aim_lock
+9:  rts
+/* figurens sigtemaerke vaek */
+.globl aim_off
+aim_off:
+    lda xrec+X_STAT
+    and #0xef
+    sta xrec+X_STAT
+    rts
 .globl aim_done
 aim_done:
+    jsr aim_off
     lda #0xff
     sta aiming
     lda #0
@@ -71,6 +80,9 @@ aim_begin:
     sta aiming
 1:  lda #1
     sta aim_lock
+    lda xrec+X_STAT
+    ora #16
+    sta xrec+X_STAT
     rts
 
 /* A/X = tabel, Y = tillaeg: billedet efter musens retning (pc aim_frame) */
@@ -150,6 +162,8 @@ aim_click:
     sta aiming
 7:  jmp xrec_store
 9:  rts
+/* i .data: vektoren overlever, at koden hentes igen (lib/seg) */
+.section ".data.callrope", "aw", @progbits
 call_rope:
     .byte 0x4c
 rope_vec: .word shot_rts     /* lib/rope.s */
