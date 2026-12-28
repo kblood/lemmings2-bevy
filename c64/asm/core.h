@@ -34,6 +34,10 @@ extern unsigned char core_missing;
 extern unsigned kmouse_x, kmouse_y;
 extern unsigned char kmouse_keys;
 extern unsigned char fan;     /* viftens styrke, 0-8 */
+extern unsigned kview_x, kview_y; /* billedets sted (pc: Sim::scroll) */
+/* Sigtet (lib/aim): den figur, der sigter ($ff ingen): et klik skyder. Er
+   aim_lock sat, giver et klik heller ingen evne (pc game.rs click). */
+extern unsigned char aiming, aim_lock;
 
 /* Banens stamme (0 = Classic). */
 extern unsigned char tribe;

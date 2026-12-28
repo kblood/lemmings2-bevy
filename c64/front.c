@@ -32,7 +32,6 @@ extern volatile u16 curx;
 #define N_SAVED 2
 #define N_LOADED 3
 #define N_NODATA 4
-#define N_LOCKED 5
 #define N_SAVEFAIL 6
 #define E_MAP 8
 #define E_MAP_DATA 9
@@ -50,13 +49,6 @@ extern volatile u16 curx;
 #define TRIBES 12
 #define LEVELS 10
 #define FULL 60
-
-/* C64-kernen har kun Classic-stammens evner og banebredde. */
-#ifdef SCRIPT                           /* test/play.py maa ogsaa spille stammebaner */
-static u8 playable(u8 tribe) { (void)tribe; return 1; }
-#else
-static u8 playable(u8 tribe) { return tribe == 0; }
-#endif
 
 /* ---------- buffere ---------- */
 #define DIST ((u8 (*)[16])0xC500)
@@ -436,10 +428,9 @@ static void draw_preview(void)
     patch((u16)(E_COUNT + tribe * FULL + front_total(n) - 1), hidden_ab);
     if (SAVE->now.medal[n])
         patch((u16)(E_LEVEL_PATCH + n * 5 + SAVE->now.medal[n] - 1), hidden_ab);
-    if (n % LEVELS != LEVELS - 1 && (!playable(tribe) || level_open((u8)(n + 1))))
+    if (n % LEVELS != LEVELS - 1 && level_open((u8)(n + 1)))
         patch((u16)(E_LEVEL_PATCH + n * 5 + 3), hidden_ab);
-    if (!playable(tribe)) patch(E_NOTICE + N_LOCKED, hidden_ab);
-    else if (no_data) patch(E_NOTICE + N_NODATA, hidden_ab);
+    if (no_data) patch(E_NOTICE + N_NODATA, hidden_ab);
 }
 
 /* Programmets fjorten kommentarer (menus.rs: comment). */
@@ -582,10 +573,9 @@ static int click(u16 x, u8 y)
         if (y >= 0x7a && y <= 0x9a && x >= 0x98 && x < 0xb8) {
             if (lev) preview((u8)(level_no - 1));
         } else if (y >= 0x7a && y <= 0x9a && x >= 0x118 && x <= 0x138) {
-            if (lev != LEVELS - 1 && (!playable(tribe) || level_open((u8)(level_no + 1))))
+            if (lev != LEVELS - 1 && level_open((u8)(level_no + 1)))
                 preview((u8)(level_no + 1));
-        } else if (!playable(tribe)) go(S_MAP);
-        else {
+        } else {
             sfx = 1;
             return level_no;
         }

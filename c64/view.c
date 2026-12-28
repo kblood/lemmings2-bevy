@@ -54,7 +54,9 @@ static struct {
     u8 xmin, xmax, ymin, ymax;      /* scrollgraenser i celler */
     char names[8][10];
 } head;
-__attribute__((section(".bss.screen0"))) static u8 anims[128][4];
+/* billedtabellens post for den sidst tegnede tilstand: {foerste (u16), antal,
+   foerste vendt mod venstre} */
+static u8 anim[4], anim_state;
 static int camx, camy;
 static u8 shown;            /* 0 = A vises, 1 = B */
 static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
@@ -139,6 +141,7 @@ void view_panel(u8 selected, u8 say)
         for (i = 0; i < TEXT_COLS; ++i) glyph(i, 20, ' ');
         if (say == SAY_PAUSE) word(14, 20, "PAUSE", 5);
         else if (say == SAY_NUKE) word(11, 20, "TRYK IGEN: GIV OP", 17);
+        else if (say == SAY_FAN) word(14, 20, "VIFTE", 5);
         else {
             word(11, 20, "UDE", 3);
             word(19, 20, "IND", 3);
@@ -156,12 +159,18 @@ void view_panel(u8 selected, u8 say)
     memcpy(was, now, sizeof now);
     fresh = 0;
     if (say == SAY_NUKE) return;
-    if (!say) {
+    if (say == SAY_NOTHING) {
         number(15, 20, now[1], 3);
         number(23, 20, now[2], 3);
     }
     glyph(28, 20, (char)('0' + now[3] % 10));
     number(30, 20, now[4], 2);
+}
+
+void view_origin(int *x, int *y)
+{
+    *x = camx * 8;
+    *y = camy * 8;
 }
 
 uint8_t view_skill(uint8_t slot)
@@ -219,7 +228,7 @@ static void lemmings(void)
     for (pass = 0; pass < 2; ++pass) {
         const u8 *l = lems;
         for (i = 0; i < total; ++i, l += 16) {
-            u8 state = l[6], facing, *anim;
+            u8 state = l[6], facing;
             u16 frame;
             u32 at;
             int x, y;
@@ -227,7 +236,15 @@ static void lemmings(void)
             x = ((int)*(const u16 *)l - left) >> 1;
             y = (int)*(const u16 *)(l + 2) - top;
             if (x <= -12 || x >= 160 || y <= -21 || y >= VIEW_ROWS * 8) continue;
-            anim = anims[state & 0x7f];
+            if (tribe) {                /* skjult i en teleporter e.l. (stat bit 2) */
+                static u8 stat;
+                fetch((u16)&stat, 0x5400cul + (u16)i * 16, 1);
+                if (stat & 4) continue;
+            }
+            if (state != anim_state) {
+                anim_state = state;
+                fetch((u16)anim, R_ANIMS + (u16)state * 4, 4);
+            }
             if (!anim[2]) continue;
             facing = (u8)(l[5] & 0x80);
             if (!state) frame = ((*(const u16 *)l - 2) & 15) + (facing ? 16 : 0);
@@ -405,7 +422,7 @@ u8 view_start(void)
     P8(0xD011) = 0x0B; /* sort skaerm mens der hentes */
     P8(0xD015) = 0;
     tables();
-    fetch((u16)anims, R_ANIMS, 128 * 4);
+    anim_state = 0xff;
     gfx_brick = head.brick;
     gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
     gfx_lem_colour = head.mc2;
@@ -419,7 +436,8 @@ u8 view_start(void)
         fetch(screen_at[i] + VIEW_ROWS * 40, R_PANEL_SCREEN, 5 * 40);
     }
     fetch(COLOUR + VIEW_ROWS * 40, R_PANEL_COLOUR, 5 * 40);
-    for (i = 0; i < 8; ++i) number((u8)(i * 4 + 1), 21, head.counts[i], 2);
+    for (i = 0; i < 8; ++i)
+        if (head.skills[i]) number((u8)(i * 4 + 1), 21, head.counts[i], 2);
     cursor_shapes();
     P8(0xD027) = 1;
     P8(0xD017) = 0; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;

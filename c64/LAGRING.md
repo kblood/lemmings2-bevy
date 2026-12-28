@@ -99,8 +99,8 @@ og NUFLI er FLI med sprites under og har FLI's krav.
 
 Markøren (to sprites) styres med mus i port 1, joystick i port 2 eller cursortasterne; fire, RETURN
 eller venstre museknap vælger. M, RUN/STOP, mellemrum eller højre museknap går til hovedmenuen. R på
-resultatet tager banen forfra. Kun Classic kan spilles; de andre stammers baner kan ses, og der står
-"IKKE SPILBAR ENDNU" (`playable()` i `front.c`). Banerne åbnes som på pc'en, og en bane starter med
+resultatet tager banen forfra. Alle tolv stammer kan spilles. F eller panelets vifteknap vælger
+viften, som så styres med markøren og fire. Banerne åbnes som på pc'en, og en bane starter med
 dem, der blev reddet på banen før. De fire hjørner i hovedmenuen åbner alle baner.
 
 Fremgangen (486 byte: løbende, og det, SAVE har gemt) skrives til `lemmings2.sav` ved siden af
@@ -187,6 +187,4 @@ program gemmer ikke fremgangen.
 `./build.sh script` bygger en udgave, der læser joysticket fra en tabel i REU'en, og
 `test/play.py` kører den i VICE og gemmer et skærmbillede.
 
-Mangler endnu: klap, udgang og andre figurer står stille; vifte og nuke-effekt findes ikke (nuke
-giver bare op). Kun Classic-stammen kan spilles; de andre kan vælges og ses, men kernen mangler
-deres evner og kender kun banebredden 82.
+Hvad der ikke tegnes endnu, står i [STAMMER.md](STAMMER.md), "Mangler i spillet".

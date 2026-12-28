@@ -4,7 +4,7 @@
 mod skills;
 
 use l2_data::{level::Level, program::Program};
-use l2_sim::{Assets, Sim, mem::*, terrain::PLANE};
+use l2_sim::{Sim, mem::*, terrain::{NOT_SOLID, PLANE, REDRAW}};
 
 /// Programmets tabeller, som stammernes kode slaar op i: $4000-$CFFF.
 const PROG: std::ops::Range<u32> = 0x4000..0xd000;
@@ -15,16 +15,23 @@ const REU_THROWS: usize = 0x53000;
 const PATHS: std::ops::Range<u32> = 0x386e6..0x38e40;
 const REU_PATHS: usize = 0x53100;
 const REU_MUSIC: usize = 0x53f00;
+/// Viftens tabeller (c64/lib/wind.s), se `wind`.
+const REU_WIND: usize = 0x53900;
 const REU_PARTFRAMES: usize = 0x54800;
+const REU_SHOTFRAMES: usize = 0x59000;
+const REU_SLOPE: usize = 0x5a600;
 const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
 const REU_MASKS: usize = 0x57000;
 const REU_LEVEL: usize = 0x7f060;
+/// Gyngernes tabeller (c64/common/swing.s), se `swing_tables`.
+const REU_SWING: usize = 0x7b200;
+/// Terraenets animation (c64/common/redraw.s), se `terrain_anim`.
+const REU_TERR: usize = 0x7b600;
 
 /// `s` skal vaere banen foer foerste trin.
 pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
-    let level: &Level = &s.level;
     let mut reu = vec![0u8; 512 * 1024];
     for i in 0..5 * PLANE {
         reu[i * 2..i * 2 + 2].copy_from_slice(&s.planes.read(i as u32).to_le_bytes());
@@ -68,13 +75,168 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     for a in 0..22 {
         reu[REU_MUSIC + a] = s.m.b(0x37e6c + a as u32);
     }
+    wind(s, &mut reu);
     masks(s, &mut reu);
+    shots(prog, s, &mut reu);
     pour_rules(s, &mut reu);
     part_frames(s, &mut reu);
+    swing_tables(s, &mut reu);
+    terrain_anim(s, &mut reu);
     header(s, &mut reu);
     record(s, &mut reu);
     skills::write(s, &mut reu);
     reu
+}
+
+/// Gyngerne: leddenes skridt for vinklen a (to ord paa $2eae + a, lav byte
+/// foerst) og boelgen ($38308, 256 byte) paa +$300.
+fn swing_tables(s: &Sim, reu: &mut [u8]) {
+    for a in (0..0x204).step_by(2) {
+        reu[REU_SWING + a..REU_SWING + a + 2].copy_from_slice(&s.m.w(0x2eae + a as u32).to_le_bytes());
+    }
+    for i in 0..256 {
+        reu[REU_SWING + 0x300 + i] = s.m.b(0x38308 + i as u32);
+    }
+}
+
+/// Objektdele i jorden (objects.rs animate_part og terrain.rs redraw), for
+/// C64'en har ikke stilens animationer. Hovedet: antal dele, der proeves hvert
+/// trin, antal dele i alt, billedets sted ved start. $10: op til 32 masker af
+/// 16 byte (maske 0 er tom). $210: delene, de levende foerst: u16 laengde,
+/// u16 delens plads fra OBJECTS, u8 art (1 loeber og taelles her, 2 loeber og
+/// taelles af objects.s, 4 gyngens maaler), u8 billeder, u8 celler, u8 0; saa
+/// pr. celle: soejle, raekke, venter (maske + 1), en maske pr. billede. Celler
+/// uden fast jord (NOT_SOLID) er udeladt; de kan kun aendre farverne.
+fn terrain_anim(s: &Sim, reu: &mut [u8]) {
+    const SHOWN: [u16; 11] = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    let links: Vec<(u32, u16)> = (0..64)
+        .map(|i| (s.m.l(LINKS + i * 6), s.m.w(LINKS + i * 6 + 4) as u16))
+        .filter(|l| l.0 != 0)
+        .collect();
+    let has_objects = links.iter().any(|l| SHOWN.contains(&l.1));
+    let gauges: Vec<u32> = (0..5.min(swings(s)))
+        .map(|id| s.m.l(SWINGS + id * 0x1c + 0x18) - 0x18)
+        .collect();
+    let mut masks: Vec<[u16; 8]> = vec![[0; 8]];
+    let mut mask_of = |tile: u16| -> u8 {
+        let t = s.a.style.tiles.get(tile as usize).copied().unwrap_or([0; 32]);
+        let m: [u16; 8] = std::array::from_fn(|y| t[y] | t[8 + y] | t[16 + y] | t[24 + y]);
+        let i = masks.iter().position(|&x| x == m).unwrap_or_else(|| {
+            masks.push(m);
+            masks.len() - 1
+        });
+        assert!(i < 32, "for mange masker i jordens animation");
+        i as u8
+    };
+    // (art, plads, billeder, celler)
+    let mut parts: Vec<(u8, u16, u8, Vec<(u8, u8, u8, Vec<u8>)>)> = Vec::new();
+    let mut r = OBJECTS;
+    while s.m.w(r) != 0 {
+        let linked = links.iter().any(|l| l.0 == r);
+        for i in 0..s.m.w(r) as u32 {
+            let p = r + 0x16 + i * 8;
+            let (x, y, g) = (s.m.w(p), s.m.w(p + 2), s.m.u(p + 4));
+            if g == 0x8000 {
+                continue;
+            }
+            let runs = g & 0x1000 != 0;
+            let art = if gauges.contains(&p) {
+                4
+            } else if !runs {
+                0
+            } else if linked && has_objects {
+                2
+            } else {
+                1
+            };
+            let anim = if g & 0x2000 == 0 { s.a.style.anims.get((g & 0xff) as usize) } else { None };
+            let mut cells = Vec::new();
+            let mut frames = 1;
+            if let Some(a) = anim {
+                frames = a.frames.len().max(1);
+                for k in 0..a.w * a.h {
+                    let c = ((y >> 3) as i32 + (k / a.w) as i32) * s.cols as i32 + (x >> 4) as i32 + (k % a.w) as i32;
+                    if c < 0 || c as usize >= s.cols * s.rows {
+                        continue;
+                    }
+                    let now = s.cells.get(c as usize).unwrap_or(0);
+                    if now & NOT_SOLID != 0 {
+                        continue;
+                    }
+                    let venter = if now & REDRAW != 0 { mask_of((now & 0x3ff) as u16) + 1 } else { 0 };
+                    let ids = a.frames.iter().map(|f| mask_of(f[k])).collect();
+                    cells.push(((c as usize % s.cols) as u8, (c as usize / s.cols) as u8, venter, ids));
+                }
+            }
+            // Uden celler taeller kun billedet, og kun for en linket post ses det.
+            if cells.is_empty() && !(art == 1 && linked) {
+                continue;
+            }
+            // et sprite, der loeber, taelles ogsaa her, naar objects.s mangler
+            let frames = if anim.is_some() { frames } else { reu[REU_PARTFRAMES + ((p - OBJECTS) / 2) as usize] as usize };
+            parts.push((art, (p - OBJECTS) as u16, frames as u8, cells));
+        }
+        r += s.m.u(r + 2) as u32;
+    }
+    // En celle, en levende del tegner hvert trin, venter ikke paa en stille.
+    let live: std::collections::HashSet<(u8, u8)> =
+        parts.iter().filter(|p| p.0 & 3 != 0).flat_map(|p| p.3.iter().map(|c| (c.0, c.1))).collect();
+    for p in parts.iter_mut().filter(|p| p.0 == 0) {
+        p.3.iter_mut().filter(|c| live.contains(&(c.0, c.1))).for_each(|c| c.2 = 0);
+    }
+    parts.sort_by_key(|p| p.0 == 0);
+    assert!(parts.len() < 256);
+    let h = &mut reu[REU_TERR..REU_TERR + 6];
+    h[0] = parts.iter().filter(|p| p.0 != 0).count() as u8;
+    h[1] = parts.len() as u8;
+    h[2..4].copy_from_slice(&s.level.start_scroll.0.to_le_bytes());
+    h[4..6].copy_from_slice(&s.level.start_scroll.1.to_le_bytes());
+    for (i, m) in masks.iter().enumerate() {
+        for (y, w) in m.iter().enumerate() {
+            let at = REU_TERR + 0x10 + i * 16 + y * 2;
+            reu[at..at + 2].copy_from_slice(&w.to_le_bytes());
+        }
+    }
+    let mut at = REU_TERR + 0x210;
+    for (art, off, frames, cells) in parts {
+        let len = 8 + cells.len() * (3 + frames as usize);
+        assert!(at + len <= 0x7d000 && cells.len() < 256, "jordens animation fylder for meget");
+        reu[at..at + 2].copy_from_slice(&(len as u16).to_le_bytes());
+        reu[at + 2..at + 4].copy_from_slice(&off.to_le_bytes());
+        reu[at + 4..at + 8].copy_from_slice(&[art, frames, cells.len() as u8, 0]);
+        at += 8;
+        for (col, row, venter, ids) in cells {
+            reu[at..at + 3].copy_from_slice(&[col, row, venter]);
+            reu[at + 3..at + 3 + ids.len()].copy_from_slice(&ids);
+            at += 3 + frames as usize;
+        }
+    }
+}
+
+/// Viftens kraft ($1c264, 9 gange 4 byte), vinklen ($38206, 256 byte) og de
+/// to ordtabeller ($37e82 lodret, $37f36 vandret, 91 ord); ord med lav byte foerst.
+fn wind(s: &Sim, reu: &mut [u8]) {
+    for i in 0..9 {
+        reu[REU_WIND + i * 4..REU_WIND + i * 4 + 4].copy_from_slice(&s.m.l(0x1c264 + i as u32 * 4).to_le_bytes());
+    }
+    for i in 0..256 {
+        reu[REU_WIND + 0x100 + i] = s.m.b(0x38206 + i as u32);
+    }
+    for (at, table) in [(0x200, 0x37e82u32), (0x300, 0x37f36)] {
+        for i in 0..91 {
+            reu[REU_WIND + at + i * 2..REU_WIND + at + i * 2 + 2].copy_from_slice(&s.m.w(table + i as u32 * 2).to_le_bytes());
+        }
+    }
+}
+
+/// Antal gynger (poster af art 0).
+fn swings(s: &Sim) -> u32 {
+    let (mut r, mut n) = (OBJECTS, 0);
+    while s.m.w(r) != 0 {
+        n += (s.m.w(r + 4) == 0) as u32;
+        r += s.m.u(r + 2) as u32;
+    }
+    n
 }
 
 /// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen.
@@ -143,6 +305,29 @@ pub fn header(s: &Sim, reu: &mut [u8]) {
     ]);
     for (i, v) in [lo.0 + 16, lo.1 + 16, hi.0 + 335, hi.1 + 184].into_iter().enumerate() {
         h[12 + i * 2..14 + i * 2].copy_from_slice(&v.to_le_bytes());
+    }
+}
+
+/// Skuddene (c64/lib/shot.s): billederne, der saetter sig i jorden (spyd og
+/// pil, reb, snurretop, bold og rebkasterens udpakkede), 64 byte pr. billede:
+/// dx, dy, raekker, 0 og maskens raekker a 16 punkter; og sigtets tabel
+/// $38206, der ligger over programmets tabeller.
+fn shots(prog: &Program, s: &Sim, reu: &mut [u8]) {
+    let groups = [(2, 0, 32), (0xb, 32, 32), (6, 64, 16), (7, 80, 4), (12, 84, 1)];
+    for (anim, first, count) in groups {
+        for i in 0..count {
+            let Some(f) = s.a.common.frame(anim, i) else { continue };
+            assert!(f.w == 16 && f.h <= 16, "skudbillede {anim}/{i}: {}x{}", f.w, f.h);
+            let at = REU_SHOTFRAMES + (first + i) * 64;
+            reu[at..at + 4].copy_from_slice(&[f.dx as u8, f.dy as u8, f.h as u8, 0]);
+            let bits = f.mask.as_deref().unwrap_or(&f.data);
+            for (j, w) in bits[..f.h].iter().enumerate() {
+                reu[at + 4 + j * 2..at + 6 + j * 2].copy_from_slice(&w.to_le_bytes());
+            }
+        }
+    }
+    for a in 0..512 {
+        reu[REU_SLOPE + a] = prog.u8(0x38206 + a as u32);
     }
 }
 

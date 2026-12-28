@@ -59,6 +59,24 @@ blow_up:
     sta self_at
     lda __rc5
     sta self_at+1
+    jsr blast_all
+    lda self
+    sta tick_index
+    lda self_at
+    sta __rc4
+    lda self_at+1
+    sta __rc5
+    ldy #15
+5:  lda (__rc4),y
+    sta current,y
+    dey
+    bpl 5b
+    jmp xrec_fetch
+
+/* Alle figurer kastes vaek fra (bx, by) (pc blast; ogsaa til granaterne i
+ * lib/shot.s). Current, xrec og tick_index er oedelagt bagefter. */
+.globl blast_all, bx, by
+blast_all:
     jsr first_record
     lda #0
     sta tick_index
@@ -78,18 +96,7 @@ blow_up:
 4:  jsr next_record
     inc tick_index
     bne 1b
-3:  lda self
-    sta tick_index
-    lda self_at
-    sta __rc4
-    lda self_at+1
-    sta __rc5
-    ldy #15
-5:  lda (__rc4),y
-    sta current,y
-    dey
-    bpl 5b
-    jmp xrec_fetch
+3:  rts
 
 /* C=1, hvis figuren blev kastet. */
 blast:

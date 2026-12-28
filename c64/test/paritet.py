@@ -82,7 +82,7 @@ def vice(d, image, passes, script, dump):
     # musen og viftens styrke ligger over banebilledet (1 MB REU)
     image += bytes(0x100000 - len(image))
     mouse = (d / "mouse.bin").read_bytes()
-    image[0x80000:0x80000 + len(mouse)] = mouse
+    image[0xA0000:0xA0000 + len(mouse)] = mouse
     reu = d / "run.reu"
     reu.write_bytes(image)
     cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "400000")) + 10_000_000
@@ -145,11 +145,14 @@ def run(level, passes, script_file):
     wind = next((i for i in range(passes) if out[0x90000 + i] != theirs[i]), None)
     if wind is not None:
         lines_t.append(f"  viftens styrke afviger foerst i trin {wind}: pc {theirs[wind]} c64 {out[0x90000 + wind]}")
+    if os.environ.get("CYKLUS"):
+        spent = sorted(struct.unpack_from(f"<{passes}I", out, 0xC0000))
+        lines_t.append(f"  cyklusser pr. trin: snit {sum(spent) // passes}, median {spent[passes // 2]}, stoerste {spent[-1]}")
     if first is None and (ground or wind is not None):
         return False, "\n".join([f"{head}: sporet stemmer i {passes} trin"] + lines_t + lines)
     if first is None:
         _, _, saved, over = pc[-1].split()[1:]
-        return True, "\n".join([f"{head}: PARITET {passes}/{passes} trin (reddet {saved}, slut {over})"] + lines)
+        return True, "\n".join([f"{head}: PARITET {passes}/{passes} trin (reddet {saved}, slut {over})"] + lines + lines_t)
     lines = [f"{head}: AFVIGER foerst i trin {first} (af {passes})", f"  pc : {pc[first]}", f"  c64: {c64[first]}"] + lines
     for k in range(0, len(script), 4):
         at, lem, skill = struct.unpack_from("<HBB", script, k)
@@ -196,7 +199,13 @@ def main():
     build()
     ok = True
     with ThreadPoolExecutor(min(8, len(a.levels))) as pool:
-        for good, text in pool.map(lambda n: run(n, a.passes, a.script), a.levels):
+        def one(n):
+            try:  # en bane, der fejler, maa ikke skjule de andres
+                return run(n, a.passes, a.script)
+            except SystemExit as e:
+                return False, f"bane {n + 1}: FEJL {e}"
+
+        for good, text in pool.map(one, a.levels):
             print(text, flush=True)
             ok &= good
     sys.exit(0 if ok else 1)

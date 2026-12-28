@@ -104,7 +104,8 @@ static u8 copy_level(u8 level)
     static u8 b[4];
     u32 from = VICE_LEVELS + level * LEVEL_BYTES, o;
     reu(FETCH, b, from + 0x30000ul, 4);
-    if (memcmp(b, "L2GF", 4)) {
+    /* kun Classic-banerne ligger paa VICE_LEVELS; laengere oppe er der andet */
+    if (level >= 10 || memcmp(b, "L2GF", 4)) {
         reu(FETCH, b, 0x7f053ul, 2);
         return (u8)(b[0] != 0xB5 || b[1] == level);
     }
@@ -242,7 +243,10 @@ static void frame_timer(u8 pal)
 /* ---------- joystick port 2 og tastatur ---------- */
 #ifdef SCRIPT
 static u16 script_zero;      /* tabellens tider taeller fra banens start */
+static u8 script_give;       /* 1 + (lemming << 3 | evnens plads) fra tabellen */
 #endif
+
+static u8 mouse_held;       /* musens venstre knap er nede */
 
 /* 1 + evnens plads (0-7), eller 0 */
 static u8 key_skill;
@@ -266,6 +270,7 @@ static u16 read_input(void)
     P8(0xDC02) = 0x00;          /* port A og joystick 2: indgange */
     P8(0xDC03) = 0x00;
     mouse = (u8)(~P8(0xDC01) & 0x11);
+    mouse_held = (u8)(mouse & 0x10);
     P8(0xDC03) = 0xFF;
     P8(0xDC01) = 0xFF;
     joy = (u8)(~P8(0xDC00) & 0x1F);
@@ -278,6 +283,10 @@ static u16 read_input(void)
         reu(FETCH, row, 0x7f800ul + (u32)at * 4, 4);
         if ((u16)(frame_count() - script_zero) >= (row[0] | (u16)row[1] << 8)) {
             held = row[2];
+            if (held & 0x80) {          /* byte 3: giv en evne uden at sigte */
+                script_give = (u8)(row[3] + 1);
+                held = 0;
+            }
             ++at;
         }
         joy = held;
@@ -290,6 +299,7 @@ static u16 read_input(void)
             if (key(letters[i]) || key(digits[i])) key_skill = (u8)(i + 1);
         if (key(K(4,7))) in |= IN_PAUSE;        /* mellemrum */
         if (key(K(1,2))) in |= IN_AGAIN;        /* R */
+        if (key(K(5,2))) in |= IN_FAN;          /* F */
         if (key(K(4,4)) || key(K(7,7))) in |= IN_MENU;  /* M, RUN/STOP */
         if (key(K(1,0))) in |= IN_FIRE;         /* RETURN */
         {
@@ -323,6 +333,9 @@ static u16 passes;
 
 static u8 speed, scroll_wait;
 static u8 skill, paused, fast, armed, pending, acc, per_pass, sel_sent, gives;
+/* Musen til stammernes kerne: viften valgt, knappen holdes, og et tryk, der
+   endnu ikke er naaet til et trin. */
+static u8 fan_mode, pointer_held, pointer_hit, pointer_down;
 
 /* Testudgaven spiller banens loesning fra REU $7F100 (u32 antal, saa poster
    af u16 pass, u8 lemming, u8 plads). I spillet maa den ikke koeres. */
@@ -409,6 +422,7 @@ static void start_level(void)
     plan_at = 0;
 #endif
     paused = fast = armed = pending = acc = 0;
+    fan_mode = pointer_held = pointer_hit = pointer_down = 0;
 }
 
 static void end_level(void)
@@ -418,6 +432,22 @@ static void end_level(void)
     swap_front();
     front_result(level, saved, core_state[10], (int)gold_loss);
     state = S_FRONT;
+}
+
+/* Musen og billedets sted til kernen foer et trin (pc game.rs take_input).
+   Et tryk, der gav en evne, naar ikke herned. */
+static void pointer(void)
+{
+    int x, y;
+    view_origin(&x, &y);
+    kmouse_x = (unsigned)(x + (int)curx);
+    kmouse_y = (unsigned)(y + cury);
+    kview_x = (unsigned)(x - 16);
+    kview_y = (unsigned)(y - 16);
+    if (!pointer_held) pointer_down = 0;
+    kmouse_keys = (u8)(((pointer_hit || pointer_down) ? 1 : 0) | (fan_mode ? 2 : 0));
+    if (pointer_hit) pointer_down = 1;
+    pointer_hit = 0;
 }
 
 /* Sigtekorn, scrolling, evner og knapper. Returnerer 1, hvis billedet skal
@@ -461,25 +491,45 @@ static u8 control(u16 held, u16 pressed, u8 frames)
     }
 
     if (key_skill) skill = view_skill((u8)(key_skill - 1));
+#ifdef SCRIPT
+    if (script_give && !pending) {
+        u8 g = (u8)(script_give - 1);
+        script_give = 0;
+        skill = view_skill((u8)(g & 7));
+        if (view_take(skill)) {
+            core_give((u8)(g >> 3), skill);
+            pending = 1;
+            sel_sent = skill;
+            ++gives;
+        }
+    }
+#endif
     if (pressed & IN_PAUSE) paused ^= 1;
+    if (pressed & IN_FAN && tribe) fan_mode ^= 1;
     target = view_pick(curx, cury, skill, &can);
     if (pressed & IN_FIRE) {
         int button = view_button(curx, cury);
         if (button >= 0 && button < 8) skill = view_skill((u8)button);
         else if (button == HIT_PAUSE) paused ^= 1;
         else if (button == HIT_FAST) fast ^= 1;
+        else if (button == HIT_FAN) fan_mode = (u8)(tribe && !fan_mode);
         else if (button == HIT_NUKE) {
             /* som i originalen skal der to tryk til */
             if (armed) { sfx = 3; end_level(); }
             else armed = 100;
-        } else if (target >= 0 && can && !pending && view_take(skill)) {
+        } else if (button >= 0) {
+        } else if (tribe && (fan_mode || aiming != 0xff)) {
+            pointer_hit = 1;        /* klikket er viftens eller sigtets */
+        } else if (target >= 0 && can && !pending && !(tribe && aim_lock) && view_take(skill)) {
             core_give((u8)target, skill);
             pending = 1;            /* een evne pr. trin */
             sfx = 1;
             sel_sent = skill;
             ++gives;
-        }
+        } else pointer_hit = 1;     /* gynger, kanoner og kontakter */
     }
+    /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
+    pointer_held = (u8)((held & IN_FIRE || mouse_held) && cury < 160);
     armed = (u8)(armed > frames ? armed - frames : 0);
     view_cursor(curx, cury, (u8)(target >= 0));
     return redraw;
@@ -497,6 +547,7 @@ static void play(u16 held, u16 pressed, u8 frames)
 #ifdef AUTOTEST
         plan_step();
 #endif
+        if (tribe) pointer();
         core_pass(m1out);
 #ifdef AUTOTEST
         ++passes;
@@ -509,7 +560,7 @@ static void play(u16 held, u16 pressed, u8 frames)
     if (acc > per) acc = per;
     if (steps || redraw || view_dirty()) view_render();
     music_fill();
-    view_panel(skill, armed ? SAY_NUKE : paused ? SAY_PAUSE : SAY_NOTHING);
+    view_panel(skill, armed ? SAY_NUKE : paused ? SAY_PAUSE : fan_mode ? SAY_FAN : SAY_NOTHING);
     if ((u8)core_status()[2]) end_level();
 }
 

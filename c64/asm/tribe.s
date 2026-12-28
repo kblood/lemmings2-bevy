@@ -54,6 +54,14 @@ tribe_init:
     dex
     dex
     bpl 8b
+    ldx #6
+7:  lda #<no_hook
+    sta hook_pre,x
+    lda #>no_hook
+    sta hook_pre+1,x
+    dex
+    dex
+    bpl 7b
     lda #<no_ice
     sta hook_ice
     lda #>no_ice
@@ -67,6 +75,9 @@ tribe_init:
 9:  sta kmouse_x,x
     dex
     bpl 9b
+    sta aim_lock
+    lda #0xff
+    sta aiming
     lda #<no_music
     sta hook_music
     lda #>no_music
@@ -793,7 +804,16 @@ music:
     jmp (hook_music)
 no_music:
     clc
+no_hook:
     rts
+/* kroge: foer lemmingerne og efter stemplerne (gynger, terraenets animation) */
+call_pre:
+    jmp (hook_pre)
+call_draw:
+    jmp (hook_draw)
+.globl call_leave
+call_leave:
+    jmp (hook_leave)
 
 /* Nogle celler virker kun taet paa et af deres punkter ($9aaa). C = virker. */
 exact:
@@ -851,6 +871,7 @@ within:
 .globl tribe_ticks
 tribe_ticks:
     jsr hash_init
+    jsr call_pre
     jsr first_record
     lda #0
     sta changed
@@ -894,6 +915,7 @@ ticks_end:
     ldx OVL1+5
     jsr run_list
 1:  jsr flush_digs
+    jsr call_draw
     jsr give_tribe
     jsr take_mouse
     lda hash_on
@@ -1145,6 +1167,7 @@ near: .space 1
 cell_buf: .space 4
 prog_buf: .space 16
 xrec: .space 16
+.globl level_header
 level_header: .space 20
 ovl_header: .space 16
 list_at: .space 2
@@ -1171,14 +1194,28 @@ kmouse_click: .space 1
 kmouse_held: .space 1
 kmouse_px: .space 2
 kmouse_py: .space 2
+/* billedudsnittet (pc: Sim::scroll): terraenets animation tegnes kun dér.
+ * Overlayet saetter banens start; spillet saetter det foer core_pass. */
+.globl kview_x, kview_y
+kview_x: .space 2
+kview_y: .space 2
 fan_on: .space 1
 fan: .space 1
 kmouse_end:
+/* lib/aim.s: den figur, der sigter ($ff ingen), og laasen; spillet laeser dem */
+.globl aiming, aim_lock
+aiming: .space 1
+aim_lock: .space 1
 hook_music: .space 2
-.globl step_lo, step_hi, enter_lo, enter_hi
-step_lo: .space NSTATES
-step_hi: .space NSTATES
-enter_lo: .space NSTATES
+/* hook_catch: figuren er i luften og kan gribe en gynge (walk.s) */
+.globl hook_pre, hook_draw, hook_catch, hook_leave
+.balign 2
+hook_pre: .space 2
+hook_draw: .space 2
+hook_catch: .space 2
+/* hook_leave: en ny tilstand (walk.s load_anim; pc leave) */
+hook_leave: .space 2
+.globl enter_hi
 enter_hi: .space NSTATES
 
 /* banens maal (terrain.s) */
@@ -1193,6 +1230,11 @@ mask_first: .space 16
 .section ".bss.screen0", "aw", @nobits
 rowlo: .space 256
 rowhi: .space 256
+/* rutinerne pr. tilstand (fyldes ved banestart); $0600-$07FF har plads til dem */
+.globl step_lo, step_hi, enter_lo
+step_lo: .space NSTATES
+step_hi: .space NSTATES
+enter_lo: .space NSTATES
 .equ CELL_ROWS, 84
 .section ".bss.tape", "aw", @nobits
 cellrow_lo: .space CELL_ROWS

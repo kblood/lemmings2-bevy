@@ -605,6 +605,9 @@ skill_states: .byte 0x2a, 0x12, 0x29, 0x16, 0x28
 
 .section ".bss", "aw", @nobits
 .globl target_x, target_y, free_x, free_y
+/* travel (et punkt ad gangen mod maalet, hovedhoejde i head) bruges ogsaa af
+ * flyveevnerne */
+.globl travel, head
 target_x: .space 2
 target_y: .space 2
 free_x: .space 2

@@ -32,7 +32,16 @@ LEVELS = BUILD / "levels.skills"
 TRIBES = "classic beach cavelem circus egyptian highland medieval outdoor polar shadow space sports".split()
 SLOT, AT = 16 * 1024, 0x3C000
 # overlayets tre omraader (asm/tribe.inc): navn, adresse, stoerrelse
-REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x8000, 0x0800)]
+REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7C00, 0x0C00)]
+# Kan alt ikke vaere i RAM paa en gang, hentes nogle filers kode fra REU'en, naar
+# den skal bruges (lib/seg.s). Filerne tages i denne raekkefoelge (det, der koerer
+# sjaeldnest, foerst), saa de oevrige, stoerste foerst.
+PAGE_FIRST = ("lib/aim", "lib/rope", "lib/bomb", "lib/throws", "lib/strike", "skills/25-superlem", "lib/shot")
+PAGE_LAST = ("common/swing", "common/redraw", "common/objects")
+# stykke i af en bane ligger paa SEG_AT + i * SEG_SLOT i banebilledet (REU_SEG)
+SEG_AT, SEG_SLOT, SEG_MAX = 0x28000, 0x1000, 8
+# store vinduer foerst i 3. del, ellers 2. del (1. del maa ikke dele adresser: NOCROSSREFS)
+WINDOWS = (2, 1)
 FIXED = (".ovl.head", ".ovl.states", ".ovl.init", ".ovl.tick", ".ovl.input")
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos")) / "bin"
 
@@ -103,18 +112,178 @@ def assemble(name):
     return o
 
 
-def pack(level, obj):
+class Full(Exception):
+    pass
+
+
+class Elf:
+    """En flytbar ELF32-fil: nok til at flytte relokationer om paa trampoliner."""
+
+    def __init__(self, path):
+        self.d = bytearray(pathlib.Path(path).read_bytes())
+        self.shoff = struct.unpack_from("<I", self.d, 0x20)[0]
+        size, count, names = struct.unpack_from("<HHH", self.d, 0x2E)
+        assert count
+        self.sh = [list(struct.unpack_from("<10I", self.d, self.shoff + i * size)) for i in range(count)]
+        self.size = size
+        self.names = [self.text(self.sh[names][4], s[0]) for s in self.sh]
+        self.symtab = next(i for i, s in enumerate(self.sh) if s[1] == 2)
+        h = self.sh[self.symtab]
+        strs = self.sh[h[6]][4]
+        self.syms = []  # [navn, vaerdi, sektion, info]
+        for o in range(h[4], h[4] + h[5], 16):
+            name, value, _, info, _, shndx = struct.unpack_from("<IIIBBH", self.d, o)
+            self.syms.append([self.text(strs, name), value, shndx, info])
+        self.new = []
+
+    def text(self, start, at):
+        return self.d[start + at : self.d.index(0, start + at)].decode()
+
+    def relocs(self):
+        """(sektion, sted, post i filen, symbol, type, addend)"""
+        for h in self.sh:
+            if h[1] == 4:
+                for o in range(h[4], h[4] + h[5], 12):
+                    at, info, add = struct.unpack_from("<IIi", self.d, o)
+                    yield h[7], at, o, info >> 8, info & 255, add
+
+    def opcode(self, section, at):
+        return self.d[self.sh[section][4] + at - 1] if at else None
+
+    def symbol(self, name, value=0, section=0):
+        """Et nyt globalt symbol (uden sektion: udefineret). Dets nummer."""
+        self.new.append((name, value, section, 0x10))
+        return len(self.syms) + len(self.new) - 1
+
+    def point(self, at, symbol, kind):
+        struct.pack_into("<Ii", self.d, at + 4, symbol << 8 | kind, 0)
+
+    def write(self, path):
+        h = self.sh[self.symtab]
+        st = self.sh[h[6]]
+        strings = bytearray(self.d[st[4] : st[4] + st[5]])
+        table = bytearray(self.d[h[4] : h[4] + h[5]])
+        for name, value, section, info in self.new:
+            table += struct.pack("<IIIBBH", len(strings), value, 0, info, 0, section)
+            strings += name.encode() + b"\0"
+        out = bytearray(self.d)
+        for index, data in ((self.symtab, table), (h[6], strings)):
+            self.sh[index][4], self.sh[index][5] = len(out), len(data)
+            out += data
+        for i, s in enumerate(self.sh):
+            struct.pack_into("<10I", out, self.shoff + i * self.size, *s)
+        pathlib.Path(path).write_bytes(out)
+
+
+STORES = {0x8D, 0x8E, 0x8C, 0x99, 0x9D, 0xEE, 0xCE, 0xFE, 0xDE, 0x0E, 0x4E, 0x2E, 0x6E, 0x1E, 0x5E, 0x3E, 0x7E}
+CALLS = {0x20, 0x4C}
+ADDR16, ADDR16_LO, ADDR16_HI = 3, 4, 5
+
+
+def paged_objects(name, files, built, paged):
+    """Objekterne til et overlay, hvor koden i filerne `paged` deles om et vindue:
+    alt udefra, der peger paa deres kode, peges paa en trampolin. Returnerer
+    (objekter, stykkernes sektionsnavne)."""
+    elfs = {f: Elf(built[f]) for f in files}
+    where = {}  # globalt navn -> (fil, sektion, sted)
+    for f, e in elfs.items():
+        for sym, value, shndx, info in e.syms:
+            if info >> 4 and 0 < shndx < 0xFF00:
+                where[sym] = f, shndx, value
+
+    def target(f, symbol, add):
+        sym, value, shndx, _ = elfs[f].syms[symbol]
+        if shndx == 0:
+            if sym not in where:
+                return None
+            g, shndx, value = where[sym]
+            return g, shndx, value + add
+        return (f, shndx, value + add) if shndx < 0xFF00 else None
+
+    # sektion -> stykke; data bliver altid i RAM
+    piece = {}
+    for n, f in enumerate(paged):
+        for i, section in enumerate(elfs[f].names):
+            if section.startswith(".c.") and elfs[f].sh[i][5] and (".text" in section or ".rodata" in section):
+                piece[f, i] = n
+    refs = []
+    for f, e in elfs.items():
+        for section, at, entry, symbol, kind, add in e.relocs():
+            t = target(f, symbol, add)
+            if t and kind in (ADDR16, ADDR16_LO, ADDR16_HI):  # ikke de korte spring
+                code = ".text" in e.names[section]
+                refs.append((f, section, at, entry, kind, t, e.opcode(section, at) if code else None, code))
+    while True:
+        drop = set()
+        for f, section, at, entry, kind, t, op, code in refs:
+            key = t[0], t[1]
+            if key not in piece:
+                continue
+            inside = piece.get((f, section)) == piece[key]
+            table = ".rodata" in elfs[t[0]].names[t[1]]
+            if op in STORES:  # koden retter sig selv
+                drop.add(key)
+            elif not inside and (table or kind == ADDR16 and code and op not in CALLS):
+                drop.add(key)  # en tabel, andre laeser
+        if not drop:
+            break
+        piece = {k: v for k, v in piece.items() if k not in drop}
+    thunks = {}
+    for f, section, at, entry, kind, t, op, code in refs:
+        key = t[0], t[1]
+        if key not in piece or (piece.get((f, section)) == piece[key] and kind == ADDR16):
+            continue
+        if t not in thunks:
+            n = len(thunks)
+            elfs[t[0]].symbol(f"__s{n}", t[2], t[1])
+            thunks[t] = n
+        n = thunks[t]
+        e = elfs[f]
+        e.point(entry, e.symbol(f"__t{n}"), kind)
+    objects = []
+    for f, e in elfs.items():
+        o = OVL / f"{name}.{f.replace('/', '_')}.o"
+        e.write(o)
+        objects.append(o)
+    lines = ['.section ".text.thunks", "ax", @progbits']
+    for t, n in thunks.items():
+        lines += [f".globl __t{n}", f"__t{n}:", "    jsr seg_call", f"    .byte {piece[t[0], t[1]]}", f"    .word __s{n}"]
+    pieces = [[elfs[f].names[i] for (g, i) in piece if g == f] for f in paged]
+    lines += ['.section ".data.segtab", "aw", @progbits', ".globl seg_window, seg_len",
+              f"seg_window: .word __segwin_{name}", "seg_len: .word " + ", ".join(f"__segsize_{name}_{i}" for i in range(len(paged)))]
+    s = OVL / f"{name}.thunks.s"
+    s.write_text("\n".join(lines) + "\n")
+    o = OVL / f"{name}.thunks.o"
+    tool("mos-c64-clang", "-c", s, "-o", o)
+    tag = f"{name}_thunks"
+    tool("llvm-objcopy", f"--rename-section=.text.thunks=.c.{tag}.text", f"--rename-section=.data.segtab=.c.{tag}.data", o)
+    return objects + [o], pieces
+
+
+def pack(level, obj, pieces=(), sizes=None):
     """Fordeler et overlays sektioner paa de tre omraader (stoerste foerst)."""
     size = {}
     for name, flags, data in sections(obj):
         if flags & 2:
             size[name] = size.get(name, 0) + len(data)
+    lengths = []
+    for names in pieces:
+        lengths.append(sum(size.pop(n, 0) for n in names))
+    if sizes is not None:
+        sizes[:] = lengths
+    window = max(lengths, default=0)
     stray = [n for n in size if size[n] and n not in FIXED and not n.startswith(".c.")]
     if stray:
         sys.exit(f"bane {level}: ukendte sektioner {stray}")
     parts = [[n for n in FIXED], [], []]
     free = [r[2] - 1 for r in REGIONS]  # 1 byte til BYTE(0)
     free[0] -= sum(size.get(n, 0) for n in FIXED)
+    at = None
+    if window:
+        at = next((i for i in WINDOWS if window <= free[i]), None)
+        if at is None:
+            raise Full(f"bane {level}: intet vindue paa {window} byte")
+        free[at] -= window
     for name in sorted((n for n in size if n.startswith(".c.") and size[n]), key=lambda n: (-size[n], n)):
         for i in range(3):
             if size[name] <= free[i]:
@@ -122,8 +291,68 @@ def pack(level, obj):
                 free[i] -= size[name]
                 break
         else:
-            sys.exit(f"bane {level}: overlayet er fuldt: {name[3:]} paa {size[name]} byte, ledigt {free}")
-    return parts, sum(size.values())
+            raise Full(f"bane {level}: overlayet er fuldt: {name[3:]} paa {size[name]} byte, ledigt {free}")
+    return parts, sum(size.values()), at, window
+
+
+def link(name, level, files, built, paged):
+    """b<bane>.ovl.o med `paged` i vinduet. (dele, byte i RAM, vinduets del, dets
+    stoerrelse, stykkernes sektioner og laengder)"""
+    o = OVL / f"{name}.ovl.o"
+    pieces = []
+    if paged:
+        files = files + ["lib/seg"]
+        objects, pieces = paged_objects(name, ["ovl/head", *files, "ovl/tail"], built, paged)
+    else:
+        objects = [built[f] for f in ["ovl/head", *files, "ovl/tail"]]
+    tool("ld.lld", "-r", *objects, "-o", o)
+    # alt, hvad overlayet selv definerer, er lokalt: samme fil er i flere overlays
+    tool("llvm-objcopy", "--keep-global-symbol=__ingen", o)
+    sizes = []
+    return (*pack(level, o, pieces, sizes), pieces, sizes)
+
+
+def fit(name, level, files, built):
+    """Deler saa faa filer om vinduet, som det kan lade sig goere."""
+    stress = os.environ.get("OVL_PAGE_ALL")
+    try:
+        if not stress:
+            return (*link(name, level, files, built, []), [])
+    except Full:
+        pass
+    size = {f: sum(len(d) for _, flags, d in sections(built[f]) if flags & 2) for f in files}
+    order = [f for f in PAGE_FIRST if f in files]
+    order += sorted((f for f in files if f not in order), key=lambda f: (f in PAGE_LAST, -size[f], f))
+    paged = []
+    for f in order:
+        paged.append(f)
+        try:
+            found = link(name, level, files, built, paged)
+        except Full as e:
+            error = e
+            continue
+        for g in list(paged[:-1]):  # det, der viste sig unoedvendigt
+            rest = [p for p in paged if p != g]
+            try:
+                link(name, level, files, built, rest)
+                paged = rest
+            except Full:
+                pass
+        if len(paged) > SEG_MAX:
+            sys.exit(f"bane {level}: flere end {SEG_MAX} kodestykker")
+        break
+    else:
+        if not stress:
+            sys.exit(str(error))
+    if stress:                  # prisproeve: saa mange filer i vinduet, som der kan vaere
+        for f in order:
+            if f not in paged and len(paged) < SEG_MAX:
+                try:
+                    link(name, level, files, built, paged + [f])
+                    paged.append(f)
+                except Full:
+                    pass
+    return (*link(name, level, files, built, paged), paged)
 
 
 def build():
@@ -131,33 +360,39 @@ def build():
     (OVL / "o").mkdir(parents=True)
     have = skill_files()
     overlays = {}  # (stamme, banens flyttede evner, filer) -> (navn, filer, baner)
+    arts_of = {}
     for level, tribe, skills, arts in level_skills():
+        arts_of[level] = arts
         if tribe != TRIBES[0]:
             files = level_files(tribe, skills, arts, have)
             key = (tribe, tuple(sorted(set(skills) & have.keys())), tuple(files))
             overlays.setdefault(key, (f"b{level:03}", files, []))[2].append(level)
     built = {}
-    for f in ["ovl/head", "ovl/tail", *sorted({f for _, files, _ in overlays.values() for f in files})]:
+    for f in ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]:
         built[f] = assemble(f)
-    lines, objs, scripts = [], [], [[], [], []]
+    lines, objs, scripts, symbols = [], [], [[], [], []], []
     for (tribe, skills, _), (name, files, levels) in overlays.items():
-        o = OVL / f"{name}.ovl.o"
-        tool("ld.lld", "-r", built["ovl/head"], *(built[f] for f in files), built["ovl/tail"], "-o", o)
-        # alt, hvad overlayet selv definerer, er lokalt: samme fil er i flere overlays
-        tool("llvm-objcopy", "--keep-global-symbol=__ingen", o)
-        parts, used = pack(levels[0], o)
-        lines.append(f"{name} {tribe} {','.join(f'{n:02x}' for n in skills) or '-'} {used} {','.join(map(str, levels))}")
+        parts, used, at, window, pieces, sizes, paged = fit(name, levels[0], files, built)
+        lines.append(f"{name} {tribe} {','.join(f'{n:02x}' for n in skills) or '-'} {used + window} {','.join(map(str, levels))}"
+                     f" {len(pieces)}" + "".join(f" {f}={n}" for f, n in zip(paged, sizes)))
         objs.append(f"build/ovl/{name}.ovl.o")
-        for i, (region, _, _) in enumerate(REGIONS):
+        for i, (region, origin, _) in enumerate(REGIONS):
             inside = " ".join(f"KEEP(*{name}.ovl.o({s}))" for s in parts[i])
+            if i == at:  # hullet, stykkerne hentes ind i
+                inside = f". += {window:#x}; " + inside
+                symbols.append(f"__segwin_{name} = {origin:#x};")
             # lld taber LMA-kaeden i en OVERLAY, hvis en sektion er tom
-            scripts[i].append(f"    .{region}_{name} {{ {inside}{'' if parts[i] else ' BYTE(0)'} }}")
+            scripts[i].append(f"    .{region}_{name} {{ {inside}{'' if parts[i] or i == at else ' BYTE(0)'} }}")
+        for n, sections_ in enumerate(pieces):
+            inside = " ".join(f"KEEP(*{name}.ovl.o({s}))" for s in sections_)
+            scripts[at].append(f"    .seg_{name}_{n} {{ {inside} }}")
+            symbols.append(f"__segsize_{name}_{n} = SIZEOF(.seg_{name}_{n});")
     ld = ["/* skrevet af ovl.py; adresserne svarer til OVL1-OVL3 i asm/tribe.inc */", "MEMORY {"]
     ld += [f"    {n} : ORIGIN = {a:#x}, LENGTH = {s:#x}" for n, a, s in REGIONS]
     ld += ["}", "SECTIONS {"]
     for i, (region, _, _) in enumerate(REGIONS):
         ld += [f"OVERLAY : {'NOCROSSREFS ' if i == 0 else ''}AT({(i + 1) << 20:#x}) {{", *scripts[i], f"}} >{region}"]
-    ld += ["}", """/* overlayene maa ikke ramme kernen, skaerme, bitmaps, sigtekorn eller I/O (link.ld) */
+    ld += ["}", *symbols, """/* overlayene maa ikke ramme kernen, skaerme, bitmaps, sigtekorn eller I/O (link.ld) */
 ASSERT(ORIGIN(ovl) >= 0x9000 && ORIGIN(ovl) + LENGTH(ovl) <= 0xA000, "overlayets 1. del skal ligge mellem skaerm A og bitmap A");
 ASSERT(ORIGIN(ovl2) >= 0xC480 && ORIGIN(ovl2) + LENGTH(ovl2) <= 0xD000, "overlayets 2. del skal ligge mellem skaerm B og I/O");
 ASSERT(ORIGIN(ovl3) + LENGTH(ovl3) <= 0x8800, "overlayets 3. del skal ligge under sigtekornet");
@@ -175,16 +410,17 @@ def insert(prg, images):
     for level, tribe, skills, arts in level_skills():
         keys[level] = TRIBES.index(tribe), frozenset(set(skills) & moved), frozenset(arts)
     for line in (OVL / "map").read_text().splitlines():
-        name, _, _, _, levels = line.split()
+        name, _, _, _, levels, count = line.split()[:6]
         parts = [elf.get(f".{r}_{name}", b"") for r, _, _ in REGIONS]
+        pieces = [elf[f".seg_{name}_{n}"] for n in range(int(count))]
         for level in levels.split(","):
-            overlays[keys[int(level)]] = parts
+            overlays[keys[int(level)]] = parts, pieces
     symbols = tool("llvm-nm", f"{prg}.elf".replace(f"{C64}/", "")).splitlines()
     at = next(int(line.split()[0], 16) for line in symbols if line.endswith(" ovl_id"))
     data = bytearray(prg.read_bytes())
     at += 2 - (data[0] | data[1] << 8)
     data[at : at + 4] = bytes(4)
-    ident = zlib.crc32(bytes(data) + b"".join(b"".join(p) for p in overlays.values())).to_bytes(4, "little")
+    ident = zlib.crc32(bytes(data) + b"".join(b"".join(p + q) for p, q in overlays.values())).to_bytes(4, "little")
     data[at : at + 4] = ident
     prg.write_bytes(data)
 
@@ -202,7 +438,11 @@ def insert(prg, images):
                 key = tribe, frozenset(set(record[6:14]) & moved), arts
                 if key not in overlays:
                     sys.exit(f"{image}: intet overlay til banens evner; slet {LEVELS} og byg forfra")
-                one, two, three = overlays[key]
+                (one, two, three), pieces = overlays[key]
+                for n, piece in enumerate(pieces):
+                    assert len(piece) <= SEG_SLOT
+                    f.seek(SEG_AT + n * SEG_SLOT)
+                    f.write(piece)
                 head = b"L2OV" + bytes([tribe, 0]) + ident + b"".join(len(p).to_bytes(2, "little") for p in (one, two, three))
                 slot = head.ljust(16, b"\0") + one + two + three
             assert len(slot) <= SLOT

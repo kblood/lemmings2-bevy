@@ -22,7 +22,7 @@ Ultimate, `.prg` + et 16 MB REU-billede til resten.
 | C64 Ultimate | `.pak` fra USB | egen palet | turbo, op til 64 MHz | prøvet (1.2.1) |
 | Ultimate 64 | `.pak` fra USB/SD | egen palet | turbo | ikke prøvet |
 | Ultimate-II+ i en C64 | `.pak` fra USB | de faste 16 | 1 MHz | ikke prøvet |
-| VICE | REU-billede | de faste 16 | 1 MHz | prøvet; kun Classic |
+| VICE | REU-billede | de faste 16 | 1 MHz | prøvet; Classic og den valgte bane |
 | MiSTer C64-kernen | REU-billede, valgt i menuen | de faste 16 | op til 4x | ikke prøvet |
 
 MiSTer har ifølge [kernens README](https://github.com/MiSTer-devel/C64_MiSTer) REU på 16 MB,

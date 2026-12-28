@@ -430,7 +430,7 @@ drop_pixel:
     lda #0x16
     jmp load_anim
 falling:
-    rts
+    jmp (hook_catch)    /* pc catch: en gynge inden for raekkevidde */
 land:
     lda fall + 1
     bne fatal
@@ -465,6 +465,7 @@ enter_walk:
 load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
     sta anim_index
+    jsr call_leave       /* bevarer Y */
     /* enhver ny tilstand faar en frisk jordpeger */
     ldx tick_index
     lda #0
