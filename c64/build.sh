@@ -1,25 +1,15 @@
 #!/bin/sh
 # Bygger Lemmings 2 til C64: build/l2c64.prg. ./build.sh test bygger udgaven, der selv spiller alle baner.
-# Kræver llvm-mos (MOS=mappen), docker med rust-mos og bevy-retro ved siden af dette repo (mus og joystick).
+# Kræver llvm-mos (MOS=mappen).
 set -e
 cd "$(dirname "$0")"
 MOS=${MOS:-$HOME/tools/llvm-mos}
-RETRO=${BEVY_RETRO:-../../bevy-retro}
-IMG=mrkits/rust-mos:13f2838f9-334fc98-8f3a80f8
 mkdir -p build
 out=build/l2c64.prg
 flags=""
 if [ "$1" = test ]; then out=build/l2c64-test.prg; flags="-DAUTOTEST"; fi
 # "script": joysticket laeses fra en tabel i REU $7F800 (test/play.py)
 if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; fi
-
-# reglerne: Rust til 6502. Kernebibliotekets kilder er hentet af trial/rust6502/run.sh.
-if [ ! -f trial/rust6502/build/cargo/fetched ]; then echo "kør først trial/rust6502/run.sh" >&2; exit 1; fi
-docker run --rm --network none -u "$(id -u):$(id -g)" -v "$PWD/..:/w" -w /w/c64/rs -e HOME=/tmp \
-    -e CARGO_HOME=/w/c64/trial/rust6502/build/cargo -e CARGO_NET_OFFLINE=true "$IMG" sh -ec '
-    export PATH=/usr/local/rust-mos/bin:$PATH
-    cargo build -q --release --ignore-rust-version --target mos-c64-none -Z build-std=core,alloc -Z build-std-features=panic_immediate_abort \
-        --target-dir ../trial/rust6502/build/rust'
 
 # M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
 # kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.

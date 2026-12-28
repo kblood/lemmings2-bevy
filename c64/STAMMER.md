@@ -32,9 +32,10 @@ Tag dette **før** stammerne deles ud. Det ligger i kernen, og alle har brug for
 5. **view.c `takes()`** kender kun Classics regler. Kernen afgør selv med
    tabellen på `$b104` (`can_take`), men markøren kan vise forkert og afvise en
    lovlig tildeling i spillet.
-6. **Menuen** vælger kun Classic (menu/kort laves et andet sted). Ingen
-   stammebane er prøvet i selve spillet, kun i paritetsprogrammet, og der er
-   ikke set på figurernes billeder i de nye tilstande.
+6. **Menuen** vælger kun Classic (menu/kort laves et andet sted);
+   `./build.sh script` åbner alle baner til `test/play.py`. circus 4 er startet,
+   givet op og startet forfra i VICE, men ingen af de nye evner er givet i selve
+   spillet, og der er ikke set på figurernes billeder i de nye tilstande.
 
 Kendt fra før og ikke rettet: Classic afviger fra pc'en, når flere evner
 blandes (bane 1, 3, 4, 6, 9, 10 i ovennævnte kørsel). Kernen fra før dette
@@ -51,11 +52,13 @@ arbejde giver samme hash i samme trin. `m3.sh` prøver kun én evne ad gangen.
 | `tribes/<stamme>/parts` | evnerne i stammens baner, fra spildata |
 | `tribes/<stamme>/*.s` | kode, kun den stamme har |
 | `ovl/head.s`, `tail.s`, `ovl.sh`, `ovl.py` | bygger overlays |
+| `link.ld`, `swap.S` | hukommelsesplanen og skiftet mellem kerne og menuer |
 
 `ovl.sh` bygger ét overlay pr. stamme af filerne i `parts`, der findes. Alt
 linkes i én omgang med kernen, så overlayet kalder kernens rutiner direkte.
 `ovl.py` tager koden ud af `.elf`-filen og lægger den i hver banes REU-billede
-på `$3C000` (16 KB). Ved banestart henter `tribe_init` den ind.
+på `$3C000` (16 KB). Ved banestart henter `tribe_init` den ind, i op til tre
+dele (se "RAM").
 
 Et overlay hører til netop den `.prg`, det blev bygget med (et id tjekkes, F0
 ellers). **Efter `sh build.sh` skal pakken laves igen med `pack.py`.**
@@ -144,25 +147,65 @@ når igennem. Kør ikke to `paritet.py` samtidig i samme worktree (fælles
 byggemappe); giv den i stedet flere baner.
 
 Før commit: `sh c64/build.sh test`, `c64/test/m3.sh all`, `c64/test/plan.sh`.
-I et nyt worktree mangler de ignorerede filer: `c64/trial/rust6502/build`,
-`c64/rs/src/data` og `c64/build` (spildata; må aldrig i git).
+I et nyt worktree mangler den ignorerede mappe `c64/build` (spildata; må aldrig
+i git). `plan.sh` skriver `reu0-9` om uden grafik: kør `c64-gfx` og `build.sh`
+bagefter.
 
 ## RAM
 
-| Område | Brug |
-|---|---|
-| `$0801`–`$87FF` | kernen, data, stak (ca. 1,4 KB fri) |
-| `$9000`–`$9FFF` | overlay, del 1: 4096 byte |
-| `$C480`–`$CFFF` | overlay, del 2: 2944 byte (`.ovl2.*`-sektioner) |
+Planen gælder under spillet. `link.ld` har en region til hvert område, så bygget
+fejler, når et område løber fuldt eller rammer et andet (lld og `ASSERT`;
+overlayenes assertions skrives af `ovl.sh`).
 
-Hver stamme har sine egne 7040 byte; `ovl.py` skriver forbruget ved hvert byg.
-De fire flyttede evner fylder tilsammen 809 byte. **Det bliver trangt:** beach
-har 27 evner, outdoor 32. Med ca. 200 byte pr. evne er det 5,4–6,4 KB, og flere
-evner er større end de fire prøver. Del kode i `lib/`, læg tabeller i REU'en
-(`prog_fetch`), og læg hele filer i del 2 (`.section ".ovl2.text"`) når del 1
-er fuld. Del 2 er ikke prøvet med indhold endnu. Kernen har næsten ingen plads
-til mere resident kode: det fælles arbejde ovenfor kræver sandsynligvis, at
-noget flyttes ud af kernen først.
+| Område | Under spillet | Uden for spillet |
+|---|---|---|
+| `$033C`–`$03FB` | kernens celletabel | |
+| `$0400`–`$07FF` | lemmingbilledernes tabel, kernens rækketabeller | KERNAL-skærm (kun fejlbeskeder ved start) |
+| `$0801`–`$5BFF` | program, data, bss og stak (ned fra `KERN` = `$5C00`) | samme |
+| `$5C00`–`$7FFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `bob`) | **menuerne** (`front.c`, `$5C00`–`$87FF`) |
+| `$8000`–`$87FF` | overlay, del 3: 2048 byte (`.ovl3.*`) | menuerne |
+| `$8800`–`$887F` | sigtekorn | hånden |
+| `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
+| `$8C00`–`$8FFF` | skærm A | skærm A |
+| `$9000`–`$9FFF` | overlay, del 1: 4096 byte | banekopien i VICE (`$9E00`), før overlayet hentes |
+| `$A000`–`$BF3F` | bitmap A | bitmap A |
+| `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
+| `$C480`–`$CFFF` | overlay, del 2: 2944 byte (`.ovl2.*`) | kortets buffere (`$C500`–`$C7FF`) |
+| `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
+| `$E000`–`$FF3F` | bitmap B | bitmap B |
+
+Hver stamme har **9088 byte** (heraf 2 byte fyld). De fire flyttede evner fylder
+809. Beach har 27 evner, outdoor 32; med ca. 200 byte pr. evne er det 5,4–6,4 KB.
+Del 1 fyldes automatisk; læg hele filer i del 2 eller 3 med
+`.section ".ovl2.text"` / `".ovl3.text"`, når den er fuld. Alle tre dele er prøvet
+med kode i (paritet på circus 4). Del kode i `lib/`, og læg tabeller i REU'en
+(`prog_fetch`).
+
+Fri plads (målt 28/12, `llvm-readelf -S build/l2c64.prg.elf`):
+
+| | byte | til |
+|---|---|---|
+| program, bss og stak | ca. 4500, heraf stakken | ny resident kode og data |
+| kernens område | ca. 2000 | fælder, objekter, flugt (`.section ".text.kern"`) |
+| menuernes område | ca. 2100 | menuerne |
+| `$DA40`–`$DAFF`, `$DF00`–`$DFFF` | 448 | tabeller (kun med `$01` = `$34`) |
+
+Regler:
+
+- **Kerne og menuer** ligger på samme adresser. `swap.S` gemmer begge i REU'en
+  (`$5E0000`, `$5E8000`), før bss nulstilles; `main.c` kalder `swap_front()` og
+  `swap_kernel()`, før den anden bruges. Intet i kernen må kaldes, mens menuerne
+  ligger der (heller ikke `core_status`), og omvendt.
+- En funktion i `front.c`, der skal kaldes under spillet, skal omdøbes til
+  `LOWCODE` i `build.sh` ligesom `front_total`. `front.c` oversættes derfor uden LTO.
+- Kernens kode skal stå i `.text.kern`; almindelig `.text` bliver i programmet.
+- Vokser kernen forbi `$8000`, eller menuerne forbi `$8800`: sænk `KERN` i `link.ld`.
+- prg'en fylder ca. 37 KB, for stak og bss er nuller i filen, og menuerne ligger
+  efter kernen (op til ca. `$9C00`). Efter en reset skal den hentes igen; `RUN`
+  alene virker ikke.
+- Programmet linkes ikke længere med Rust-biblioteket (kun `memcpy`, `memcmp` og
+  `strlen` blev brugt; llvm-mos' egne sparer ca. 1 KB). `build.sh` kræver derfor
+  ikke docker.
 
 ## Hvem bruger hvad
 

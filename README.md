@@ -106,7 +106,7 @@ C64-delen ligger i `c64/` og følger opskriften fra `mosefolket/c64`: delt rules
 C64-skærm (320×200, 16 farver, multicolour) og egen SID-syntetiserer. Plan og log fører i
 `PLAN-C64.md`.
 
-Byg (kræver docker og llvm-mos):
+Byg (kræver llvm-mos; hukommelsesplanen står i [c64/STAMMER.md](c64/STAMMER.md)):
 
     cd c64 && ./build.sh          ->  c64/build/l2c64.prg
 

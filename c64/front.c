@@ -1,9 +1,11 @@
 /* Menuerne uden for banerne. Skaermbillederne er tegnet af pc'ens kode og regnet om
-   til hires-bitmap (crates/l2-app/examples/c64-front.rs); her hentes de fra REU'en,
-   der laegges lapper paa (tal, medalje, pil, tekst), og paa stammekortet laegges
-   talismanens stykker oven i kortet, saa de passer til fremgangen.
+   til C64'ens bitmap (crates/l2-app/examples/c64-front.rs): hovedmenu og kort i
+   multicolour, forhaandsvisning og resultat i hires, saa teksten kan laeses. Her hentes
+   de fra REU'en, der laegges lapper paa (tal, medalje, pil, tekst), og paa stammekortet
+   laegges talismanens stykker oven i kortet, saa de passer til fremgangen.
 
    Skaerm A og B er de samme som spillets (view.c), saa et skift sker uden flimmer.
+   Farveram er der kun eet af: hver skaerms ligger i REU'en og hentes ind, naar den vises.
    Fremgangen ligger i $8880 (link.ld: .bss.gap), for den skal overleve spillet.
    Kortets buffere ($C500-$C7FF) deler plads med stammens overlay, som foerst
    hentes ved banestart. */
@@ -44,11 +46,8 @@ extern volatile u16 curx;
 #define E_COUNT 840
 
 #define TRIBES 12
-#define YELLOW 7
-#define ORANGE 8
 #define LEVELS 10
 #define FULL 60
-#define SCREEN_BYTES 9000
 
 /* C64-kernen har kun Classic-stammens evner og banebredde. */
 #ifdef SCRIPT                           /* test/play.py maa ogsaa spille stammebaner */
@@ -85,6 +84,7 @@ static u8 res_saved, res_medal, res_total, res_complete;
 static int res_gold;
 static u8 hidden_ab;            /* 0 = tegn i A, 1 = tegn i B */
 static u8 hover;                /* stammen, kortet viser navnet paa */
+static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, speed, no_data;
 static const char *sav_path;    /* lemmings2.sav ved siden af pakken */
 
@@ -118,6 +118,7 @@ __attribute__((noinline)) static void dma(u8 cmd, const void *c64, u32 addr, u16
 }
 #define FETCH(to, from, len) dma(0x91, (const void *)(to), from, len)
 #define STASH(from, to, len) dma(0x90, from, to, len)
+#define COLOR(ab) (FRONT_COLOR + (u16)(ab) * 1024u)
 
 __attribute__((noinline)) static u32 entry(u16 n)
 {
@@ -173,12 +174,21 @@ static u8 store(void)
 /* ---------- skaermen ---------- */
 static void load_screen(u16 n)
 {
-    u32 at = entry(n);
+    u32 at = entry(n), to = COLOR(hidden_ab);
+    u16 left;
     FETCH(bitmap_at[hidden_ab], at, 8000);
     FETCH(screen_at[hidden_ab], at + 8000, 1000);
+    FETCH(look[hidden_ab], at + 10000, 2);
+    for (at += 9000, left = 1000; left; at += 64, to += 64) {
+        u8 len = left > 64 ? 64 : (u8)left;
+        FETCH(ROW, at, len);
+        STASH(ROW, to, len);
+        left -= len;
+    }
 }
 
-/* En lap: x, y, bredde, hoejde (celler), bitmap raekke for raekke, skaermfarver. */
+/* En lap: x, y, bredde, hoejde (celler), bitmap raekke for raekke, skaermfarver,
+   farveram. Er skaerm ab den viste, skrives farverne direkte. */
 static void patch(u16 n, u8 ab)
 {
     static u8 h[4];
@@ -194,6 +204,15 @@ static void patch(u16 n, u8 ab)
         FETCH(bitmap_at[ab] + o * 8 + (u16)r * 320, at, w8);
     for (r = 0; r < h[3]; ++r, at += h[2])
         FETCH(screen_at[ab] + o + (u16)r * 40, at, h[2]);
+    for (r = 0; r < h[3]; ++r, at += h[2]) {
+        u16 c = o + (u16)r * 40;
+        if (ab != hidden_ab) {
+            FETCH(0xD800u + c, at, h[2]);
+        } else {
+            FETCH(ROW, at, h[2]);
+            STASH(ROW, COLOR(ab) + c, h[2]);
+        }
+    }
 }
 
 /* Viser det tegnede billede. */
@@ -208,9 +227,11 @@ static void flip(void)
         P8(0xDD00) = (P8(0xDD00) & 0xfc) | 1;   /* bank 2 */
         P8(0xD018) = 0x38;
     }
+    P8(0xD021) = look[ab][0];
+    P8(0xD016) = look[ab][1];
     P8(0xD011) = 0x3B;
-    P8(0xD016) = 0xC8;
     P8(0xD020) = 0;
+    FETCH(0xD800u, COLOR(ab), 1000);
     hidden_ab ^= 1;
 }
 
@@ -240,52 +261,34 @@ static void touch(const struct stamp *s)
             touched[(c + i) >> 3] |= (u8)(1 << ((c + i) & 7));
 }
 
-/* Cellen i C64-farver bliver til to farver: det bedste par af de fire hyppigste. */
-static void cell_out(u16 c, u8 ab, u8 piece)
+/* Cellen i C64-farver (32 punkter) bliver til multicolour: baggrunden og cellens tre
+   hyppigste andre farver. Et stykkes punkter taeller fire gange, saa det kan ses. */
+static void cell_out(u16 c, u8 ab, u32 stuck)
 {
-    u8 count[16], top[4], num[4], n = 0, i, a, b, bg, fg;
-    u16 best = 0xffff;
+    u8 count[16], code[16], set[4], n, i, k;
     u8 *bits = (u8 *)(bitmap_at[ab] + c * 8);
     memset(count, 0, sizeof count);
-    for (i = 0; i < 64; ++i) ++count[CELL[i]];
-    for (; n < 4; ++n) {
+    for (i = 0; i < 32; ++i, stuck >>= 1) count[CELL[i]] += (stuck & 1) ? 4 : 1;
+    set[0] = look[ab][0];
+    count[set[0]] = 0;
+    for (n = 1; n < 4; ++n) {
         u8 m = 0;
         for (i = 1; i < 16; ++i)
             if (count[i] > count[m]) m = i;
-        if (!count[m]) break;
-        top[n] = m;
-        num[n] = count[m];
+        set[n] = count[m] ? m : set[0];
         count[m] = 0;
     }
-    bg = fg = top[0];
-    if (piece) {
-        /* Et stykke af talismanen: gult paa cellens hyppigste anden farve. */
-        fg = YELLOW;
-        bg = top[0] == YELLOW ? top[1] : top[0];
-        n = 0;
+    for (i = 0; i < 16; ++i) {
+        u8 best = 0;
+        for (k = 1; k < 4; ++k)
+            if (DIST[i][set[k]] < DIST[i][set[best]]) best = k;
+        code[i] = best;
     }
-    for (a = 0; a + 1 < n; ++a)
-        for (b = (u8)(a + 1); b < n; ++b) {
-            u16 e = 0;
-            for (i = 0; i < n; ++i) {
-                u8 x = DIST[top[i]][top[a]], y = DIST[top[i]][top[b]];
-                e += (u16)num[i] * (x < y ? x : y);
-            }
-            if (e < best) {
-                best = e;
-                bg = top[a];
-                fg = top[b];
-            }
-        }
-    for (i = 0; i < 64; i += 8) {
-        u8 v = 0, x;
-        for (x = 0; x < 8; ++x) {
-            u8 p = CELL[i + x];
-            v = (u8)(v << 1 | (piece ? p == fg : DIST[p][fg] < DIST[p][bg]));
-        }
-        *bits++ = v;
-    }
-    P8(screen_at[ab] + c) = (u8)(fg << 4 | bg);
+    for (i = 0; i < 32; i += 4)
+        *bits++ = (u8)(code[CELL[i]] << 6 | code[CELL[i + 1]] << 4 | code[CELL[i + 2]] << 2 | code[CELL[i + 3]]);
+    P8(screen_at[ab] + c) = (u8)(set[1] << 4 | set[2]);
+    if (ab != hidden_ab) P8(0xD800u + c) = set[3];
+    else STASH(&set[3], COLOR(ab) + c, 1);
 }
 
 /* Tegner de markerede celler: kortet, stykkerne og navnet. */
@@ -296,30 +299,24 @@ static void compose(u8 ab)
     u8 cx, cy, i, k;
     for (cy = 0; cy < 25; ++cy)
         for (cx = 0; cx < 40; ++cx, ++c) {
-            u32 row;
-            u8 piece = 0;
+            u32 row, stuck = 0;
             if (!(touched[c >> 3] & (1 << (c & 7)))) continue;
-            row = ground + c / 40 * 2560u + (u16)cx * 8;
-            for (i = 0; i < 64; i += 8, row += 320)
-                FETCH(CELL + i, row, 8);
+            row = ground + cy * 1280u + (u16)cx * 4;
+            for (i = 0; i < 32; i += 4, row += 160)
+                FETCH(CELL + i, row, 4);
             for (k = 0; k <= TRIBES; ++k) {
                 const struct stamp *s = &shown[k];
                 u8 u = (u8)(cx - s->x), v = (u8)(cy - s->y);
                 if (u >= s->w || v >= s->h) continue;
                 FETCH(ROW, map_data + (s->off[0] | (u16)s->off[1] << 8 | (u32)s->off[2] << 16)
-                      + (u16)(v * s->w + u) * 64u, 64);
-                if (k < TRIBES && !piece) {
-                    /* kortets eget gule maa ikke blande sig med stykket */
-                    for (i = 0; i < 64; ++i)
-                        if (CELL[i] == YELLOW) CELL[i] = ORANGE;
-                }
-                for (i = 0; i < 64; ++i)
+                      + (u16)(v * s->w + u) * 32u, 32);
+                for (i = 0; i < 32; ++i)
                     if (ROW[i] != 255) {
                         CELL[i] = ROW[i];
-                        if (k < TRIBES) piece = 1;
+                        if (k < TRIBES) stuck |= (u32)1 << i;
                     }
             }
-            cell_out(c, ab, piece);
+            cell_out(c, ab, stuck);
         }
 }
 
