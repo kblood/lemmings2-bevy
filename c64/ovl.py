@@ -32,7 +32,9 @@ LEVELS = BUILD / "levels.skills"
 TRIBES = "classic beach cavelem circus egyptian highland medieval outdoor polar shadow space sports".split()
 SLOT, AT = 16 * 1024, 0x3C000
 # overlayets tre omraader (asm/tribe.inc): navn, adresse, stoerrelse
-REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7C00, 0x0C00)]
+REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7800, 0x1000)]
+# evner, der udelades paa en bane, hvor alt ikke kan vaere der (i den raekkefoelge)
+OPTIONAL = (0x2D, 0x05)
 FIXED = (".ovl.head", ".ovl.states", ".ovl.init", ".ovl.tick", ".ovl.input")
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos")) / "bin"
 
@@ -131,7 +133,9 @@ def build():
     (OVL / "o").mkdir(parents=True)
     have = skill_files()
     overlays = {}  # (stamme, banens flyttede evner, filer) -> (navn, filer, baner)
+    arts_of = {}
     for level, tribe, skills, arts in level_skills():
+        arts_of[level] = arts
         if tribe != TRIBES[0]:
             files = level_files(tribe, skills, arts, have)
             key = (tribe, tuple(sorted(set(skills) & have.keys())), tuple(files))
@@ -142,10 +146,21 @@ def build():
     lines, objs, scripts = [], [], [[], [], []]
     for (tribe, skills, _), (name, files, levels) in overlays.items():
         o = OVL / f"{name}.ovl.o"
-        tool("ld.lld", "-r", built["ovl/head"], *(built[f] for f in files), built["ovl/tail"], "-o", o)
-        # alt, hvad overlayet selv definerer, er lokalt: samme fil er i flere overlays
-        tool("llvm-objcopy", "--keep-global-symbol=__ingen", o)
-        parts, used = pack(levels[0], o)
+        left = list(skills)
+        while True:
+            tool("ld.lld", "-r", built["ovl/head"], *(built[f] for f in files), built["ovl/tail"], "-o", o)
+            # alt, hvad overlayet selv definerer, er lokalt: samme fil er i flere overlays
+            tool("llvm-objcopy", "--keep-global-symbol=__ingen", o)
+            try:
+                parts, used = pack(levels[0], o)
+                break
+            except SystemExit:
+                out = next((s for s in OPTIONAL if s in left), None)
+                if out is None:
+                    raise
+                left.remove(out)
+                files = level_files(tribe, left, arts_of[levels[0]], have)
+                print(f"ovl.py: bane {','.join(map(str, levels))} har ikke plads til {have[out]}: udeladt", file=sys.stderr)
         lines.append(f"{name} {tribe} {','.join(f'{n:02x}' for n in skills) or '-'} {used} {','.join(map(str, levels))}")
         objs.append(f"build/ovl/{name}.ovl.o")
         for i, (region, _, _) in enumerate(REGIONS):

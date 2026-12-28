@@ -3,7 +3,7 @@
      $0400-$07FF  billedtabel, kernens raekker (.bss.screen0; KERNAL-skaermen bruges ikke)
      $0801-KERN-1 program, data, bss og stak (vokser ned fra KERN)
      KERN-$87FF   kernen under spillet, menuerne udenfor (.kern / .frontov)
-     $7C00-$87FF  under spillet: banens overlay, 3. del
+     $7800-$87FF  under spillet: banens overlay, 3. del
      $8800-$887F  sigtekornet/haanden
      $8880-$8BFF  fremgangen og kernetabeller  (.bss.gap)
      $8C00-$8FFF  skaerm A
@@ -21,7 +21,7 @@
    aldrig samtidig. De deler omraadet fra KERN til $8800; swap.s gemmer begge i
    REU'en ved start og skifter mellem dem. prg'en har kernen paa plads og
    menuerne lige efter (kopieres vaek, foer bss nulstilles). */
-KERN = 0x5800;
+KERN = 0x5400;
 
 __basic_zp_start = 0x0002;
 __basic_zp_end = 0x0090;
@@ -33,7 +33,7 @@ MEMORY {
     tape    (rw) : ORIGIN = 0x033C, LENGTH = 0x00C0
     screen0 (rw) : ORIGIN = 0x0400, LENGTH = 0x0400
     kern    (rw) : ORIGIN = KERN, LENGTH = 0x8800 - KERN
-    image   (r)  : ORIGIN = KERN, LENGTH = 0x5000   /* det, prg'en har fra KERN */
+    image   (r)  : ORIGIN = KERN, LENGTH = 0x5800   /* det, prg'en har fra KERN */
     gap     (rw) : ORIGIN = 0x8880, LENGTH = 0x0380
     underio (rw) : ORIGIN = 0xD000, LENGTH = 0x1000
 }

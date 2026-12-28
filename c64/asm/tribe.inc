@@ -11,8 +11,8 @@
 .equ OVL1_SIZE, 0x1000
 .equ OVL2, 0xc480
 .equ OVL2_SIZE, 0x0b80
-.equ OVL3, 0x7c00
-.equ OVL3_SIZE, 0x0c00
+.equ OVL3, 0x7800
+.equ OVL3_SIZE, 0x1000
 
 /* REU (crates/l2-sim/examples/common/image.rs skriver banens data) */
 .equ REU_OVERLAY, 0x3c000   /* 16 KB: "L2OV"-hoved og stammens kode */

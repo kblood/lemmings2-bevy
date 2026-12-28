@@ -41,7 +41,6 @@ hi:     .space 1
 lo:     .space 1
 rules:  .space 192
 .globl pour_hook
-pour_hook: .word pour_rts     /* haelder-objektet (tribes/.../pourer.s) */
 
 .section ".text", "ax", @progbits
 pour_rts:
@@ -264,7 +263,8 @@ pour_tick:
     lda cur_s
     cmp #4
     bne 1b
-    jmp (pour_hook)
+    .byte 0x4c             /* jmp; en (vektor) paa $xxFF laeser forkert */
+pour_hook: .word pour_rts    /* haelder-objektet (tribes/.../pourer.s) */
 
 /* Et skridt efter reglen for omgivelserne; C sat, hvis draaben stadig
  * flytter sig (ellers er d_x = 0). */
