@@ -31,7 +31,7 @@ den banedata i REU'en (alle 10 baner tabte i den automatiske gennemspilning).
 ## Sådan virker det nu
 
 `l2levels.pak` (62 MB) er de 120 banebilleder a 512 KB i forlængelse af hinanden, derefter musikken
-(256 KB) og menuernes skærmbilleder (`front.bin`, 1,7 MB). Ved hver banestart åbner spillet
+(256 KB) og menuernes skærmbilleder (`front.bin`, 1,8 MB). Ved hver banestart åbner spillet
 filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i REU'en (`uci.c`). Ingen pakning
 og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
 
@@ -69,10 +69,31 @@ Det samme i bredere form til andre spil: `bevy-retro/docs/C64-STORAGE.md`.
 ## Menuerne
 
 Hovedmenuen, stammekortet, banens forhåndsvisning og resultatet er pc'ens skærmbilleder
-(`crates/l2-app`), regnet om til hires-bitmap (320 x 200, to farver pr. tegncelle), så teksten kan
-læses. `front.c` viser dem. Tal, medalje, pil og tekststrimler er lapper oven på skærmen; på kortet
-lægger C64'en selv talismanens stykker og stammens navn på, så de passer til fremgangen. Stykkerne
-tegnes gule, ellers forsvinder de i kortet.
+(`crates/l2-app`), regnet om til C64-bitmap (`examples/c64-front.rs`). `front.c` viser dem. Tal,
+medalje, pil og tekststrimler er lapper oven på skærmen; på kortet lægger C64'en selv talismanens
+stykker og stammens navn på, så de passer til fremgangen.
+
+| skærm | visning | hvorfor |
+|---|---|---|
+| hovedmenu, kort | multicolour (160 × 200, baggrund + 3 farver pr. celle) | næsten ingen cellefirkanter |
+| forhåndsvisning, resultat | hires (320 × 200, 2 farver pr. celle) | den lille tekst kan læses |
+
+**Farverne** vælges efter kulør i én tabel for alle skærme (`colour()`), ikke som nærmeste farve
+pr. celle: ellers bliver mørkegrønne bogstaver brune og røde lyserøde. Nuancer, C64'en mangler,
+blandes som skakbræt (kun i multicolour). På forhåndsvisningen og resultatet er stenbaggrunden to
+farver (sort og lilla) og sort i celler med tekst eller figurer, og evneikonerne står på sort.
+
+**Andre visningsmetoder** blev simuleret på hovedmenu, kort og forhåndsvisning. Med fejlminimerende
+valg pr. celle ligger multicolour højst 4 % over den mindste fejl, de 16 farver tillader:
+
+| metode | gevinst i forhold til multicolour | pris |
+|---|---|---|
+| FLI (farver pr. 1-2 linjer) | 0-4 % | 24 punkter går tabt til venstre, hele billedtiden bruges, svær med markøren |
+| REU-DMA ind i `$D021` | 0-4 % | cyklusnøjagtig start, markøren forskyder farverne |
+| interlace (to skiftende billeder) | 10-30 % (flere nuancer) | flimrer med 25 Hz, to billeder at vedligeholde |
+
+Sprite-lag og NUFLI er ikke simuleret: seks ledige sprites dækker højst 288 punkter pr. linje,
+og NUFLI er FLI med sprites under og har FLI's krav.
 
 Markøren (to sprites) styres med mus i port 1, joystick i port 2 eller cursortasterne; fire, RETURN
 eller venstre museknap vælger. M, RUN/STOP, mellemrum eller højre museknap går til hovedmenuen. R på
@@ -91,6 +112,7 @@ C64 Ultimate** (VICE har ikke Command Interface).
 | `0x080000` | musikken |
 | `0x100000` | `front.bin` |
 | `0x5F0000` | fremgangen |
+| `0x5F1000` | farveram til skærm A og B (1 KB hver) |
 | `0x600000` | kun i VICE: de ti Classic-baner, som spillet kopierer til 0 ved banestart |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;

@@ -1,12 +1,13 @@
 //! C64-udgavens skaermbilleder udenom selve banerne: hovedmenu, stammekort, banens
-//! forhaandsvisning og resultatet. De tegnes med pc'ens egen kode og regnes om til
-//! C64'ens hires-bitmap i `c64/build/front.bin`, som `c64/pack.py` laegger efter
-//! musikken. `c64/front.c` viser dem.
+//! forhaandsvisning og resultatet. De tegnes med pc'ens egen kode og regnes om til C64'ens
+//! bitmap i `c64/build/front.bin`, som `c64/pack.py` laegger efter musikken. Menu og kort er
+//! multicolour, forhaandsvisning og resultat hires. `c64/front.c` viser dem.
 //!
 //!   cargo run --release -p l2-app --no-default-features --example c64-front -- [--png mappe]
 //!
-//! En skaerm er 8000 byte bitmap og 1000 byte skaermfarver. Det, der skifter (tal,
-//! medalje, pil, tekststrimmel), er lapper: et rektangel af tegnceller oven paa skaermen.
+//! En skaerm er 8000 byte bitmap, 1000 byte skaermfarver, 1000 byte farveram, baggrunden
+//! og $D016. Det, der skifter (tal, medalje, pil, tekststrimmel), er lapper: et rektangel
+//! af tegnceller oven paa skaermen.
 //! Numrene nedenfor skal passe med `c64/front.c`.
 
 use l2_app::{
@@ -59,83 +60,265 @@ fn lab(c: [u8; 3]) -> [f32; 3] {
     ]
 }
 
+/// Kuloeren vejer tungere end lysheden.
 fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
     let d = [0, 1, 2].map(|i| (a[i] - b[i]) * (a[i] - b[i]));
-    d[0] + 2.0 * (d[1] + d[2])
+    d[0] + 4.0 * (d[1] + d[2])
 }
 
-/// Et hires-billede: 8 byte bitmap og en skaermbyte (forgrund, baggrund) pr. celle.
+/// Pc'ens farve som en C64-farve eller to, der skiftes som skakbraet. Valget sker her, een
+/// gang for alle skaerme, og efter kuloeren: saa bliver moerkegroent groent og roedt roedt, og
+/// samme farve ser ens ud i alle tegnceller. (Naermeste farve gjorde bogstaver brune.)
+fn colour([r, g, b]: [u8; 3]) -> (u8, u8) {
+    let (max, min) = (r.max(g).max(b) as f32, r.min(g).min(b) as f32);
+    let (v, s) = (max / 255.0, if max == 0.0 { 0.0 } else { (max - min) / max });
+    let one = |c| (c, c);
+    if v < 0.17 {
+        return one(0);
+    }
+    if s < 0.18 {
+        return match v {
+            v if v < 0.25 => (0, 11),
+            v if v < 0.40 => one(11),
+            v if v < 0.58 => one(12),
+            v if v < 0.88 => one(15),
+            _ => one(1),
+        };
+    }
+    let d = max - min;
+    let (r, g, b) = (r as f32, g as f32, b as f32);
+    let hue = 60.0 * if max == r { ((g - b) / d).rem_euclid(6.0) } else if max == g { (b - r) / d + 2.0 } else { (r - g) / d + 4.0 };
+    match hue {
+        // roed
+        h if !(14.0..335.0).contains(&h) => match v {
+            v if v < 0.30 => (0, 2),
+            v if v < 0.65 || s > 0.6 => one(2),
+            _ => one(10),
+        },
+        // orange og brun
+        h if h < 40.0 => match v {
+            v if v < 0.25 => (0, 9),
+            v if v < 0.50 => one(9),
+            v if v < 0.90 => one(8),
+            _ if s < 0.6 => one(10),
+            _ => one(8),
+        },
+        // gul
+        h if h < 70.0 => match v {
+            v if v < 0.45 => one(9),
+            v if v < 0.65 => one(8),
+            v if v < 0.82 => (8, 7),
+            _ => one(7),
+        },
+        // groen
+        h if h < 165.0 => match v {
+            v if v < 0.24 => (0, 5),
+            v if v < 0.80 || s > 0.75 => one(5),
+            _ => one(13),
+        },
+        h if h < 195.0 => one(if v < 0.45 { 11 } else { 3 }),
+        // blaa
+        h if h < 260.0 => match v {
+            v if v < 0.22 => one(0),
+            v if v < 0.30 => (0, 6),
+            v if v < 0.60 => one(6),
+            _ if s < 0.45 => (14, 15),
+            _ => one(14),
+        },
+        // violet
+        h if h < 290.0 => match v {
+            v if v < 0.30 => (0, 6),
+            v if v < 0.60 => (6, 4),
+            _ if s < 0.45 => (14, 15),
+            _ => one(4),
+        },
+        // lilla: C64'en har ingen moerk lilla, saa den blandes
+        _ => match v {
+            v if v < 0.22 => (0, 6),
+            v if v < 0.36 => (2, 6),
+            v if v < 0.50 => (4, 11),
+            v if v < 0.75 => one(4),
+            _ => one(10),
+        },
+    }
+}
+
+/// Stenenes lyshed (3r + 6g + b): de lysere bliver lilla, resten sorte.
+const ROCK: u32 = 420;
+
+/// Et billede i C64-farver: 160 punkter brede i multicolour, ellers 320.
 #[derive(Clone)]
-struct Hires {
+struct Chunky {
+    w: usize,
+    px: Vec<u8>,
+}
+
+fn chunky(rgba: &[u8], multi: bool) -> Chunky {
+    let w = if multi { W / 2 } else { W };
+    let step = W / w;
+    let px = (0..w * H).map(|i| {
+        let (x, y) = (i % w, i / w);
+        let at = (y * W + x * step) * 4;
+        let c = std::array::from_fn(|k| ((0..step).map(|p| rgba[at + p * 4 + k] as usize).sum::<usize>() / step) as u8);
+        let (a, b) = colour(c);
+        // I hires er der kun to farver i cellen, saa dér blandes ikke.
+        if !multi { if a == 0 { b } else { a } } else if (x + y) % 2 == 0 { a } else { b }
+    }).collect();
+    Chunky { w, px }
+}
+
+/// Forhaandsvisning og resultat i hires, saa teksten kan laeses. Sidens baggrund (stenene)
+/// faar to farver for hele siden, sort og lilla, og i en tegncelle med noget oven paa er den
+/// sort: saa giver de to farver pr. celle ingen firkanter i stenene.
+/// Evneikonerne staar paa panelets felt, som i hires bliver til stoej: feltet goeres sort.
+fn bare_icons(art: &Art, c: &mut Canvas) {
+    let mut tile = Image::new(W, H, CLEAR);
+    for i in 0..8 {
+        draw(&mut tile, &art.panel, 2, 2, 0, i * 25);
+    }
+    for (to, &v) in c.px.px.iter_mut().zip(&tile.px) {
+        if v != CLEAR && *to == v {
+            *to = CLEAR;
+        }
+    }
+}
+
+/// Banens navneskilt, stammens billede og banekortet (i tegnceller: x0, y0, x1, y1). Dér tages
+/// de to farver, der passer bedst til billedet, i stedet for farvetabellens.
+const ART: [[usize; 4]; 2] = [[18, 1, 39, 10], [18, 8, 40, 19]];
+
+fn best_two(pal: &Palette, rgba: &[u8], at: &[usize]) -> Vec<u8> {
+    let d: Vec<[f32; 16]> = at.iter().map(|&i| {
+        let p = lab([rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]]);
+        std::array::from_fn(|c| dist(p, pal.c64[c]))
+    }).collect();
+    let (_, a, b) = (0..16).flat_map(|a| (a..16).map(move |b| (a, b)))
+        .map(|(a, b)| (d.iter().map(|d| d[a].min(d[b])).sum::<f32>(), a, b))
+        .min_by(|x, y| x.0.total_cmp(&y.0)).expect("a pair");
+    d.iter().map(|d| if d[a] <= d[b] { a as u8 } else { b as u8 }).collect()
+}
+
+fn page(pal: &Palette, c: &Canvas, under: &[u8]) -> Chunky {
+    let rgba = c.rgba();
+    let mut img = chunky(&rgba, false);
+    for cell in 0..1000 {
+        let at = |i: usize| (cell / 40 * 8 + i / 8) * W + cell % 40 * 8 + i % 8;
+        let bare = (0..64).all(|i| c.px.px[at(i)] == under[at(i)]);
+        let (x, y) = (cell % 40, cell / 40);
+        if !bare && ART.iter().any(|&[x0, y0, x1, y1]| (x0..x1).contains(&x) && (y0..y1).contains(&y)) {
+            let all: Vec<usize> = (0..64).map(at).collect();
+            for (&i, v) in all.iter().zip(best_two(pal, &rgba, &all)) {
+                img.px[i] = v;
+            }
+        }
+        for i in (0..64).map(at).filter(|&i| c.px.px[i] == under[i]) {
+            let light = rgba[i * 4] as u32 * 3 + rgba[i * 4 + 1] as u32 * 6 + rgba[i * 4 + 2] as u32;
+            img.px[i] = if bare && light >= ROCK { 4 } else { 0 };
+        }
+    }
+    img
+}
+
+/// Et skaermbillede: bitmap, skaermfarver, farveram (kun multicolour) og baggrunden.
+#[derive(Clone)]
+struct Screen {
+    multi: bool,
+    bg: u8,
     bitmap: Vec<u8>,
     screen: Vec<u8>,
+    cram: Vec<u8>,
 }
 
 struct Palette {
     c64: [[f32; 3]; 16],
+    dist: [[f32; 16]; 16],
 }
 
 impl Palette {
-    fn near(&self, c: [u8; 3]) -> u8 {
-        let p = lab(c);
-        (0..16).min_by(|&a, &b| dist(p, self.c64[a]).total_cmp(&dist(p, self.c64[b]))).unwrap() as u8
+    fn new() -> Palette {
+        let c64 = C64.map(lab);
+        Palette { c64, dist: std::array::from_fn(|a| std::array::from_fn(|b| dist(c64[a], c64[b]))) }
     }
 
-    /// De to farver, der passer bedst til cellens 64 punkter.
-    fn cell(&self, px: &[[u8; 3]; 64]) -> ([u8; 8], u8) {
-        let d: Vec<[f32; 16]> = px.iter().map(|&p| {
-            let p = lab(p);
-            std::array::from_fn(|c| dist(p, self.c64[c]))
-        }).collect();
-        let mut best = (f32::MAX, 0, 0);
-        for a in 0..16 {
-            for b in a..16 {
-                let e: f32 = d.iter().map(|d| d[a].min(d[b])).sum();
-                if e < best.0 {
-                    best = (e, a, b);
+    /// De `n` farver foruden `fixed`, der giver mindst fejl i cellen, og fejlen.
+    fn choose(&self, px: &[u8], fixed: Option<u8>, n: usize) -> (f32, Vec<u8>) {
+        let mut count = [0f32; 16];
+        px.iter().for_each(|&p| count[p as usize] += 1.0);
+        let used: Vec<u8> = (0..16).filter(|&c| count[c as usize] > 0.0 && Some(c) != fixed).collect();
+        if used.len() <= n {
+            let mut set = used;
+            set.resize(n, 0);
+            return (0.0, set);
+        }
+        let error = |set: &[u8]| -> f32 {
+            (0..16).filter(|&c| count[c] > 0.0).map(|c| {
+                count[c] * set.iter().chain(&fixed).map(|&s| self.dist[c][s as usize]).fold(f32::MAX, f32::min)
+            }).sum()
+        };
+        // Alle udvalg af n af cellens egne farver.
+        (0u32..1 << used.len()).filter(|m| m.count_ones() as usize == n).map(|m| {
+            let set: Vec<u8> = (0..used.len()).filter(|i| m >> i & 1 == 1).map(|i| used[i]).collect();
+            (error(&set), set)
+        }).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a set")
+    }
+
+    fn cell(img: &Chunky, c: usize) -> Vec<u8> {
+        let cw = img.w / 40;
+        (0..8 * cw).map(|i| img.px[(c / 40 * 8 + i / cw) * img.w + c % 40 * cw + i % cw]).collect()
+    }
+
+    /// Multicolour-baggrunden, der giver mindst fejl.
+    fn background(&self, img: &Chunky) -> u8 {
+        let cells: Vec<Vec<u8>> = (0..1000).map(|c| Self::cell(img, c)).collect();
+        (0..16).map(|bg| (cells.iter().map(|p| self.choose(p, Some(bg), 3).0).sum::<f32>(), bg))
+            .min_by(|a, b| a.0.total_cmp(&b.0)).expect("a colour").1
+    }
+
+    fn encode(&self, img: &Chunky, bg: u8) -> Screen {
+        let multi = img.w == W / 2;
+        let mut out = Screen { multi, bg: if multi { bg } else { 0 }, bitmap: Vec::new(), screen: Vec::new(), cram: Vec::new() };
+        for c in 0..1000 {
+            let px = Self::cell(img, c);
+            let near = |p: u8, set: &[u8]| (0..set.len()).min_by(|&a, &b| {
+                self.dist[p as usize][set[a] as usize].total_cmp(&self.dist[p as usize][set[b] as usize])
+            }).expect("a colour") as u8;
+            if multi {
+                let (_, s) = self.choose(&px, Some(bg), 3);
+                let set = [bg, s[0], s[1], s[2]];
+                for row in px.chunks(4) {
+                    out.bitmap.push(row.iter().fold(0, |v, &p| v << 2 | near(p, &set)));
                 }
-            }
-        }
-        let (_, a, b) = best;
-        let bits = std::array::from_fn(|y| (0..8).fold(0, |v, x| v << 1 | (d[y * 8 + x][b] < d[y * 8 + x][a]) as u8));
-        (bits, (b << 4 | a) as u8)
-    }
-
-    fn convert(&self, canvas: &Canvas) -> Hires {
-        self.pixels(&canvas.rgba())
-    }
-
-    /// Som `convert`, men menusidernes lilla baggrund goeres moerk og graa: C64'en har
-    /// ingen moerk lilla, og den roede, den ellers faar, skjuler de roede knapper.
-    fn page(&self, canvas: &Canvas, ground: &[u8]) -> Hires {
-        self.page_rgba(canvas.rgba(), canvas, ground)
-    }
-
-    fn page_rgba(&self, mut rgba: Vec<u8>, canvas: &Canvas, ground: &[u8]) -> Hires {
-        for (i, p) in rgba.chunks_exact_mut(4).enumerate() {
-            if canvas.px.px[i] == ground[i] {
-                let light = (p[0] as u32 * 3 + p[1] as u32 * 6 + p[2] as u32) / 10;
-                let c = C64[if light > 66 { 11 } else if light > 40 { 9 } else { 0 }];
-                p[..3].copy_from_slice(&c);
-            }
-        }
-        self.pixels(&rgba)
-    }
-
-    fn pixels(&self, rgba: &[u8]) -> Hires {
-        let mut out = Hires { bitmap: Vec::with_capacity(8000), screen: Vec::with_capacity(1000) };
-        for cy in 0..H / 8 {
-            for cx in 0..W / 8 {
-                let px = std::array::from_fn(|i| {
-                    let at = ((cy * 8 + i / 8) * W + cx * 8 + i % 8) * 4;
-                    [rgba[at], rgba[at + 1], rgba[at + 2]]
-                });
-                let (bits, colours) = self.cell(&px);
-                out.bitmap.extend(bits);
-                out.screen.push(colours);
+                out.screen.push(s[0] << 4 | s[1]);
+                out.cram.push(s[2]);
+            } else {
+                let (_, s) = self.choose(&px, None, 2);
+                for row in px.chunks(8) {
+                    out.bitmap.push(row.iter().fold(0, |v, &p| v << 1 | (near(p, &s) ^ 1)));
+                }
+                out.screen.push(s[0] << 4 | s[1]);
+                out.cram.push(0);
             }
         }
         out
+    }
+
+    /// Farven paa hvert punkt, som skaermen viser det (i billedets egen bredde).
+    fn shown(s: &Screen) -> Chunky {
+        let w = if s.multi { W / 2 } else { W };
+        let px = (0..w * H).map(|i| {
+            let (x, y) = (i % w, i / w);
+            let cw = w / 40;
+            let c = y / 8 * 40 + x / cw;
+            let byte = s.bitmap[c * 8 + y % 8];
+            if s.multi {
+                [s.bg, s.screen[c] >> 4, s.screen[c] & 15, s.cram[c]][(byte >> (6 - x % 4 * 2) & 3) as usize]
+            } else if byte >> (7 - x % 8) & 1 == 1 {
+                s.screen[c] >> 4
+            } else {
+                s.screen[c] & 15
+            }
+        }).collect();
+        Chunky { w, px }
     }
 }
 
@@ -166,59 +349,76 @@ impl Rect {
 }
 
 /// De celler, hvor `b` afviger fra `a`.
-fn changed(a: &Hires, b: &Hires) -> Rect {
-    (0..1000).filter(|&c| a.screen[c] != b.screen[c] || a.bitmap[c * 8..][..8] != b.bitmap[c * 8..][..8])
+fn changed(a: &Screen, b: &Screen) -> Rect {
+    (0..1000).filter(|&c| a.screen[c] != b.screen[c] || a.cram[c] != b.cram[c] || a.bitmap[c * 8..][..8] != b.bitmap[c * 8..][..8])
         .fold(Rect::default(), |r, c| r.union(Rect { x: c % 40, y: c / 40, w: 1, h: 1 }))
 }
 
-/// En lap: x, y, bredde, hoejde, bitmap raekke for raekke, skaermfarver.
-fn patch(from: &Hires, r: Rect) -> Vec<u8> {
+/// En lap: x, y, bredde, hoejde, bitmap raekke for raekke, skaermfarver, farveram.
+fn patch(from: &Screen, r: Rect) -> Vec<u8> {
     let mut out = vec![r.x as u8, r.y as u8, r.w as u8, r.h as u8];
     for y in r.y..r.y + r.h {
         out.extend(&from.bitmap[(y * 40 + r.x) * 8..][..r.w * 8]);
     }
-    for y in r.y..r.y + r.h {
-        out.extend(&from.screen[y * 40 + r.x..][..r.w]);
+    for part in [&from.screen, &from.cram] {
+        for y in r.y..r.y + r.h {
+            out.extend(&part[y * 40 + r.x..][..r.w]);
+        }
     }
     out
 }
 
-fn apply(to: &mut Hires, p: &[u8]) {
+fn apply(to: &mut Screen, p: &[u8]) {
     let [x, y, w, h] = [p[0], p[1], p[2], p[3]].map(usize::from);
     for r in 0..h {
         to.bitmap[((y + r) * 40 + x) * 8..][..w * 8].copy_from_slice(&p[4 + r * w * 8..][..w * 8]);
         to.screen[(y + r) * 40 + x..][..w].copy_from_slice(&p[4 + w * h * 8 + r * w..][..w]);
+        to.cram[(y + r) * 40 + x..][..w].copy_from_slice(&p[4 + w * h * 9 + r * w..][..w]);
     }
 }
 
-fn whole(h: &Hires) -> Vec<u8> {
-    [&h.bitmap[..], &h.screen[..]].concat()
+/// Et helt billede: bitmap, skaermfarver, farveram, baggrund og $D016.
+fn whole(s: &Screen) -> Vec<u8> {
+    [&s.bitmap[..], &s.screen, &s.cram, &[s.bg, if s.multi { 0xd8 } else { 0xc8 }]].concat()
 }
 
-/// En strimmel med tekst i panelets skrift paa raekke `row`, midt om kolonne `middle`.
-fn notice(pal: &Palette, art: &Art, (middle, row): (usize, usize), words: &str) -> Vec<u8> {
+/// En strimmel med tekst i panelets skrift fra raekke `row`, midt om kolonne `middle`. I
+/// multicolour er hvert af skriftens punkter to brede og to hoeje, ellers kan det ikke laeses,
+/// saa en linje er hoejst 19 tegn og to tegnceller hoej; `words` deles ved `|`.
+fn notice(pal: &Palette, art: &Art, (multi, bg): (bool, u8), (middle, row): (usize, usize), words: &str) -> Vec<u8> {
+    let lines: Vec<String> = if multi { words.split('|').map(str::to_owned).collect() } else { vec![words.replace('|', " ")] };
+    let chars = lines.iter().map(String::len).max().unwrap_or(0);
+    let cw = if multi { 2 } else { 1 };
+    let w = chars * cw + 2;
+    let x = middle - w / 2;
     // Skriftens bund er den farve, et mellemrum er fyldt med; den og resten af raekken er sort.
     let bottom = art.panel_font[0].px[0];
-    let palette = std::array::from_fn(|i| if i == 0 || i == bottom as usize { 0 } else { 0xddd });
-    let mut c = Canvas { palettes: vec![(0, palette)], ..Default::default() };
-    let x = middle - (words.len() + 2) / 2;
-    // En tom celle paa hver side; skriften har sin egen bund.
-    text::panel(art, &mut c.px, x as i32 * 8 + 8, row as i32 * 8, words.as_bytes());
-    patch(&pal.convert(&c), Rect { x, y: row, w: words.len() + 2, h: 1 })
-}
-
-fn save_png(dir: &str, name: &str, h: &Hires) {
-    let mut out = vec![0u8; 320 * 200 * 3];
-    for y in 0..200 {
-        for x in 0..320 {
-            let cell = y / 8 * 40 + x / 8;
-            let bit = h.bitmap[cell * 8 + y % 8] >> (7 - x % 8) & 1;
-            let c = if bit == 1 { h.screen[cell] >> 4 } else { h.screen[cell] & 15 };
-            out[(y * 320 + x) * 3..][..3].copy_from_slice(&C64[c as usize]);
+    let px = if multi { W / 2 } else { W };
+    let mut img = Chunky { w: px, px: vec![0; px * H] };
+    for (n, line) in lines.iter().enumerate() {
+        let mut c = Canvas::default();
+        text::panel(art, &mut c.px, 0, 0, format!("{line:^chars$}").as_bytes());
+        for y in 0..8 * cw {
+            for i in 0..chars * 8 {
+                let v = c.px.px[y / cw * W + i];
+                if v != bottom && v != 0 {
+                    img.px[((row + n * cw) * 8 + y) * px + (x + 1) * (px / 40) + i] = 15;
+                }
+            }
         }
     }
+    patch(&pal.encode(&img, bg), Rect { x, y: row, w, h: lines.len() * cw })
+}
+
+fn save_png(dir: &str, name: &str, s: &Screen) {
+    let img = Palette::shown(s);
+    let mut out = vec![0u8; W * H * 3];
+    for i in 0..W * H {
+        let (x, y) = (i % W, i / W);
+        out[i * 3..][..3].copy_from_slice(&C64[img.px[y * img.w + x * img.w / W] as usize]);
+    }
     let file = std::fs::File::create(format!("{dir}/{name}.png")).unwrap();
-    let mut e = png::Encoder::new(file, 320, 200);
+    let mut e = png::Encoder::new(file, W as u32, H as u32);
     e.set_color(png::ColorType::Rgb);
     e.write_header().unwrap().write_image_data(&out).unwrap();
 }
@@ -253,36 +453,40 @@ fn main() {
     if let Some(d) = &dir {
         std::fs::create_dir_all(d).unwrap();
     }
-    let pal = Palette { c64: C64.map(lab) };
+    let pal = Palette::new();
     let mut entries: Vec<Vec<u8>> = vec![Vec::new(); ENTRIES];
-    let shot = |name: &str, h: &Hires| {
+    let shot = |name: &str, h: &Screen| {
         if let Some(d) = &dir {
             save_png(d, name, h);
         }
     };
 
     // Hovedmenuen og dens beskeder.
-    let main = pal.convert(&menus::main(&art));
+    let main_img = chunky(&menus::main(&art).rgba(), true);
+    let main = pal.encode(&main_img, pal.background(&main_img));
     shot("main", &main);
     entries[MAIN] = whole(&main);
     // Paa forhaandsvisningen er der plads over banekortet, til hoejre for evnerne.
-    for (i, (at, words)) in [
-        ((20, 16), "OEVEBANERNE ER IKKE MED ENDNU"),
-        ((20, 16), "DER ER INTET GEMT SPIL"),
-        ((20, 16), "SPILLET ER GEMT"),
-        ((20, 16), "DET GEMTE SPIL ER HENTET"),
-        ((29, 7), "INGEN BANEDATA"),
-        ((29, 7), "IKKE SPILBAR ENDNU"),
-        ((20, 16), "KUNNE IKKE GEMME PAA SD/USB"),
+    for (i, (multi, at, words)) in [
+        (true, (20, 13), "OEVEBANERNE ER|IKKE MED ENDNU"),
+        (true, (20, 15), "INTET GEMT SPIL"),
+        (true, (20, 15), "SPILLET ER GEMT"),
+        (true, (20, 15), "SPILLET ER HENTET"),
+        (false, (29, 7), "INGEN BANEDATA"),
+        (false, (29, 7), "IKKE SPILBAR|ENDNU"),
+        (true, (20, 13), "KUNNE IKKE GEMME|PAA SD/USB"),
     ].into_iter().enumerate() {
-        entries[NOTICE + i] = notice(&pal, &art, at, words);
+        entries[NOTICE + i] = notice(&pal, &art, (multi, main.bg), at, words);
     }
 
     // Stammekortet: grunden, og talismanens stykker og navnene som stempler, C64'en laegger paa.
+    // Grunden gemmes, som cellerne viser den, saa C64'en faar det samme, naar den tegner en om.
     let ground_canvas = Map::default().ground(&art);
-    entries[MAP] = whole(&pal.convert(&ground_canvas));
-    let chunky = |c: &Canvas| -> Vec<u8> { c.rgba().chunks_exact(4).map(|p| pal.near([p[0], p[1], p[2]])).collect() };
-    let ground = chunky(&ground_canvas);
+    let ground_img = chunky(&ground_canvas.rgba(), true);
+    let map = pal.encode(&ground_img, pal.background(&ground_img));
+    shot("map", &map);
+    entries[MAP] = whole(&map);
+    let ground = Palette::shown(&map).px;
     entries[MAP_PIXELS] = ground.clone();
 
     // MAP_DATA: farveafstande 16x16, stammen under hver celle og talismanens stempler. Alt er
@@ -292,7 +496,7 @@ fn main() {
     let mut data = Vec::new();
     for a in 0..16 {
         for b in 0..16 {
-            data.push((dist(pal.c64[a], pal.c64[b]).sqrt() * 160.0).min(255.0) as u8);
+            data.push((pal.dist[a][b].sqrt() * 110.0).min(255.0) as u8);
         }
     }
     for cell in 0..1000 {
@@ -300,7 +504,7 @@ fn main() {
     }
     let table = data.len() + (TRIBES * (LEVELS + 1) + TRIBES) * 8;
     let mut pixels: Vec<u8> = Vec::new();
-    // `at` giver farven paa et skaermpunkt, `area` er stemplets x0, y0, x1, y1.
+    // `at` giver farven paa et multicolour-punkt, `area` er stemplets x0, y0, x1, y1 paa skaermen.
     let mut stamp = |tribe: usize, area: [i32; 4], at: &dyn Fn(i32, i32) -> u8| {
         let [x0, y0, x1, y1] = area;
         let (x0, y0, x1, y1) = (x0.max(0) / 8, y0.max(0) / 8, (x1.min(W as i32) + 7) / 8, (y1.min(H as i32) + 7) / 8);
@@ -308,7 +512,7 @@ fn main() {
         data.extend([x0 as u8, y0 as u8, (x1 - x0).max(0) as u8, (y1 - y0).max(0) as u8, off[0], off[1], off[2], tribe as u8]);
         for cy in y0..y1 {
             for cx in x0..x1 {
-                pixels.extend((0..64).map(|i| at(cx * 8 + i % 8, cy * 8 + i / 8)));
+                pixels.extend((0..32).map(|i| at(cx * 4 + i % 4, cy * 8 + i / 4)));
             }
         }
     };
@@ -318,19 +522,19 @@ fn main() {
         for done in 0..=LEVELS {
             let (x, y) = menus::piece_at(&art, i, 50 - 5 * done as i32);
             let (x, y) = (x + f.dx as i32, y + f.dy as i32);
-            stamp(tribe, [x, y, x + f.image.w as i32, y + f.image.h as i32], &|px, py| {
-                let (u, v) = (px - x, py - y);
-                if u < 0 || v < 0 || u >= f.image.w as i32 || v >= f.image.h as i32 {
-                    return 0xff;
-                }
-                // Stykkerne skal kunne ses paa kortet: en gul figur med moerke skygger.
-                match f.image.px[v as usize * f.image.w + u as usize] {
-                    CLEAR => 0xff,
-                    c => {
-                        let [r, g, b] = l2_data::gfx::rgb(art.world.palette[c as usize & 31]);
-                        if (r as u32 * 3 + g as u32 * 6 + b as u32) / 10 > 60 { 7 } else { 0 }
+            stamp(tribe, [x, y, x + f.image.w as i32, y + f.image.h as i32], &|mx, py| {
+                // Multicolour-punktets to skaermpunkter; det foerste, stykket daekker.
+                (mx * 2..mx * 2 + 2).find_map(|px| {
+                    let (u, v) = (px - x, py - y);
+                    if u < 0 || v < 0 || u >= f.image.w as i32 || v >= f.image.h as i32 {
+                        return None;
                     }
-                }
+                    let c = f.image.px[v as usize * f.image.w + u as usize];
+                    (c != CLEAR).then(|| {
+                        let (a, b) = colour(l2_data::gfx::rgb(art.world.palette[c as usize & 31]));
+                        if (mx + py) % 2 == 0 { a } else { b }
+                    })
+                }).unwrap_or(0xff)
             });
         }
     }
@@ -338,15 +542,15 @@ fn main() {
         let p = (0..200).flat_map(|y| (0..320).map(move |x| (x, y))).find(|&p| menus::tribe_at(&art, p) == t).unwrap();
         let mut c = ground_canvas.clone();
         menus::name(&art, &mut c, p);
-        chunky(&c)
+        Palette::shown(&pal.encode(&chunky(&c.rgba(), true), map.bg)).px
     }).collect();
     // Rektanglet, der rummer alle navnene.
-    let marked: Vec<usize> = (0..W * H).filter(|&i| named.iter().any(|n| n[i] != ground[i])).collect();
-    let (x0, x1) = (marked.iter().map(|i| i % W).min().unwrap(), marked.iter().map(|i| i % W).max().unwrap() + 1);
-    let label = [x0 as i32, (marked[0] / W) as i32, x1 as i32, (marked[marked.len() - 1] / W + 1) as i32];
+    let marked: Vec<usize> = (0..W / 2 * H).filter(|&i| named.iter().any(|n| n[i] != ground[i])).collect();
+    let (x0, x1) = (marked.iter().map(|i| i % 160).min().unwrap(), marked.iter().map(|i| i % 160).max().unwrap() + 1);
+    let label = [x0 as i32 * 2, (marked[0] / 160) as i32, x1 as i32 * 2, (marked[marked.len() - 1] / 160 + 1) as i32];
     for (t, n) in named.iter().enumerate() {
         stamp(t, label, &|x, y| {
-            let i = y as usize * W + x as usize;
+            let i = y as usize * 160 + x as usize;
             if n[i] == ground[i] { 0xff } else { n[i] }
         });
     }
@@ -363,8 +567,15 @@ fn main() {
         let a = assets[l.style].get_or_insert_with(|| Arc::new(Assets::load(&src, prog.clone(), l.style).unwrap())).clone();
         let mut sim = Sim::new(a, Arc::new(l), 60);
         sim.total = 0;
-        let render = |results: &Results, sim: &Sim| pal.page(&menus::preview(&art, &card, results, tribe, level, sim, 0), &art.menu_screen.px);
-        let base = render(&Results::default(), &sim);
+        let preview = |results: &Results, sim: &Sim| {
+            let mut c = menus::preview(&art, &card, results, tribe, level, sim, 0);
+            bare_icons(&art, &mut c);
+            c
+        };
+        let draw_page = |results: &Results, sim: &Sim| page(&pal, &preview(results, sim), &art.menu_screen.px);
+        let first = draw_page(&Results::default(), &sim);
+        let render = |results: &Results, sim: &Sim| pal.encode(&draw_page(results, sim), 0);
+        let base = pal.encode(&first, 0);
         entries[PREVIEW + n] = whole(&base);
         let mut rects = Vec::new();
         let mut shown = base.clone();
@@ -372,7 +583,7 @@ fn main() {
             let mut r = Results::default();
             r.levels[tribe][level].1 = medal;
             // Lemmingen paa skamlen faar medaljens farve; ellers forsvinder den i kassen.
-            let mut canvas = menus::preview(&art, &card, &r, tribe, level, &sim, 0);
+            let mut canvas = preview(&r, &sim);
             let mut figure = Image::new(W, H, CLEAR);
             let (x, y, colour) = [(0xa4, 0x48, 8), (0xae, 0x46, 15), (0xa9, 0x42, 7)][i];
             draw(&mut figure, &art.menu, 8, 0, x, y);
@@ -381,14 +592,15 @@ fn main() {
                     *to = CLEAR;
                 }
             }
-            let mut rgba = canvas.rgba();
-            for (p, &v) in rgba.chunks_exact_mut(4).zip(&figure.px) {
-                if v != CLEAR {
-                    p[..3].copy_from_slice(&C64[colour]);
+            let mut img = page(&pal, &canvas, &art.menu_screen.px);
+            let img_w = img.w;
+            let step = W / img_w;
+            for (i, to) in img.px.iter_mut().enumerate() {
+                if (0..step).any(|p| figure.px[i / img_w * W + i % img_w * step + p] != CLEAR) {
+                    *to = colour;
                 }
             }
-            // Baggrunden moerkes som paa resten af siden.
-            let h = pal.page_rgba(rgba, &canvas, &art.menu_screen.px);
+            let h = pal.encode(&img, 0);
             let rect = changed(&base, &h);
             rects.push(rect);
             entries[LEVEL_PATCH + n * 5 + i] = patch(&h, rect);
@@ -418,8 +630,9 @@ fn main() {
     }
 
     // Resultatet: en skaerm pr. kommentar (den afgoer ogsaa medaljen).
-    let result = |o: &Outcome| pal.page(&menus::result(&art, o, 0x14), &art.menu_screen.px);
+    let drawn = |o: &Outcome| page(&pal, &menus::result(&art, o, 0x14), &art.menu_screen.px);
     let outcome = |saved, medal, complete| Outcome { total: 60, saved, gold_loss: 100, medal, complete };
+    let result = |o: &Outcome| pal.encode(&drawn(o), 0);
     let none = result(&outcome(0, Medal::None, false));
     entries[RESULT_NONE] = whole(&none);
     shot("result-none", &none);
@@ -440,7 +653,7 @@ fn main() {
         }
     }
     // Linjen "You saved N Lemmings": samme rektangel for alle tal.
-    let lines: Vec<Hires> = (1..=60).map(|n| result(&outcome(n, Medal::Gold, false))).collect();
+    let lines: Vec<Screen> = (1..=60).map(|n| result(&outcome(n, Medal::Gold, false))).collect();
     let line = lines.iter().fold(Rect::default(), |r, h| r.union(changed(&lines[59], h)));
     for (i, h) in lines.iter().enumerate() {
         entries[SAVED + i] = patch(h, line);
