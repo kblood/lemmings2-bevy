@@ -54,7 +54,9 @@ enter2a:
     cmp #2
     bne 7f
     ldx tick_index
-    lda dir
+    clc
+    lda stale_dx,x
+    adc dir
     sta stale_dx,x
 7:  jmp reverse
 4:  lda #0x2a
