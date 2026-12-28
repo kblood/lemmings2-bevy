@@ -291,23 +291,35 @@ Mangler, fælles først (en evne laves **én** gang og deles):
 | 27 planter | 2 | 2 | outdoor, shadow |
 | 1e skier | 1 | 2 | polar |
 
-## Forslag til deling
+## Deling mellem flere agenter
 
-En agent pr. stamme giver dobbeltarbejde: næsten alle evner bruges af flere
-stammer. Del i stedet efter evnefamilie, så hver agent ejer sine
-`skills/`-filer (grupperingen er skønnet ud fra navnene, ikke koden):
+En agent pr. stamme giver dobbeltarbejde, for næsten alle evner bruges af flere
+stammer. Del efter evnefamilie. Hver gruppe ejer sine `skills/`-filer og sine
+egne nye filer i `lib/` og `common/`, og ingen anden gruppe retter i dem.
 
-1. Først, én agent: fælder/objekter. Derefter eller samtidig: flugt + jumper,
-   og mere plads i kernen.
-2. Byggere: platformer, stacker, filler, gluepourer, sandpourer, planter
-   (kræver stempler, der bygger).
-3. Ødelæggere: bomber/krater, laser, flamethrower, twister.
-4. Skud og kast (efter flugt): bazooker, mortar, archer, spearer, roper, thrower.
-5. Vægge og fart: runner, rockclimber, slider, shimmier, hopper, polevaulter,
-   superlem, jetpack.
-6. Luft (efter flugt): ballooner, parachute, hangglider, icaruswings, carpet.
-7. Vand, is og resten: swimmer, kayaker, surfer, diver, skater, skier, roller,
-   magnoboots, attractor.
+| Gruppe | Evner | Egne fælles filer | Kræver |
+|---|---|---|---|
+| A. Byggere | 22 platformer, 1f stacker, 03 filler, 2f sandpourer, 30 gluepourer, 27 planter | `lib/pour.s`, `common/pourer.s` (link-art 13) | stempler, der tegner: **ejer `asm/terrain.s`** |
+| B. Ødelæggere | 07 bomber, 17 laser, 24 flamethrower, 2e twister | `common/crater.s`, `lib/beam.s` | kun det, der findes |
+| C. Skud og reb | 1a bazooker, 21 mortar, 05 archer, 1b spearer, 10 thrower, 2d roper | `lib/shot.s`, `lib/rope.s` | museinput i paritetsprøven; løbet fra D til 10/1b |
+| D. Fart og vægge | 02 runner, 20 polevaulter, 09 hopper, 2a rockclimber, 29 slider, 2c shimmier | `lib/run.s` (`follow_ground`) | det, der findes |
+| E. Luft | 04 ballooner, 28 parachute, 31 icaruswings, 32 hangglider, 0e carpet, 2b jetpack, 25 superlem | `lib/wind.s` | viften og musen (samme input som C) |
+| F. Vand og resten | 0c swimmer, 0b kayaker, 26 surfer, 23 diver, 1e skier, 0d roller, 19 magnoboots, 06 attractor | `lib/water.s`, `lib/ride.s` | det, der findes |
+| G. Objekter (ingen evner) | gynger (art 14), kontakter (10), flytbare kanoner | `common/swing.s`, `common/objects.s` | ejer `common/objects.s` |
 
-Til sidst en agent pr. et par stammer, der spiller stammens ti baner igennem
-med `paritet.py` og retter det, der kun findes der.
+Filer, som flere får brug for, og hvem der retter dem:
+
+| Fil | Regel |
+|---|---|
+| `asm/*.s`, `asm/*.inc` | én ændring ad gangen, i sin egen commit, som de andre henter med det samme. `terrain.s` ejes af A, `flight.s` ændres kun efter aftale |
+| `test/paritet.py`, `examples/c64-paritet.rs` | museinput laves **først** og af én (C), derefter bruger E det |
+| `ovl.sh`, `ovl.py`, `link.ld` | pladsløsningen ovenfor, af én, før grupperne starter |
+| `tribes/<stamme>/parts` | skal ikke rettes; filnavnet `skills/XX-navn` står der allerede |
+| `STAMMER.md` | hver gruppe retter kun sin egen række |
+
+Rækkefølge: først overlay pr. bane og museinput (én agent), derefter A, B, D, F
+og G samtidig, så C og E. Til sidst en agent pr. et par stammer, der spiller
+stammens ti baner igennem med `paritet.py` og retter det, der kun findes der.
+
+Hver agent i sit eget worktree (fælles byggemappe `c64/build`), og kun én
+`paritet.py` eller `build.sh` ad gangen i det.
