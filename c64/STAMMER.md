@@ -259,8 +259,8 @@ overlayenes assertions skrives af `ovl.py`).
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
 Hver bane har ca. **10100 byte** til sit overlay; resten deles (se
-"Kodestykker"). Programmet har efter `build.sh script` ca. 690 byte til stak og
-ny resident kode (testudgaven ca. 350). Den bløde stak bruges ikke i dag (llvm-mos
+"Kodestykker"). Spillet har ca. 670 byte til stak og ny
+resident kode (`script` ca. 580, testudgaven ca. 370). Den bløde stak bruges ikke i dag (llvm-mos
 giver funktionerne faste pladser); `link.ld` kræver mindst 256 byte.
 
 Regler:
