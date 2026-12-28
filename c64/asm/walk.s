@@ -374,9 +374,11 @@ probe_coords:
 fall_probe:
     ldx tick_index
     lda stale_dx,x
+    ora stale_dy,x
     bne 1f
     jmp probe
-1:  ldy #0
+1:  lda stale_dx,x
+    ldy #0
     cmp #0x80
     bcc 2f
     dey
@@ -467,6 +469,7 @@ load_anim:
     ldx tick_index
     lda #0
     sta stale_dx,x
+    sta stale_dy,x
     lda #<REU_ANIMS
     sta reu_addr
     lda #>REU_ANIMS
@@ -523,7 +526,7 @@ anim_index: .space 1
 anim_buf: .space 16
 /* pr. lemming: klatringens start og den gamle jordpegers forskydning */
 climb_y: .space MAX_LEMS
-.globl stale_dx
+.globl stale_dx, stale_dy, climb_y
 stale_dx: .space MAX_LEMS
 stale_dy: .space MAX_LEMS
 

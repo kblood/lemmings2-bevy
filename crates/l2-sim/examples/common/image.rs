@@ -11,6 +11,9 @@ const PROG: std::ops::Range<u32> = 0x4000..0xd000;
 const REU_PROG: usize = 0x4a000;
 /// De faerdige kast ($2a8c, 16 ord) ligger under PROG.
 const REU_THROWS: usize = 0x53000;
+/// Stangspringerens punktbaner ($386e6, ordtabel og baner) ligger over PROG.
+const PATHS: std::ops::Range<u32> = 0x386e6..0x38e40;
+const REU_PATHS: usize = 0x53100;
 const REU_PARTFRAMES: usize = 0x54800;
 const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
@@ -56,6 +59,9 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     }
     for a in 0..32 {
         reu[REU_THROWS + a] = prog.u8(0x2a8c + a as u32);
+    }
+    for a in PATHS {
+        reu[REU_PATHS + (a - PATHS.start) as usize] = prog.u8(a);
     }
     masks(s, &mut reu);
     pour_rules(s, &mut reu);

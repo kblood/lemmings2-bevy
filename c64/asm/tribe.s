@@ -684,6 +684,7 @@ off_map:
     ge py, level_header+18        /* y >= bund */
 1:  rts
 
+.globl contact
 contact:
     jsr off_map
     bcs lost
