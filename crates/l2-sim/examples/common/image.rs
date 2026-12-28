@@ -21,6 +21,8 @@ const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
 const REU_MASKS: usize = 0x57000;
 const REU_LEVEL: usize = 0x7f060;
+/// Gyngernes tabeller (c64/common/swing.s), se `swing_tables`.
+const REU_SWING: usize = 0x7b200;
 /// Terraenets animation (c64/common/redraw.s), se `terrain_anim`.
 const REU_TERR: usize = 0x7b600;
 
@@ -73,11 +75,23 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     masks(s, &mut reu);
     pour_rules(s, &mut reu);
     part_frames(s, &mut reu);
+    swing_tables(s, &mut reu);
     terrain_anim(s, &mut reu);
     header(s, &mut reu);
     record(s, &mut reu);
     skills::write(s, &mut reu);
     reu
+}
+
+/// Gyngerne: leddenes skridt for vinklen a (to ord paa $2eae + a, lav byte
+/// foerst) og boelgen ($38308, 256 byte) paa +$300.
+fn swing_tables(s: &Sim, reu: &mut [u8]) {
+    for a in (0..0x204).step_by(2) {
+        reu[REU_SWING + a..REU_SWING + a + 2].copy_from_slice(&s.m.w(0x2eae + a as u32).to_le_bytes());
+    }
+    for i in 0..256 {
+        reu[REU_SWING + 0x300 + i] = s.m.b(0x38308 + i as u32);
+    }
 }
 
 /// Objektdele i jorden (objects.rs animate_part og terrain.rs redraw), for

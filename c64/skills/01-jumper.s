@@ -74,9 +74,10 @@ step1:
     bne 4f
     lda fall
     cmp #0x41
-    bcc 9f
+    bcc 8f
 4:  lda #0x41
     jmp enter_state
+8:  jmp (hook_catch)    /* en gynge (common/swing.s) */
 9:  rts
 3:  cmp #0xff
     bne 5f

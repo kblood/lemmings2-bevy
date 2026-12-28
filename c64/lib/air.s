@@ -14,7 +14,7 @@ glide_on:
     bcc 2f
 1:  lda #0x41
     jmp enter_state
-2:  rts
+2:  jmp (hook_catch)    /* en gynge (common/swing.s) */
 
 .globl land_or_turn
 land_or_turn:
