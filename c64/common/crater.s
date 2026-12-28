@@ -1,6 +1,7 @@
-/* Eksplosionen for stammerne (step.rs explode, projectile.rs blast): lunten
- * er braendt, der graves et hul, og alle inden for 48 punkter kastes, ogsaa
- * dem, der er vaek (pc'en goer det). */
+/* Eksplosionen for stammerne (step.rs explode, projectile.rs blast): der
+ * graves et hul, og alle inden for 48 punkter kastes, ogsaa dem, der er vaek
+ * (pc'en goer det). blow_up bruges af bomberen (skills/07) og kaster ogsaa
+ * figuren selv; er lunten braendt (explode), forsvinder den bagefter. */
 .include "layout.inc"
 .include "tribe.inc"
 
@@ -17,6 +18,14 @@ crater_init:
 
 /* Kaldes i burn_tribe med figuren i current og xrec. */
 explode:
+    jsr blow_up
+    inc gone
+    rts
+
+/* Figuren i current og xrec (nr. tick_index) springer; bagefter ligger den der
+ * igen, kastet som de andre. */
+.globl blow_up
+blow_up:
     sec
     lda px
     sbc #11
@@ -80,9 +89,7 @@ explode:
     sta current,y
     dey
     bpl 5b
-    jsr xrec_fetch
-    inc gone
-    rts
+    jmp xrec_fetch
 
 /* C=1, hvis figuren blev kastet. */
 blast:
