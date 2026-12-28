@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Paritet mellem pc (l2-sim) og C64-kernen i VICE for en hvilken som helst bane.
 
-    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f]
+    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus]
 
 BANE er 1-120 (eller stamme:nr, fx circus:4). Tildelingerne vaelges paa pc'en
 (banens evner paa skift, --skills: kun de naevnte af dem), eller laeses af FIL med linjer "trin evne [lemming]".
+Musen styres i FIL med "trin mus x y [taster]" (banens punkter; 1 venstre knap, 2 viften valgt),
+eller flytter sig selv rundt ved figurerne med --mus.
 Melder det foerste trin, der afviger, hvilke lemminger og felter, og hvad
 C64'en mangler. Kraever L2_DATA, llvm-mos, VICE_ROMS og xvfb.
 """
@@ -77,11 +79,15 @@ def vice(d, image, passes, script, dump):
     image = bytearray(image)
     image[0x5C000:0x5C008] = struct.pack("<HHHH", passes, len(script) // 4, dump, 0)
     image[0x5D000:0x5D000 + len(script)] = script
+    # musen og viftens styrke ligger over banebilledet (1 MB REU)
+    image += bytes(0x100000 - len(image))
+    mouse = (d / "mouse.bin").read_bytes()
+    image[0x80000:0x80000 + len(mouse)] = mouse
     reu = d / "run.reu"
     reu.write_bytes(image)
     cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "400000")) + 10_000_000
     env = dict(os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw")
-    sh(["sh", C64 / "test/run.sh", BUILD / "paritet.prg", d / "run.png", str(cycles)], env=env)
+    sh(["sh", C64 / "test/run.sh", BUILD / "paritet.prg", d / "run.png", str(cycles), "1024"], env=env)
     out = reu.read_bytes()
     if out[0x5C006:0x5C008] != b"OK":
         sys.exit(f"{d}: C64-programmet naaede ikke {passes} trin; saet CYCLES_PER_PASS op")
@@ -135,7 +141,11 @@ def run(level, passes, script_file):
     lines_t = [f"  terraenet afviger efter trin {passes}: {ground}"] if ground else []
     objects = object_diff(out, (d / "pc.objects").read_bytes(), image[0x41000:0x41180])
     lines_t += [f"  objekterne afviger efter trin {passes}: {objects}"] if objects else []
-    if first is None and ground:
+    theirs = (d / "pc.fan").read_bytes()
+    wind = next((i for i in range(passes) if out[0x90000 + i] != theirs[i]), None)
+    if wind is not None:
+        lines_t.append(f"  viftens styrke afviger foerst i trin {wind}: pc {theirs[wind]} c64 {out[0x90000 + wind]}")
+    if first is None and (ground or wind is not None):
         return False, "\n".join([f"{head}: sporet stemmer i {passes} trin"] + lines_t + lines)
     if first is None:
         _, _, saved, over = pc[-1].split()[1:]
@@ -175,9 +185,12 @@ def main():
     p.add_argument("--passes", type=int, default=1200)
     p.add_argument("--script")
     p.add_argument("--skills", help="hex, fx 08,0f,1c")
+    p.add_argument("--mus", action="store_true", help="en mus, der selv flytter sig")
     a = p.parse_args()
     if not 1 <= a.passes <= 7000:
         p.error("--passes skal vaere 1-7000")
+    if a.mus:
+        os.environ["PARITET_MUS"] = "1"
     if a.skills:
         os.environ["PARITET_SKILLS"] = a.skills
     build()

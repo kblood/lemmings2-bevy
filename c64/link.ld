@@ -3,14 +3,14 @@
      $0400-$07FF  billedtabel, kernens raekker (.bss.screen0; KERNAL-skaermen bruges ikke)
      $0801-KERN-1 program, data, bss og stak (vokser ned fra KERN)
      KERN-$87FF   kernen under spillet, menuerne udenfor (.kern / .frontov)
-     $8000-$87FF  under spillet: stammens overlay, 3. del
+     $8000-$87FF  under spillet: banens overlay, 3. del
      $8800-$887F  sigtekornet/haanden
      $8880-$8BFF  fremgangen og kernetabeller  (.bss.gap)
      $8C00-$8FFF  skaerm A
-     $9000-$9FFF  stammens overlay, 1. del
+     $9000-$9FFF  banens overlay, 1. del
      $A000-$BF3F  bitmap A
      $C000-$C47F  skaerm B og sigtekornet
-     $C480-$CFFF  stammens overlay, 2. del
+     $C480-$CFFF  banens overlay, 2. del
      $D000-$DFFF  RAM under I/O: bob.s' tabeller og musikkens ring (.bss.bobtab, .bss.mring)
      $E000-$FF3F  bitmap B
    Uden for spillet deles overlayets plads med menuerne ($C500-$C7FF, front.c) og

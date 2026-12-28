@@ -2,7 +2,8 @@
  * hash, antal og mangler for hvert trin til REU'en.
  * REU: $5C000 u16 trin, u16 tildelinger, u16 dumptrin, u16 "faerdig";
  * $5D000 tildelinger {u16 trin, u8 lemming, u8 evne};
- * $60000 spor a 8 byte; $70000 lemmingposter i dumptrinnet og trinnet foer. */
+ * $60000 spor a 8 byte; $70000 lemmingposter i dumptrinnet og trinnet foer;
+ * $80000 musen pr. trin a 8 byte {x, y, taster}; $90000 viftens styrke pr. trin. */
 #include "core.h"
 #include "reu.h"
 
@@ -39,7 +40,11 @@ int main(void)
                 ++next;
             }
         }
+        dma(0x91, &kmouse_x, 0x80000ul + (unsigned long)i * 8, 2);
+        dma(0x91, &kmouse_y, 0x80002ul + (unsigned long)i * 8, 2);
+        dma(0x91, &kmouse_keys, 0x80004ul + (unsigned long)i * 8, 1);
         core_pass(out);
+        dma(0x90, &fan, 0x90000ul + i, 1);
         {
             const unsigned long *s = core_status();
             for (unsigned char j = 0; j < 4; ++j) row[j] = ((const unsigned char *)s)[j];

@@ -8,6 +8,9 @@
  * Ikke flyttet (meldes som F1): 10 kontakt, 13 haelder, 14 gynger. Kanoner,
  * der flyttes med musen (0, 1, 3, 4), og lyden er heller ikke med; animationen
  * aendrer kun billedtaellerne, ikke banens billede. */
+/* trampolinen saetter figuren i jumperens tilstand */
+/* needs: skills/01-jumper */
+/* kun: 1,2,4,5,6,7,8,9,11,12 */
 .include "layout.inc"
 .include "tribe.inc"
 

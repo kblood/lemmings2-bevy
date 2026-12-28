@@ -17,6 +17,9 @@ trin for trin, og samme faste jord.
 - Samme kørsel med 2500 trin: 106 stemmer. Ud over de to: bane 55 og 95, hvor en
   figur fanger en gynge.
 
+Med en mus, der selv flytter sig (`--mus`), stemmer 107 af de 110 ved 800 trin:
+bane 95 fanger da en figur i en gynge allerede i trin 753.
+
 Mange baner får få tildelinger på den måde, og fælder prøves kun, hvor figurerne
 går i dem af sig selv. Tallet siger mest om den fælles kerne.
 
@@ -30,9 +33,10 @@ går i dem af sig selv. Tallet siger mest om den fælles kerne.
 | Is (og skater) | `common/ice.s`, `skills/0a-skater.s` | `surface.rs` `slide` |
 | Markørens `takes()` for stammerne | `view.c` (tabellen `$b104`) | |
 
-Alt i `common/` kommer med i alle stammers overlay (`ovl.sh`). Kontakten, lunten
-og isen kalder overlayet gennem krogene `hook_object`, `hook_explode` og
-`hook_ice`, som `.ovl.init` sætter.
+Filerne i `common/` kommer med i alle banes overlays, eller, med en linje
+`/* kun: 1,2,6 */`, kun på baner med et objektlink af den art (`common/objects.s`
+gør det; den fylder 2,7 KB). Kontakten, lunten og isen kalder overlayet gennem
+krogene `hook_object`, `hook_explode` og `hook_ice`, som `.ovl.init` sætter.
 
 Banebilledet har fået tre ting, som C64'en ikke kan regne ud:
 
@@ -51,11 +55,13 @@ Ikke flyttet:
 1. **Gynger** (link-art 14, `swing.rs`, `catch()`): fanger figurer i luften.
    Banerne med dem melder F1 fra første trin.
 2. **Kontakter** (art 10, én bane) og **hælderen** (art 13, én bane): F1.
-3. **Kanoner, der flyttes med musen** (art 0, 1, 3, 4: `touch_object`), viften og
-   alt andet, der følger musen. Paritetsprøven giver ingen museinput.
+3. **Kanoner, der flyttes med musen** (art 0, 1, 3, 4: `touch_object`), viftens
+   vind og alt andet, der følger musen. Kernen og paritetsprøven har musen (se
+   "Musen"), men ingen kode bruger den endnu.
 4. **Objektanimationens ændring af jorden** (`redraw`, kun i billedudsnittet).
 5. **Spillet selv:** objekterne står stille på skærmen, `HIDDEN` skjuler ikke
-   figuren, og menuen vælger kun Classic. `./build.sh script` åbner alle baner til
+   figuren, menuen vælger kun Classic, og spillet sætter ikke `kmouse_*` eller har
+   en vifteknap. `./build.sh script` åbner alle baner til
    `test/play.py`. Ingen af stammernes evner eller fælder er set i selve spillet.
 
 ## Opbygning
@@ -66,18 +72,26 @@ Ikke flyttet:
 | `asm/walk.s`, `terrain.s`, `core.s` | gang/fald m.m., jord og stempler, Classics trin |
 | `skills/XX-navn.s` | én evne (XX = tilstandsnummeret i hex) |
 | `lib/navn.s` | kode, flere evner deler |
-| `common/navn.s` | kode, der kommer med i alle stammers overlay |
+| `common/navn.s` | kode, der kommer med i alle overlays (eller efter `kun:`) |
 | `asm/flight.s` | flugt: fælles for alle stammer, ligger i kernen |
-| `tribes/<stamme>/parts` | evnerne i stammens baner, fra spildata |
-| `tribes/<stamme>/*.s` | kode, kun den stamme har |
+| `tribes/<stamme>/*.s` | kode, kun den stamme har (ingen endnu) |
 | `ovl/head.s`, `tail.s`, `ovl.sh`, `ovl.py` | bygger overlays |
+| `plads.py`, `anslag.txt` | plads tilbage pr. bane |
 | `link.ld`, `swap.S` | hukommelsesplanen og skiftet mellem kerne og menuer |
 
-`ovl.sh` bygger ét overlay pr. stamme af filerne i `parts`, der findes. Alt
-linkes i én omgang med kernen, så overlayet kalder kernens rutiner direkte.
-`ovl.py` tager koden ud af `.elf`-filen og lægger den i hver banes REU-billede
-på `$3C000` (16 KB). Ved banestart henter `tribe_init` den ind, i op til tre
-dele (se "RAM").
+`ovl.py` bygger ét overlay pr. bane: de `skills/`-filer, der passer til banens
+(højst otte) evner, plus `common/`, stammens egne filer og det, filerne beder om.
+Baner med samme filer deler overlay (ca. 80 forskellige for de 110). En ny fil
+`skills/XX-navn.s` kommer selv med på de rigtige baner; der er ingen lister at
+rette. Banernes evner og objektarter står i `build/levels.skills`, som
+`c64-survey` skriver af spildata (ikke i git), når den mangler eller er ældre
+end programmet. Alt linkes i én omgang med kernen, så overlayet kalder kernens
+rutiner direkte. Overlayet lægges i banens REU-billede på `$3C000` (16 KB), og
+`tribe_init` henter det ind ved banestart, i op til tre dele.
+
+`ovl.py` fordeler selv filerne på de tre områder i RAM. Det mindste, den kan
+flytte, er en sektion i en fil: del meget store filer med
+`.section ".text.navn"`. Skriv **ikke** `.ovl2`/`.ovl3` i nye filer.
 
 Et overlay hører til netop den `.prg`, det blev bygget med (et id tjekkes, F0
 ellers). **Efter `sh build.sh` skal pakken laves igen med `pack.py`.**
@@ -89,7 +103,8 @@ Classic (stamme 0) har sit eget trinforløb i `core.s`. Stammerne bruger
 
 1. Find tilstanden i `states_a.rs`/`states_b.rs` (trinnet) og i `enter.rs`
    `start_state` (indgangen). Læs også, hvilke andre tilstande den går til.
-2. Lav `skills/XX-navn.s`. Navnet skal være det, `parts` bruger.
+2. Lav `skills/XX-navn.s` (XX = evnens nummer i hex; navnet som i tabellen
+   nedenfor).
 3. Skriv en post pr. tilstand:
 
 ```asm
@@ -106,7 +121,8 @@ step1d:
     rts
 ```
 
-4. Kør `python3 c64/test/paritet.py circus:4 --skills 1d`.
+4. Kør `python3 c64/test/paritet.py circus:4 --skills 1d`, og til sidst
+   `c64/test/stammer.sh` og `python3 c64/plads.py --kort`.
 
 Gode forbilleder: `skills/1d-stomper.s` (kortest), `08-scooper.s` (masker og
 pc-tabeller), `0f-clubbasher.s` og `1c-fencer.s` (`lib/digstep.s`).
@@ -116,9 +132,11 @@ Regler:
 - **Ingen `.bss`** i overlayfiler. Variable lægges i `.data` (kopieres ind ved
   banestart og er derfor nulstillet for hver bane). Data pr. lemming skal ligge
   i `xrec` (v26–v2e, hot_x, hot_y, stat), for rutinen deles af alle lemminger.
-- Fælles kode: `/* needs: lib/navn */` i filen.
+- Fælles kode: `/* needs: lib/navn */` i filen. Det gælder også en anden
+  evnes fil: går din kode til en tilstand, der bor i `skills/YY`, så skriv
+  `/* needs: skills/YY-navn */` (banen har ikke nødvendigvis evnen YY).
 - Banestart: `.section ".ovl.init"` + `.word rutine`. Kode hvert trin efter
-  lemmingerne, før stemplerne: `.ovl.tick`.
+  lemmingerne, før stemplerne: `.ovl.tick`. Klik og holdt knap: `.ovl.input`.
 - `prog_fetch` når kun `$4000`–`$CFFF`; tabeller under `$4000` skal med i
   banebilledet for sig, som kastene på `$2a8c`.
 - Ting, pc'en kan, men overlayet ikke kan endnu: `lda #kode; jsr missing`, så
@@ -151,11 +169,31 @@ Ordene er 16 bit; `hot_x`/`hot_y` er fortegnsbytes.
 | `steel_table` (A/X = tabel, Y = antal) | pc `steel()`: A = 1 ved stål |
 | `steel_up` (A = k) | stål i (`t_x`, py − k)? |
 | `prog_fetch` (A/X = adresse, Y = antal) | programmets tabeller `$4000`–`$CFFF` til `prog_buf` (høj byte først) |
+| `kmouse_*`, `fan` | musen og viften (nedenfor) |
 | `cell_fetch`, `liquid` | cellen og væsken i `t_x/t_y` |
 
 Se kommentaren ved hver rutine for, hvad den ødelægger. Kræver en evne noget
 nyt i kernen (nye stempler, der *bygger*, skud, objekter), så lav det i `asm/`
 som en særskilt commit, ikke i et overlay. `queue_stamp` kan i dag kun slette.
+
+## Musen
+
+Kernen har musen som pc'en (`game.rs` `take_input`, uden panelet):
+
+| Variabel (`tribe.s`) | Indhold | pc |
+|---|---|---|
+| `kmouse_x`, `kmouse_y` | musens sted i banens punkter, sat før `core_pass` | `mouse` |
+| `kmouse_keys` | 1 venstre knap holdes, 2 viften er valgt, sat før `core_pass` | `left`, `mode` |
+| `kmouse_held`, `kmouse_click` | knappen; 1 i det trin, den går ned | `held`, `clicked` |
+| `kmouse_px`, `kmouse_py` | stedet i forrige trin (cellen til `touch_object`) | `pointed` |
+| `fan` | viftens styrke 0–8, gælder fra næste trin | `fan` |
+
+Trinnene ser stedet og knappen fra samme trin. Holdes knappen på banen (og
+viften ikke er valgt), kaldes rutinerne i `.ovl.input` efter trin og tildeling;
+`kmouse_click` skiller klik fra hold. Et klik giver ikke en figur en evne; det
+gør spillet med `core_give`. Flere filer kan stå på listen: hver ser selv, om
+klikket er dens. `fan_force` (pc'ens tabel `$1c264`) og vindtabellerne er
+ikke i banebilledet endnu.
 
 ## Paritet
 
@@ -165,26 +203,41 @@ python3 c64/test/paritet.py circus:4                    # banens evner på skift
 python3 c64/test/paritet.py circus:4 --skills 08,0f     # kun disse
 python3 c64/test/paritet.py 34 35 36 --passes 2000      # flere baner på én gang
 python3 c64/test/paritet.py circus:4 --script fil       # linjer: trin evne [lemming]
+python3 c64/test/paritet.py circus:4 --mus              # en mus, der selv flytter sig
+c64/test/stammer.sh                                     # alle 110 (SKILLS, PASSES)
 ```
 
-Melder det første trin, der afviger, felterne for de lemminger, det gælder,
-de seneste tildelinger og hvad C64'en mangler (`core_missing`). Efter sidste
-trin sammenlignes den faste jord og de linkede objektposter også (hashen ser
-ingen af dem). Filer:
-`c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis programmet ikke
-når igennem. Kør ikke to `paritet.py` samtidig i samme worktree (fælles
-byggemappe); giv den i stedet flere baner.
+I et script styres musen med `trin mus x y [taster]` (banens punkter; 1 knap,
+2 vifte), og den bliver stående til næste linje:
 
-Før commit: `sh c64/build.sh test`, `c64/test/m3.sh all`, `c64/test/plan.sh`.
-I et nyt worktree mangler den ignorerede mappe `c64/build` (spildata; må aldrig
-i git). `plan.sh` skriver `reu0-9` om uden grafik: kør `c64-gfx` og `build.sh`
-bagefter.
+```
+50 mus 200 100 2    # viften valgt
+60 mus 200 100 3    # knappen holdes: styrken stiger
+95 mus 300 60 1     # viften fra, klik og hold
+```
+
+Meld de evner, du har flyttet, i `SKILLS`. Melder det første trin, der afviger,
+felterne for de lemminger, det gælder, de seneste tildelinger og hvad C64'en
+mangler (`core_missing`). Efter sidste trin sammenlignes den faste jord og de
+linkede objektposter også (hashen ser ingen af dem), og viftens styrke trin for
+trin. Filer: `c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis
+programmet ikke når igennem. Kør ikke to `paritet.py`, `build.sh` eller `ovl.sh`
+samtidig i samme worktree (fælles byggemappe); giv den i stedet flere baner.
+
+Før commit: `sh c64/build.sh test`, `c64/test/m3.sh all`, `c64/test/plan.sh`,
+`c64/test/blandet.sh`, `c64/test/stammer.sh`.
+
+Et nyt worktree mangler den ignorerede mappe `c64/build` (spildata; må aldrig i
+git). Kopiér den fra hovedudtjekningen (uden at skrive i den), og lav så
+banebillederne forfra: `cargo run --release -p l2-sim --example c64-reu -- 120`
+og `cargo run --release -p l2-sim --example c64-gfx`. `plan.sh` skriver `reu0-9`
+om uden grafik: kør `c64-gfx` og `build.sh` bagefter.
 
 ## RAM
 
 Planen gælder under spillet. `link.ld` har en region til hvert område, så bygget
 fejler, når et område løber fuldt eller rammer et andet (lld og `ASSERT`;
-overlayenes assertions skrives af `ovl.sh`).
+overlayenes assertions skrives af `ovl.py`).
 
 | Område | Under spillet | Uden for spillet |
 |---|---|---|
@@ -192,35 +245,49 @@ overlayenes assertions skrives af `ovl.sh`).
 | `$0400`–`$07FF` | lemmingbilledernes tabel, kernens rækketabeller | KERNAL-skærm (kun fejlbeskeder ved start) |
 | `$0801`–`$5BFF` | program, data, bss og stak (ned fra `KERN` = `$5C00`) | samme |
 | `$5C00`–`$7FFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5C00`–`$87FF`) |
-| `$8000`–`$87FF` | overlay, del 3: 2048 byte (`.ovl3.*`) | menuerne |
+| `$8000`–`$87FF` | overlay, del 3: 2048 byte | menuerne |
 | `$8800`–`$887F` | sigtekorn | hånden |
 | `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
 | `$8C00`–`$8FFF` | skærm A | skærm A |
 | `$9000`–`$9FFF` | overlay, del 1: 4096 byte | banekopien i VICE (`$9E00`), før overlayet hentes |
 | `$A000`–`$BF3F` | bitmap A | bitmap A |
 | `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
-| `$C480`–`$CFFF` | overlay, del 2: 2944 byte (`.ovl2.*`) | kortets buffere (`$C500`–`$C7FF`) |
+| `$C480`–`$CFFF` | overlay, del 2: 2944 byte | kortets buffere (`$C500`–`$C7FF`) |
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
-Hver stamme har **9088 byte** (heraf 2 byte fyld). Fylde nu: 4294–4613 byte, heraf ca. 3200 fælles.
-Del 1 (4096) fyldes automatisk; del 2 har ca. 1490 byte fri og del 3 ca. 310
-(`.ovl2.*`, `.ovl3.*`). Del kode i `lib/`, og læg tabeller i REU'en
-(`prog_fetch`).
+Hver bane har **9085 byte** til sit overlay. I dag bruger de højst ca. 4500.
 
-**Pladsen rækker ikke til de største stammer, som den er delt nu.** Der er ca.
-4500 byte tilbage pr. stamme, og outdoor mangler 24 evner, beach 21; med ca.
-200 byte pr. evne er det 4,2–4,8 KB plus delte biblioteker (skud, løb, vand).
-En bane har højst otte evner, så den oplagte løsning er et overlay pr. bane i
-stedet for pr. stamme (`ovl.sh`, `ovl.py`; prg'en og kernen er uændrede). Det bør
-laves, før den første gruppe nærmer sig grænsen.
+### Plads med de evner, der mangler
+
+`python3 c64/plads.py` (efter `sh c64/ovl.sh`) viser hver bane: det byggede nu,
+anslaget for de manglende evner og biblioteker (`anslag.txt`, ca. 9 byte pr.
+linje i pc'ens kode) og resten. Når en fil findes, tælles den målt i stedet;
+`anslag.txt` skal ikke rettes. Målt 28/12, mindste rest pr. stamme:
+
+| beach | cavelem | circus | egyptian | highland | medieval | outdoor | polar | shadow | space | sports |
+|---|---|---|---|---|---|---|---|---|---|---|
+| −435 | 577 | 168 | 490 | 950 | −750 | 3260 | −1000 | −1791 | 540 | −83 |
+
+105 baner har plads. Fem løber over efter anslaget: 96 (−1791), 89 (−1000), 70
+(−750), 20 (−435) og 118 (−83). Bygget fejler for dem, først når deres sidste
+evner kommer (`ovl.py` siger hvilken bane og fil). Så, i denne rækkefølge:
+
+1. Skriv mindre: `superlem` (bane 89, 96, 20, 118) og `roper` er anslået til
+   1400 og 600 byte og står på næsten alle fem. Læg tabeller i REU'en.
+2. Del `common/objects.s`, så en bane kun får de objektarter, den har (flere
+   filer med hver sin `kun:`-linje). Bane 96 og 70 har objekter.
+3. Sænk `KERN` i `link.ld` til `$5400` og læg `OVL3` på `$7800`, `$1000` byte
+   (`asm/tribe.inc` og `REGIONS` i `ovl.py`): 2048 byte mere til alle baner, men
+   programmet har så kun ca. 950 byte til stak og ny resident kode i stedet for
+   3000. Lav det som en særskilt commit, og meld det.
 
 Fri plads (målt 28/12, `llvm-readelf -S build/l2c64.prg.elf`):
 
 | | byte | til |
 |---|---|---|
-| program, bss og stak | ca. 3100, heraf stakken | ny resident kode og data |
-| kernens område | ca. 500 | det, alle stammer bruger hvert trin |
+| program, bss og stak | ca. 3000, heraf stakken | ny resident kode og data |
+| kernens område | ca. 400 | det, alle stammer bruger hvert trin |
 | menuernes område | ca. 2100 | menuerne |
 | `$DA40`–`$DAFF`, `$DF00`–`$DFFF` | 448 | tabeller (kun med `$01` = `$34`) |
 
@@ -246,8 +313,8 @@ Regler:
 Allerede i kernen: digger 11, climber 12, builder 13, basher 14, miner 15,
 floater 16, exploder 18, blocker 33. Flyttet til overlay: 01, 08, 0a, 0f, 1c, 1d.
 
-Stammens fulde liste står i `tribes/<stamme>/parts`
-(`cargo run -p l2-sim --example c64-survey` regner den ud igen).
+Hver banes evner står i `build/levels.skills`; `c64-survey` uden argument viser
+stammernes fulde lister.
 
 Mangler, fælles først (en evne laves **én** gang og deles):
 
@@ -293,33 +360,64 @@ Mangler, fælles først (en evne laves **én** gang og deles):
 
 ## Deling mellem flere agenter
 
-En agent pr. stamme giver dobbeltarbejde, for næsten alle evner bruges af flere
-stammer. Del efter evnefamilie. Hver gruppe ejer sine `skills/`-filer og sine
-egne nye filer i `lib/` og `common/`, og ingen anden gruppe retter i dem.
+Del efter evnefamilie, ikke efter stamme (næsten alle evner bruges af flere).
+Forudsætningerne (overlay pr. bane, museinput) er lavet. Fire agenter kan arbejde
+samtidig; med tre tager én agent både 3 og 4's evner. Hver ejer sine filer, og
+ingen retter i de andres.
 
-| Gruppe | Evner | Egne fælles filer | Kræver |
-|---|---|---|---|
-| A. Byggere | 22 platformer, 1f stacker, 03 filler, 2f sandpourer, 30 gluepourer, 27 planter | `lib/pour.s`, `common/pourer.s` (link-art 13) | stempler, der tegner: **ejer `asm/terrain.s`** |
-| B. Ødelæggere | 07 bomber, 17 laser, 24 flamethrower, 2e twister | `common/crater.s`, `lib/beam.s` | kun det, der findes |
-| C. Skud og reb | 1a bazooker, 21 mortar, 05 archer, 1b spearer, 10 thrower, 2d roper | `lib/shot.s`, `lib/rope.s` | museinput i paritetsprøven; løbet fra D til 10/1b |
-| D. Fart og vægge | 02 runner, 20 polevaulter, 09 hopper, 2a rockclimber, 29 slider, 2c shimmier | `lib/run.s` (`follow_ground`) | det, der findes |
-| E. Luft | 04 ballooner, 28 parachute, 31 icaruswings, 32 hangglider, 0e carpet, 2b jetpack, 25 superlem | `lib/wind.s` | viften og musen (samme input som C) |
-| F. Vand og resten | 0c swimmer, 0b kayaker, 26 surfer, 23 diver, 1e skier, 0d roller, 19 magnoboots, 06 attractor | `lib/water.s`, `lib/ride.s` | det, der findes |
-| G. Objekter (ingen evner) | gynger (art 14), kontakter (10), flytbare kanoner | `common/swing.s`, `common/objects.s` | ejer `common/objects.s` |
+| Agent | Evner (stammer / baner) | Egne filer ud over `skills/` |
+|---|---|---|
+| 1. Byg og hæld | 22 platformer (11/57), 03 filler (11/38), 1f stacker (9/31), 30 gluepourer (11/22), 2f sandpourer (4/6), 27 planter (2/2); hælderen (art 13) | `lib/pour.s`, `common/pourer.s` (`kun: 13`), **`asm/terrain.s`** (stempler, der tegner) |
+| 2. Skud og ødelæg | 2d roper (11/31), 07 bomber (10/18), 17 laser (10/15), 24 flamethrower (9/15), 1a bazooker (8/13), 2e twister (8/11), 05 archer (6/16), 21 mortar (6/8), 1b spearer (4/5), 10 thrower (2/5) | `lib/shot.s`, `lib/rope.s`, `lib/beam.s`, `common/crater.s` |
+| 3. Fart, vægge og vand | 02 runner (9/32), 06 attractor (11/27), 2a rockclimber (7/14), 09 hopper (7/12), 2c shimmier (6/10), 20 polevaulter (6/10), 29 slider (6/9), 0d roller (6/6), 23 diver (4/5), 0b kayaker (3/5), 0c swimmer (3/3), 19 magnoboots (3/3), 26 surfer (2/2), 1e skier (1/2) | `lib/run.s` (`follow_ground`), `lib/water.s`, `lib/ride.s`, `common/ice.s` |
+| 4. Luft og objekter | 04 ballooner (10/18), 25 superlem (6/11), 2b jetpack (6/7), 28 parachute (4/5), 32 hangglider (4/4), 31 icaruswings (4/4), 0e carpet (3/3); gynger (art 14), kontakter (10), kanoner med musen (0, 1, 3, 4) | `lib/wind.s`, `common/objects.s`, `common/swing.s` (`kun: 14`), `common/cannon.s` |
 
-Filer, som flere får brug for, og hvem der retter dem:
+Afhængigheder:
+
+- 10 thrower og 1b spearer bruger løbet: agent 3 laver `lib/run.s` (og 02 runner)
+  **først** og committer det for sig; agent 2 henter det.
+- Agent 2 og 4 melder sig begge på `.ovl.input`; de deler ingen variabler der.
+- Hælderen er agent 1's, selv om de andre objekter er agent 4's.
+- Kun agent 1 lægger bygge-stempler i kernen. Andre, der skal tegne, henter dem.
+
+Fælles filer, og reglen for dem:
 
 | Fil | Regel |
 |---|---|
-| `asm/*.s`, `asm/*.inc` | én ændring ad gangen, i sin egen commit, som de andre henter med det samme. `terrain.s` ejes af A, `flight.s` ændres kun efter aftale |
-| `test/paritet.py`, `examples/c64-paritet.rs` | museinput laves **først** og af én (C), derefter bruger E det |
-| `ovl.sh`, `ovl.py`, `link.ld` | pladsløsningen ovenfor, af én, før grupperne starter |
-| `tribes/<stamme>/parts` | skal ikke rettes; filnavnet `skills/XX-navn` står der allerede |
-| `STAMMER.md` | hver gruppe retter kun sin egen række |
+| `asm/tribe.s`, `tribe.inc`, `walk.s`, `core.s`, `flight.s`, `core.h` | kun tilføjelser, i en commit uden andet, så de andre kan hente den med det samme. Rør ikke Classics forløb. Kernen har ca. 400 byte tilbage til alle fire |
+| `crates/l2-sim/examples/common/image.rs` | nye tabeller i banebilledet (skud, vind): en egen funktion pr. gruppe og én linje i `build()`. REU: agent 2 `$53100`–`$534FF`, agent 4 `$53500`–`$53BFF`, de andre `$53C00`–`$53FFF`. Lav banebillederne forfra bagefter |
+| `test/paritet.*`, `examples/c64-paritet.rs`, `ovl.py`, `link.ld`, `plads.py`, `anslag.txt` | rettes ikke; meld, hvad der mangler |
+| `test/stammer.sh` | hver agent føjer sine evner til `SKILLS`-listen som det sidste; ved konflikt tages foreningen |
+| `STAMMER.md` | hver agent retter kun sit eget afsnit under "Status pr. agent" |
 
-Rækkefølge: først overlay pr. bane og museinput (én agent), derefter A, B, D, F
-og G samtidig, så C og E. Til sidst en agent pr. et par stammer, der spiller
-stammens ti baner igennem med `paritet.py` og retter det, der kun findes der.
+Fremgangsmåde for hver agent:
 
-Hver agent i sit eget worktree (fælles byggemappe `c64/build`), og kun én
-`paritet.py` eller `build.sh` ad gangen i det.
+1. Eget worktree og egen gren fra denne gren; kopiér `c64/build` og lav
+   banebillederne forfra (se "Paritet").
+2. Én evne ad gangen: skriv den, kør `paritet.py` på en bane, der har den (søg i
+   `c64/build/levels.skills`), med den og de allerede flyttede, og commit, når
+   den stemmer. Brug `--mus` eller et script med `mus`-linjer til evner, der
+   følger musen.
+3. Før aflevering: prøverne under "Paritet" og `plads.py --kort`. Grenene flettes
+   én ad gangen, og prøverne køres efter hver fletning.
+
+Til sidst en agent pr. et par stammer, der spiller stammens ti baner igennem med
+`paritet.py` og retter det, der kun findes der.
+
+### Status pr. agent
+
+#### 1. Byg og hæld
+
+Ikke begyndt.
+
+#### 2. Skud og ødelæg
+
+Ikke begyndt.
+
+#### 3. Fart, vægge og vand
+
+Ikke begyndt.
+
+#### 4. Luft og objekter
+
+Ikke begyndt.

@@ -32,7 +32,7 @@ MOS="$MOS" sh ovl.sh
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne
 # (koer pack.py bagefter), proeveudgaverne faar kun bygningsnummeret
 if [ -z "$1" ]; then
-    MOS="$MOS" python3 ovl.py "$out" $(ls build/reu[0-9]*.reu 2>/dev/null) --bin build/l2ovl.bin
+    MOS="$MOS" python3 ovl.py "$out" $(ls build/reu[0-9]*.reu 2>/dev/null)
 else
     MOS="$MOS" python3 ovl.py "$out"
 fi
