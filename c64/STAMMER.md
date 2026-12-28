@@ -420,7 +420,22 @@ Ikke begyndt.
 
 #### 4. Luft og objekter
 
-Ikke begyndt.
+Flyttet: 04, 25, 2b, 28, 32, 31, 0e, og vinden i surferen (26) og twisteren
+(2e). `lib/wind.s` (kraften i et punkt og `wind_push`), `lib/drift.s` (maal,
+`height`, `drift`), `lib/move.s`; tabellerne paa REU `$53500`-`$538FF`.
+`KERN` er `$5800` (tabellen under "RAM"), for bane 96 loeb over.
+
+Paa stammebaner med `--mus` stemmer alle syv; surferen med et script, der
+graver figurer i vandet. `stammer.sh` har 04, 2b, 28, 32, 31, 0e, men ikke 25:
+uden mus staar pc'ens mus paa `scroll + 16` og C64'ens paa (0, 0), saa
+superlemmen flyver forskellige steder hen (9 baner; med mus stemmer de).
+Retningen er at skrive `scroll + 16` i `mouse.bin` i `c64-paritet.rs`, naar der
+ingen mus er.
+
+Mangler: pile og skud prikker ikke hul paa ballonen; superlemmen taeller ikke de
+andres skud blandt de seks pladser; skaerm, ballon og roeg tegnes ikke; spillet
+saetter stadig ikke `kmouse_*` og har ingen vifteknap. Gynger, kontakter og
+kanoner: ikke i denne omgang.
 
 **Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) og tegning af faldende dråber mangler.
 
