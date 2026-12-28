@@ -14,7 +14,7 @@ if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; fi
 # M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
 # kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
 mkdir -p build/asm
-for f in asm/core.s asm/walk.s asm/terrain.s asm/tribe.s asm/reu.s asm/bob.s; do
+for f in asm/core.s asm/walk.s asm/terrain.s asm/tribe.s asm/flight.s asm/reu.s asm/bob.s; do
     "$MOS/bin/mos-c64-clang" -c "$f" -Iasm -o "build/asm/$(basename "$f" .s).o"
 done
 
@@ -28,7 +28,7 @@ done
 MOS="$MOS" sh ovl.sh
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s kernal.s view.c intro/load.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) uci.c build/asm/front.o build/asm/swap.o
+    -o "$out" main.c irq.s kernal.s view.c intro/load.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) uci.c build/asm/front.o build/asm/swap.o
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne
 # (koer pack.py bagefter), proeveudgaverne faar kun bygningsnummeret
 if [ -z "$1" ]; then

@@ -100,6 +100,8 @@ fn main() {
     }
     let terrain: Vec<u8> = (0..5 * PLANE as u32).flat_map(|i| s.planes.read(i).to_le_bytes()).collect();
     std::fs::write(out.join("pc.terrain"), terrain).unwrap();
+    let objects: Vec<u8> = (l2_sim::mem::OBJECTS..l2_sim::mem::LINKS).step_by(2).flat_map(|a| s.m.w(a).to_le_bytes()).collect();
+    std::fs::write(out.join("pc.objects"), objects).unwrap();
     std::fs::write(out.join("pc.txt"), trace).unwrap();
     std::fs::write(out.join("pc.lems"), lems).unwrap();
     std::fs::write(out.join("script.bin"), script).unwrap();

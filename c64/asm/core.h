@@ -29,6 +29,12 @@ extern unsigned char hash_on; /* 1 = compute state hash (parity tests); 0 = skip
 extern unsigned char core_missing;
 #define CORE_NO_OVERLAY 0xf0
 
+/* Banens stamme (0 = Classic). */
+extern unsigned char tribe;
+/* Kan figuren i current (kopi af en post i lems) faa evnen? Tabellen $b104. */
+extern unsigned char current[16];
+unsigned char can_take(unsigned char skill);
+
 /* Lem-record: 100 poster (MAX_LEMS) a 16 byte: X(i16), Y(i16), dir, state, frame. */
 extern unsigned char lems[];
 #endif

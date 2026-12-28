@@ -45,6 +45,23 @@ tribe_init:
     sta core_missing
     sta assigned
     sta tribe
+    /* krogene: overlayet (common/) saetter sine egne ved banestart */
+    ldx #hook_count*2-2
+8:  lda #<no_object
+    sta hooks,x
+    lda #>no_object
+    sta hooks+1,x
+    dex
+    dex
+    bpl 8b
+    lda #<no_ice
+    sta hook_ice
+    lda #>no_ice
+    sta hook_ice+1
+    lda #<no_explode
+    sta hook_explode
+    lda #>no_explode
+    sta hook_explode+1
     dma 0x91, level_header, REU_LEVEL, 20
     ldx #3
 1:  lda level_header,x
@@ -73,6 +90,12 @@ no_header:
     sta map_cols
     lda #24
     sta map_rows
+    /* ingen graenser uden hoved, kun bunden */
+    ldx #7
+1:  lda no_limits,x
+    sta level_header+12,x
+    dex
+    bpl 1b
 
 /* rowlo/rowhi[i] = i * cols*2 (ord -> byte), cellrow[i] = i * cols*16 */
 tables:
@@ -329,6 +352,7 @@ e_float:
     ldx #0
     stx v28
     stx v28+1
+    stx counter         /* float_step's plads i tabellen (pc: v28) */
     jmp load_anim
 /* PC grant(): en permanent evne; afvises, hvis den allerede haves. */
 .globl grant
@@ -539,6 +563,7 @@ liquid:
 1:  lda #0xff
     rts
 /* bit 22-27: cellens laenke */
+.globl cell_link
 cell_link:
     lda cell_buf+3
     and #0x0f
@@ -642,14 +667,20 @@ steel_hit:
     asl
 .endm
 
-contact:
+/* C sat, hvis figuren er ude over banens graenser (PC contact). */
+.globl off_map
+off_map:
     ge level_header+12, px        /* x <= venstre */
-    bcs lost
+    bcs 1f
     ge level_header+14, py        /* y <= top */
-    bcs lost
+    bcs 1f
     ge px, level_header+16        /* x >= hoejre */
-    bcs lost
+    bcs 1f
     ge py, level_header+18        /* y >= bund */
+1:  rts
+
+contact:
+    jsr off_map
     bcs lost
     lda state
     cmp #0x42
@@ -683,8 +714,7 @@ touch_liquid:
     beq to_water
     cmp #2
     bne contact_done
-    lda #MISSING_ICE
-    jmp missing
+    jmp (hook_ice)
 to_exit:
     lda state
     cmp #0x50
@@ -708,7 +738,7 @@ to_water:
 2:  cmp state
     beq contact_done
     jmp enter_state
-/* Faelder og andre objekter: ikke flyttet endnu. */
+/* Faelder og andre objekter (PC: touch_kind): common/objects.s. */
 touch_object:
     lda state
     cmp #0x5f
@@ -717,7 +747,15 @@ touch_object:
     bcc 1f
     cmp #0x81
     bcc contact_done
-1:  lda #MISSING_OBJECT
+1:  jmp (hook_object)
+no_object:
+    lda #MISSING_OBJECT
+    jmp missing
+no_ice:
+    lda #MISSING_ICE
+    jmp missing
+no_explode:
+    lda #MISSING_EXPLODE
     jmp missing
 
 /* Nogle celler virker kun taet paa et af deres punkter ($9aaa). C = virker. */
@@ -853,8 +891,7 @@ burn_tribe:
     bne 1f
     dec fuses,x
     bne 1f
-    lda #MISSING_EXPLODE
-    jmp missing
+    jmp (hook_explode)
 1:  rts
 
 /* xrec for lemming nr. tick_index */
@@ -971,6 +1008,7 @@ level_magic: .ascii "L2RL"
 ovl_magic: .ascii "L2OV"
 part_at: .word OVL1, OVL2, OVL3
 bits: .byte 1,2,4,8,16,32,64,128
+no_limits: .word 0x8000, 0x8000, 0x7fff, 184
 near_of: .byte 0,2,4
 /* faelles indgange: tilstand, trin (0 = lad staa), indgang */
 .macro in id, rout
@@ -987,6 +1025,7 @@ res_enters:
     in 0x16, e_float
     in 0x18, e_explode
     in 0x40, e_fall
+    in 0x41, e_plain
     in 0x42, e_stun
     in 0x50, e_exit
     in 0x5d, e_water
@@ -1029,6 +1068,13 @@ call_vec: .space 2
 enter_vec: .space 2
 .globl step_vec
 step_vec: .space 2
+.equ hook_count, 3
+.balign 2
+.globl hook_object, hook_ice, hook_explode
+hooks:
+hook_object: .space 2
+hook_ice: .space 2
+hook_explode: .space 2
 .globl step_lo, step_hi
 step_lo: .space NSTATES
 step_hi: .space NSTATES

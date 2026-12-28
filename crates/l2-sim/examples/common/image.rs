@@ -9,6 +9,9 @@ use l2_sim::{Assets, Sim, mem::*, terrain::PLANE};
 /// Programmets tabeller, som stammernes kode slaar op i: $4000-$CFFF.
 const PROG: std::ops::Range<u32> = 0x4000..0xd000;
 const REU_PROG: usize = 0x4a000;
+/// De faerdige kast ($2a8c, 16 ord) ligger under PROG.
+const REU_THROWS: usize = 0x53000;
+const REU_PARTFRAMES: usize = 0x54800;
 const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
 const REU_MASKS: usize = 0x57000;
@@ -39,7 +42,8 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     }
     // Indgangene laeses af kernen som ord med lav byte foerst (ovenfor);
     // ANIMS ligesaa.
-    for a in (0..126 * 20).step_by(2) {
+    // NSTATES tilstande (tribe.inc); faelderne og teleporteren ligger over $7d.
+    for a in (0..0x90 * 20).step_by(2) {
         reu[0x7a600 + a..0x7a600 + a + 2].copy_from_slice(&s.m.w(0xb54c + a as u32).to_le_bytes());
     }
     for a in PROG {
@@ -49,7 +53,11 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
         let c = s.cells.get(i).unwrap_or(0);
         reu[REU_CELLS + i * 4..REU_CELLS + i * 4 + 4].copy_from_slice(&c.to_le_bytes());
     }
+    for a in 0..32 {
+        reu[REU_THROWS + a] = prog.u8(0x2a8c + a as u32);
+    }
     masks(s, &mut reu);
+    part_frames(s, &mut reu);
     header(s, &mut reu);
     record(s, &mut reu);
     skills::write(s, &mut reu);
@@ -122,6 +130,26 @@ pub fn header(s: &Sim, reu: &mut [u8]) {
     ]);
     for (i, v) in [lo.0 + 16, lo.1 + 16, hi.0 + 335, hi.1 + 184].into_iter().enumerate() {
         h[12 + i * 2..14 + i * 2].copy_from_slice(&v.to_le_bytes());
+    }
+}
+
+/// Antal billeder i hver objektdels animation (objects.rs part_frames), paa
+/// delens plads (adresse - OBJECTS) / 2; C64'en har ikke stilens animationer.
+fn part_frames(s: &Sim, reu: &mut [u8]) {
+    let mut r = OBJECTS;
+    while s.m.w(r) != 0 {
+        for i in 0..s.m.w(r) as u32 {
+            let p = r + 0x16 + i * 8;
+            let g = s.m.u(p + 4);
+            let n = (g & 0xff) as usize;
+            let len = match (g & 0x2000 != 0, g & 0x4000 != 0) {
+                (true, true) => s.a.common.anims.get(n).map(Vec::len),
+                (true, false) => s.a.style.sprites.anims.get(n).map(Vec::len),
+                _ => s.a.style.anims.get(n).map(|a| a.frames.len()),
+            };
+            reu[REU_PARTFRAMES + ((p - OBJECTS) / 2) as usize] = len.unwrap_or(1) as u8;
+        }
+        r += s.m.u(r + 2) as u32;
     }
 }
 

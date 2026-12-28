@@ -200,6 +200,8 @@ res_states:
     .word block, 0
     .byte 0x40
     .word fall_step, 0
+    .byte 0x41
+    .word step41, 0
     .byte 0x42
     .word stunned, 0
     .byte 0x5d
@@ -246,7 +248,8 @@ step_walk:
     bne walk_probe
     lda flat_page,x
     cmp px+1
-    beq ground
+    bne walk_probe
+    jmp ground
 walk_probe:
     lda py
     sta old_y
@@ -254,7 +257,9 @@ walk_probe:
     sta old_y + 1
     jsr up
     jsr probe
-    beq below
+    bne 1f
+    jmp below
+1:
     lda #4
     sta tries
 higher:
@@ -276,6 +281,10 @@ no_rock:
     lda abilities
     and #8
     beq no_climb
+    /* pc'ens jordpeger bliver staaende, hvor klatringen begyndte */
+    ldx tick_index
+    lda py
+    sta climb_y,x
     lda #0x12
     jmp load_anim
 no_climb:
@@ -361,6 +370,31 @@ probe_coords:
     sta t_y + 1
     rts
 
+/* probe, men med den gamle jordpegers forskydning, naar der er en. */
+fall_probe:
+    ldx tick_index
+    lda stale_dx,x
+    bne 1f
+    jmp probe
+1:  ldy #0
+    cmp #0x80
+    bcc 2f
+    dey
+2:  clc
+    adc px
+    sta t_x
+    tya
+    adc px+1
+    sta t_x+1
+    clc
+    lda stale_dy,x
+    adc py
+    sta t_y
+    lda py+1
+    adc #0
+    sta t_y+1
+    jmp solid_at
+
 fall_step:
     inc frame
     lda frame
@@ -374,7 +408,7 @@ drop:
     inc fall + 1
 drop_pixel:
     jsr down
-    jsr probe
+    jsr fall_probe
     bne land
     dec tries
     bne drop
@@ -429,6 +463,10 @@ enter_walk:
 load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
     sta anim_index
+    /* enhver ny tilstand faar en frisk jordpeger */
+    ldx tick_index
+    lda #0
+    sta stale_dx,x
     lda #<REU_ANIMS
     sta reu_addr
     lda #>REU_ANIMS
@@ -483,6 +521,11 @@ old_y: .space 2
 tries: .space 1
 anim_index: .space 1
 anim_buf: .space 16
+/* pr. lemming: klatringens start og den gamle jordpegers forskydning */
+climb_y: .space MAX_LEMS
+.globl stale_dx
+stale_dx: .space MAX_LEMS
+stale_dy: .space MAX_LEMS
 
 .section ".text.kern", "ax", @progbits
 dig:
@@ -624,8 +667,20 @@ seek_top:
     jsr down
     dec tries
     bne seek_top
+    /* Intet under: faldet bruger den gamle jordpeger (enter.rs, 0x7d).
+     * stale_dx != 0 flytter faldets proever derhen. */
     lda #0x40
-    jmp load_anim
+    jsr load_anim
+    ldx tick_index
+    sec
+    lda #0
+    sbc dir
+    sta stale_dx,x
+    sec
+    lda climb_y,x
+    sbc py
+    sta stale_dy,x
+    rts
 top:
     lda #0x7d
     jmp load_anim
