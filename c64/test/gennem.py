@@ -5,7 +5,8 @@ klikker sig gennem menuer, banestart, resultat, gem, hent, naeste bane og gensta
     python3 test/gennem.py MAPPE [bane] [--klik N] [--intro]
 
 Skaermbillederne kommer i MAPPE; bane er 1-120. --klik giver N evner til tilfaeldige figurer
-paa banen (lang proeve af stakken), --intro begynder med introen.
+paa banen (lang proeve af stakken; de skal kunne overleve saa laenge), --intro begynder med
+introen. Vaelg ikke en stammes sidste bane (10, 20 ...): efter den kommer kortet, ikke naeste bane.
 
 Klik og taster skrives i irq.s' variable gennem VICE's monitor (kun denne maskine), saa
 intet afhaenger af X; reddede lemminger skrives ind i kernens status. Kraever build.sh,
@@ -216,8 +217,6 @@ def main():
             v.click(270, 150)                       # HENT
             time.sleep(3)
             v.shot("10-hentet")
-            stack = v.read(0x0100, 0x90)
-            used = next((i for i, b in enumerate(stack) if b != 0xA5), len(stack))
             stacks("i alt")
         finally:
             os.killpg(v.p.pid, signal.SIGTERM)

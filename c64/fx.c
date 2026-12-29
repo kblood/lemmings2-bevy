@@ -5,7 +5,8 @@
 
    Filen oversaettes uden LTO og ligger i sit eget stykke (link.ld: .fxov),
    der deler adresser med kernen: her maa intet kaldes i kernen (bob_draw
-   ligger i programmet). Det, der skal huskes fra billede til billede, staar i .fxstate (foerst i stykket), som gemmes i REU'en igen. */
+   ligger i programmet). Det, der skal huskes fra billede til billede, staar i
+   .fxstate (foerst i stykket), som gemmes i REU'en igen. */
 #include <stdint.h>
 #include "core.h"
 #include "reu.h"
