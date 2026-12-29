@@ -1,67 +1,77 @@
 //! Amiga-musikken omsat til SID, taget fra modulets noder.
-//!   cargo run --release -- [tune] [ud-mappe] [sekunder]
-//! Kraever L2_DATA. Skriver original.wav, sid.wav (et gaet paa lyden) og tune.sid.
+//!   cargo run --release -- [tune] [ud-mappe] [sekunder]    en melodi som original.wav, sid.wav og tune.sid
+//!   cargo run --release -- reu [../build/music.bin]        det, spillet bruger (music.bin og tunes.bin)
+//!   cargo run --release -- proev [mappe]                   sammenlign filerne med modulerne (MUSIK.md)
+//! Kraever L2_DATA.
+mod instr;
+mod proev;
+use instr::{Instrument, power};
 use l2_data::{STYLES, mmd::{Module, Player}, source::{Source, find_folder}};
-use retro_c64_sound::{Kind, convert, curve::{Curve, Tick, Wave}, heard::{RATE, difference}};
+use retro_c64_sound::{curve::{Curve, Tick, Wave, registers}, heard::{RATE, difference}, sid::{CLOCK, Envelope, FRAME, Regs, play}};
 use std::sync::Arc;
+
 const PAULA: f64 = 3_546_895.0;
+/// Et billede på en PAL-maskine i sekunder: spillet skriver registrene én gang pr. billede.
+const PICTURE: f64 = FRAME as f64 / CLOCK;
+/// Melodien ligger under lydeffekterne (som i retro-c64-sound).
+const TUNES: f32 = 0.6;
 
-/// Samples per period of the basic tone, and how unclear it is (1 = noise).
-fn pitch(s: &[f32]) -> (f64, f32) {
-    let n = s.len().min(8192);
-    let s = &s[..n];
-    let mean = s.iter().sum::<f32>() / n as f32;
-    let s: Vec<f32> = s.iter().map(|v| v - mean).collect();
-    let corr = |lag: usize| {
-        let (mut a, mut b, mut c) = (0.0f32, 0.0f32, 0.0f32);
-        for i in 0..n - lag { a += s[i] * s[i + lag]; b += s[i] * s[i]; c += s[i + lag] * s[i + lag]; }
-        a / (b * c).sqrt().max(1e-9)
-    };
-    let v: Vec<f32> = (0..(n / 2).min(1200)).map(|l| if l < 4 { 1.0 } else { corr(l) }).collect();
-    let from = v.iter().position(|&x| x < 0.3).unwrap_or(4);
-    let best = v[from..].iter().cloned().fold(0.0, f32::max);
-    // The shortest lag that is nearly as good: not an octave too low.
-    let lag = (from.max(1)..v.len() - 1).find(|&l| v[l] > 0.85 * best && v[l] >= v[l - 1] && v[l] >= v[l + 1]).unwrap_or(64);
-    let (a, b, c) = (v[lag - 1], v[lag], v[lag + 1]);
-    let fine = lag as f64 + (0.5 * (a - c) / (a - 2.0 * b + c).min(-1e-6)) as f64;
-    (fine, 1.0 - best)
+/// Hvad en kanal i modulet spiller i et billede.
+#[derive(Clone, Copy)]
+struct Sounding {
+    ins: usize,
+    hz: f64,
+    level: f32,
+    /// Sekunder siden anslaget.
+    age: f64,
+    tick: Tick,
+    /// Den fik en stemme.
+    heard: bool,
 }
+type Played = Vec<[Option<Sounding>; 4]>;
 
-/// The wave of the chip that is most like one period.
-fn shape(s: &[f32], per: f64) -> Wave {
-    let amp = |h: f64| {
-        let n = (per * 8.0) as usize;
-        let n = n.min(s.len());
-        let (mut re, mut im) = (0.0, 0.0);
-        for (i, &v) in s[..n].iter().enumerate() {
-            let a = std::f64::consts::TAU * h * i as f64 / per;
-            re += v as f64 * a.cos();
-            im += v as f64 * a.sin();
-        }
-        re.hypot(im)
-    };
-    let one = amp(1.0).max(1e-9);
-    let (two, three) = (amp(2.0) / one, amp(3.0) / one);
-    if two + three < 0.3 { Wave::Tri } else if two > 0.35 && three > 0.2 { Wave::Saw } else if two > 0.35 { Wave::Pulse(4) } else { Wave::Pulse(8) }
-}
-
-struct Voice { per: f64, noise: bool, wave: Wave, data: Vec<f32>, from: usize }
-
-/// Three curves, one point a picture: the loudest three of the four channels.
-fn written(m: &Arc<Module>, secs: f64) -> Vec<Curve> {
-    let ins: Vec<Option<Voice>> = (0..m.instruments()).map(|i| m.sample(i).map(|(data, from)| {
-        // the looped part, if it is long enough to hold a tone; else the whole
-        let body = if data.len() - from > 64 { data[from..].repeat(8192 / (data.len() - from) + 1) } else { data.clone() };
-        let (per, unclear) = pitch(&body);
-        let noise = unclear > 0.55;
-        Voice { per, noise, wave: if noise { Wave::Noise } else { shape(&body, per) }, data, from }
-    })).collect();
+/// Melodiens længde: alt til og med første gang, den er tilbage, hvor den
+/// gentager sig, og hvor det er (sekunder). Et modul kan have en begyndelse,
+/// der ikke kommer igen (B-kommandoen og et tempo, der er skiftet undervejs).
+fn round(m: &Arc<Module>) -> (f64, f64) {
     let mut p = Player::new(m.clone(), RATE);
-    let (mut t, mut frame) = (0.0, 0.0f64);
+    let (mut t, mut ticks, mut marks) = (0.0, vec![], vec![]);
+    let mut age = [0u32; 4];
+    while p.loops < 3 {
+        let before = p.loops;
+        let (d, ch) = p.step();
+        if p.loops != before { marks.push(ticks.len()); }
+        let state: [_; 4] = std::array::from_fn(|i| ch[i].map(|(n, period, vol, struck)| {
+            age[i] = if struck { 0 } else { age[i] + 1 };
+            (n, period, vol, age[i])
+        }));
+        ticks.push((t, d.to_bits(), state));
+        t += d;
+        assert!(t < 3600.0, "melodien gentager sig ikke");
+    }
+    // den sidste omgang er i ring; gaa baglaens, saa laenge den foerste er ens med den
+    let per = marks[2] - marks[1];
+    let mut k = ticks.len() - per;
+    while k > 0 && (ticks[k - 1].1, ticks[k - 1].2) == (ticks[k - 1 + per].1, ticks[k - 1 + per].2) { k -= 1; }
+    (ticks[k + per].0, ticks[k].0)
+}
+
+fn instruments(m: &Module) -> Vec<Option<Instrument>> {
+    (0..m.instruments()).map(|i| m.sample(i).map(|(data, from)| Instrument::new(data, from))).collect()
+}
+
+/// Modulet billede for billede, og de tre kurver: de tre vigtigste af de fire kanaler.
+fn written(m: &Arc<Module>, ins: &[Option<Instrument>], pictures: usize) -> (Vec<Curve>, Played) {
+    let mut p = Player::new(m.clone(), RATE);
+    let mut t = 0.0;
     let mut now = [None::<(usize, i32, i32, f64)>; 4];
     let mut out: Vec<Curve> = vec![vec![]; 3];
+    let mut log = vec![];
+    // kanalen, der sidst havde stemmen
     let mut held = [usize::MAX; 3];
-    while frame < secs {
+    let mut was = [false; 4];
+    for picture in 0..pictures {
+        let frame = picture as f64 * PICTURE;
         while t <= frame {
             let (d, ch) = p.step();
             for i in 0..4 {
@@ -72,35 +82,48 @@ fn written(m: &Arc<Module>, secs: f64) -> Vec<Curve> {
             }
             t += d;
         }
-        // every channel as a tick, the loudest three are kept
-        let mut ticks: Vec<(usize, Tick)> = (0..4).filter_map(|i| {
+        let mut row: [Option<Sounding>; 4] = std::array::from_fn(|i| {
             let (n, period, vol, age) = now[i]?;
             let v = ins[n].as_ref()?;
             let rate = PAULA / period as f64;
             let at = (age * rate) as usize;
-            let size = if at < v.data.len() || v.from + 64 < v.data.len() {
-                let a = if at < v.data.len() { at } else { v.from };
-                let piece = &v.data[a..(a + (rate / 50.0) as usize + 1).min(v.data.len())];
-                (piece.iter().map(|v| v * v).sum::<f32>() / piece.len().max(1) as f32).sqrt()
-            } else { 0.0 };
-            let level = (size * vol as f32 / 64.0 * 2.0).min(1.0);
-            let hz = if v.noise { (rate / 8.0).min(3900.0) } else { rate / v.per };
-            (level > 0.01).then_some((i, Tick { hz: hz as f32, level, wave: v.wave }))
-        }).collect();
-        for n in now.iter_mut().flatten() { n.3 += 0.02; }
-        ticks.sort_by(|a, b| b.1.level.total_cmp(&a.1.level));
-        ticks.truncate(3);
-        let mut put: [Option<(usize, Tick)>; 3] = [None; 3];
-        ticks.retain(|&(c, tick)| match (0..3).find(|&v| held[v] == c) { Some(v) => { put[v] = Some((c, tick)); false } None => true });
-        for (c, tick) in ticks {
-            if let Some(v) = (0..3).find(|&v| put[v].is_none()) { put[v] = Some((c, tick)); held[v] = c; }
+            let (hz, wave) = v.tone(at, rate, (age / PICTURE).round() as usize);
+            // styrken er den samme for alle bølgeformer
+            let level = (v.level(at, rate) * vol as f32 / 64.0 * 2.0 * 0.577 / power(wave)).min(1.0);
+            (level > 0.01).then_some(Sounding { ins: n, hz, level, age, tick: Tick { hz: hz as f32, level: level * TUNES, wave }, heard: false })
+        });
+        for n in now.iter_mut().flatten() { n.3 += PICTURE; }
+        // de tre, der betyder mest
+        let mut order: Vec<usize> = (0..4).filter(|&i| row[i].is_some()).collect();
+        let weight = |i: usize| {
+            let s = row[i].as_ref().unwrap();
+            let loud = |s: &Sounding| s.level * power(s.tick.wave);
+            // den samme tone på to kanaler behøver kun én stemme
+            let double = (0..4).any(|j| j != i && row[j].as_ref().is_some_and(|o| {
+                s.tick.wave != Wave::Noise && o.tick.wave != Wave::Noise && (o.hz / s.hz - 1.0).abs() < 0.01 && (loud(o), j) > (loud(s), i)
+            }));
+            // et anslag skal høres; og en stemme skifter ikke node uden grund
+            loud(s) * (1.0 + 2.0 * (-s.age / 0.08).exp() as f32) * if was[i] { 1.3 } else { 1.0 } * if double { 0.1 } else { 1.0 }
+        };
+        order.sort_by(|&a, &b| weight(b).total_cmp(&weight(a)));
+        order.truncate(3);
+        let mut put = [None::<usize>; 3];
+        order.retain(|&c| match (0..3).find(|&v| held[v] == c && put[v].is_none()) { Some(v) => { put[v] = Some(c); false } None => true });
+        for c in order {
+            if let Some(v) = (0..3).find(|&v| put[v].is_none()) { put[v] = Some(c); held[v] = c; }
         }
+        was = [false; 4];
         for v in 0..3 {
-            out[v].push(put[v].map_or(Tick::default(), |p| p.1));
+            let tick = match put[v] {
+                Some(c) => { was[c] = true; row[c].as_mut().unwrap().heard = true; row[c].unwrap().tick }
+                // en stemme, der klinger ud, beholder sin tone
+                None => Tick { level: 0.0, ..out[v].last().copied().unwrap_or_default() },
+            };
+            out[v].push(tick);
         }
-        frame += 0.02;
+        log.push(row);
     }
-    out
+    (out, log)
 }
 
 fn wav(path: &str, s: &[f32]) {
@@ -165,68 +188,108 @@ fn sid(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Once round the tune (at most two minutes) as one channel's mix.
-fn mixed(m: &Arc<Module>) -> Vec<f32> {
+/// Melodien fra begyndelsen som én kanals lyd.
+fn mixed(m: &Arc<Module>, secs: f64) -> Vec<f32> {
     let mut p = Player::new(m.clone(), RATE);
-    let mut sound = Vec::new();
-    while p.loops == 0 && sound.len() < RATE as usize * 120 {
-        let [l, r] = p.next_frame();
-        sound.push((l + r) / 2.0);
-    }
-    sound
+    (0..(secs * RATE as f64) as usize).map(|_| { let [l, r] = p.next_frame(); (l + r) / 2.0 }).collect()
 }
 
-/// The registers, 15 bytes a picture.
-fn registers(c: &retro_c64_sound::Converted, frames: usize) -> Vec<u8> {
-    let regs: Vec<_> = c.voices.iter().map(|v| retro_c64_sound::curve::read(&v.concat())).collect();
-    let mut data = Vec::with_capacity(frames * 15);
-    for f in 0..frames {
-        for v in &regs {
-            let r = v.get(f).copied().unwrap_or_default();
-            data.extend([r.freq as u8, (r.freq >> 8) as u8, r.width, r.ctrl, r.rate]);
+/// De tre stemmers registre i hvert billede.
+fn voices(curves: &[Curve]) -> [Vec<Regs>; 3] {
+    let v: Vec<Vec<Regs>> = std::thread::scope(|s| {
+        let work: Vec<_> = curves.iter().map(|c| s.spawn(|| registers(c))).collect();
+        work.into_iter().map(|w| w.join().unwrap()).collect()
+    });
+    v.try_into().unwrap()
+}
+
+/// 15 byte pr. billede.
+fn bytes(voices: &[Vec<Regs>; 3], frames: usize) -> Vec<u8> {
+    (0..frames).flat_map(|f| voices.iter().flat_map(move |v| {
+        let r = v.get(f).copied().unwrap_or_default();
+        [r.freq as u8, (r.freq >> 8) as u8, r.width, r.ctrl, r.rate]
+    }).collect::<Vec<_>>()).collect()
+}
+
+/// En stemmes kurve efter hvert billede, når registrene følger `at`.
+fn follow(e: &mut Envelope, r: Regs) -> u8 {
+    e.gate(r.ctrl & 1 != 0);
+    e.run(FRAME, (r.rate >> 4, r.rate & 15));
+    e.level
+}
+
+/// En melodi, som spillet spiller den: 16 byte pr. billede, og billedet, den
+/// fortsætter fra efter det sidste. `most`: så mange billeder er der plads til.
+fn frames(src: &impl Source, name: &str, most: usize) -> (Vec<u8>, usize) {
+    let m = Arc::new(Module::parse(&src.load(name).unwrap()).unwrap());
+    let (end, from) = round(&m);
+    let n = (end / PICTURE).round() as usize;
+    let first = n - ((end - from) / PICTURE).round() as usize;
+    assert!(n <= most, "{name}: {n} billeder, plads til {most}");
+    // Lidt af næste omgang med: springet lægges dér, hvor stemmernes kurver er
+    // ens de to steder, så intet klikker eller bliver hængende.
+    let more = (most - n).min(500);
+    let (curves, _) = written(&m, &instruments(&m), n + more);
+    let regs = voices(&curves);
+    let mut env = [Envelope::default(); 3];
+    let states: Vec<[Envelope; 3]> = (0..n + more).map(|f| { let now = env; for v in 0..3 { follow(&mut env[v], regs[v][f]); } now }).collect();
+    let (cost, late) = (0..=more).map(|j| {
+        let (mut sum, mut a, mut b) = (0u32, states.get(n + j).copied().unwrap_or(env), states[first + j]);
+        for f in first + j..(first + j + 500).min(n + j) {
+            for v in 0..3 {
+                let r = regs[v][f];
+                sum += follow(&mut a[v], r).abs_diff(follow(&mut b[v], r)) as u32;
+            }
+        }
+        (sum as f32 / 1500.0, j)
+    }).min_by(|a, b| (a.0 + a.1 as f32 * 0.001).total_cmp(&(b.0 + b.1 as f32 * 0.001))).unwrap();
+    let (n, first) = (n + late, first + late);
+    println!("{name}: {:.1} s, gentager fra {:.1} s; {n} billeder, tilbage til {first}; kurverne afviger i snit {cost:.2} af 255 de næste ti sekunder",
+        end, from);
+    (bytes(&regs, n).chunks(15).flat_map(|r| r.iter().copied().chain([0])).collect(), first)
+}
+
+/// Hoved og registre, som de ligger i REU'en: "L2TU", antal billeder, billedet
+/// den gentager fra, og registrene fra +16.
+fn tune(src: &impl Source, name: &str, slot: &mut [u8]) {
+    let (t, first) = frames(src, name, slot.len() / 16 - 1);
+    slot[..4].copy_from_slice(b"L2TU");
+    slot[4..6].copy_from_slice(&((t.len() / 16) as u16).to_le_bytes());
+    slot[6..8].copy_from_slice(&(first as u16).to_le_bytes());
+    slot[16..16 + t.len()].copy_from_slice(&t);
+}
+
+/// Stammernes pladser i `tunes.bin` (2 MB) og i REU'en fra $A00000: tre i hver
+/// 512 KB, så ingen krydser en grænse. Den første er størst (circus er længst).
+/// Samme tal i pack.py, load.c og main.c (tune_slot).
+const SLOTS: [(usize, usize); 3] = [(0, 0x2E000), (0x2E000, 0x29000), (0x57000, 0x29000)];
+const BANK: usize = 0x80000;
+
+/// To filer: `music.bin` (REU $80000, 256 KB) med titlen og på +$20000
+/// slutmelodien, og `tunes.bin` med stammernes tolv.
+fn reu(src: &(impl Source + Sync), out: &str) {
+    let mut area = vec![0u8; 0x40000];
+    let mut tunes = vec![0u8; STYLES.len() / 3 * BANK];
+    let mut work: Vec<(String, &mut [u8])> = ["Maintune", "endtune"].iter().map(|n| n.to_string()).zip(area.chunks_mut(0x20000)).collect();
+    let names: Vec<String> = STYLES.iter().map(|s| format!("{s}/tune")).collect();
+    for (names, bank) in names.chunks(3).zip(tunes.chunks_mut(BANK)) {
+        let mut bank = bank;
+        for (name, (_, size)) in names.iter().zip(SLOTS) {
+            let (slot, rest) = bank.split_at_mut(size);
+            bank = rest;
+            work.push((name.clone(), slot));
         }
     }
-    data
-}
-
-/// One tune as the game plays it: 16 bytes a picture, at most two minutes.
-fn frames(src: &impl Source, name: &str) -> Vec<u8> {
-    let m = Arc::new(Module::parse(&src.load(name).unwrap()).unwrap());
-    let sound = mixed(&m);
-    let secs = sound.len() as f64 / RATE as f64;
-    let c = convert(Kind::Music, sound, Some(written(&m, secs)));
-    let n = ((secs * 50.0) as usize).min(6000);
-    let mut out = vec![0; n * 16];
-    for (f, r) in registers(&c, n).chunks(15).enumerate() {
-        out[f * 16..f * 16 + 15].copy_from_slice(r);
-    }
-    println!("{name}: {secs:.1} s");
-    out
-}
-
-/// Room for a tribe's tune in `tunes.bin` and in the REU.
-const SLOT: usize = 0x18000;
-
-/// Two files. `music.bin`, the area at REU $80000: "L2MU", the two lengths in
-/// pictures, the menu's tune at +$10 and the ending's at +$20000, 256 KB in
-/// all. `tunes.bin`, the twelve tribes' tunes, a slot each: "L2TU", the length
-/// in pictures, and the registers at +16.
-fn reu(src: &impl Source, out: &str) {
-    let mut area = vec![0u8; 0x40000];
-    area[..4].copy_from_slice(b"L2MU");
-    for (i, (name, at)) in [("Maintune", 0x10), ("endtune", 0x20000)].into_iter().enumerate() {
-        let t = frames(src, name);
-        area[at..at + t.len()].copy_from_slice(&t);
-        area[4 + i * 2..6 + i * 2].copy_from_slice(&((t.len() / 16) as u16).to_le_bytes());
-    }
+    // fire ad gangen
+    let work = std::sync::Mutex::new(work);
+    std::thread::scope(|s| for _ in 0..4 {
+        s.spawn(|| loop {
+            let Some((name, slot)) = work.lock().unwrap().pop() else { return };
+            tune(src, &name, slot);
+        });
+    });
+    drop(work);
     std::fs::write(out, area).unwrap();
-    let mut tunes = vec![0u8; STYLES.len() * SLOT];
-    for (style, slot) in STYLES.iter().zip(tunes.chunks_mut(SLOT)) {
-        let t = frames(src, &format!("{style}/tune"));
-        slot[..4].copy_from_slice(b"L2TU");
-        slot[4..6].copy_from_slice(&((t.len() / 16) as u16).to_le_bytes());
-        slot[16..16 + t.len()].copy_from_slice(&t);
-    }
     std::fs::write(std::path::Path::new(out).with_file_name("tunes.bin"), tunes).unwrap();
 }
 
@@ -237,20 +300,21 @@ fn main() {
     if name == "reu" {
         return reu(&src, &args.next().unwrap_or("../build/music.bin".into()));
     }
+    if name == "proev" {
+        return proev::all(&src, &args.next().unwrap_or("../build".into()));
+    }
     let out = args.next().unwrap_or("../build/musik".into());
     let want: usize = args.next().map_or(30, |a| a.parse().expect("sekunder"));
     std::fs::create_dir_all(&out).unwrap();
-    let bytes = src.load(&name).unwrap();
-    let m = Arc::new(Module::parse(&bytes).unwrap());
-    let sound = mixed(&m);
-    let secs = sound.len() as f64 / RATE as f64;
+    let file = src.load(&name).unwrap();
+    let m = Arc::new(Module::parse(&file).unwrap());
+    let (secs, _) = round(&m);
+    let sound = mixed(&m, secs);
     wav(&format!("{out}/original.wav"), &sound);
-    let c = convert(Kind::Music, sound.clone(), Some(written(&m, secs)));
-    let heard = c.listen();
+    let regs = voices(&written(&m, &instruments(&m), (secs / PICTURE) as usize).0);
+    let heard = play([&regs[0], &regs[1], &regs[2]], RATE);
     wav(&format!("{out}/sid.wav"), &heard);
-    // the .sid lies in C64 memory: 15 bytes a picture, so not much over a minute
-    let data = registers(&c, (want * 50).min(3000));
-    std::fs::write(format!("{out}/tune.sid"), sid(&data)).unwrap();
-    println!("{name}: {secs:.1} s, modul {} byte, SID-ordrer {} byte, afstand {:.3}; skrev {out}",
-        bytes.len(), c.bytes(), difference(&sound, &heard));
+    // .sid-filen ligger i C64'ens hukommelse: 15 byte pr. billede, altså knap et minut
+    std::fs::write(format!("{out}/tune.sid"), sid(&bytes(&regs, (want * 50).min(3000)))).unwrap();
+    println!("{name}: {secs:.1} s, modul {} byte, afstand {:.3}; skrev {out}", file.len(), difference(&sound, &heard));
 }

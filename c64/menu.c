@@ -10,7 +10,6 @@ typedef uint16_t u16;
 
 extern volatile u8 spr_on;
 
-uint16_t menu_tunes[2];
 static u8 shown;                /* menuerne er fremme */
 
 static void menu_music(void)
@@ -23,9 +22,7 @@ static void menu_music(void)
             loader_in();
             fetched = (u8)(load_group(G_ENDING) != LOAD_FAILED);
         }
-        tune_at = MUSIC + 0x20000ul;
-    } else tune_at = MUSIC + 0x10ul;
-    tune_len = menu_tunes[t - TITLE];
+    }
     music_start(t);
 }
 

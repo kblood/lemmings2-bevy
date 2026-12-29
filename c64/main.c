@@ -42,14 +42,20 @@ void reu(u8 cmd, const void *c64, u32 addr, u16 len)
 }
 
 /* ---------- musik ---------- */
-/* REU $80000 (build/music.bin): "L2MU", u16 billeder i titel- og slutmelodien;
-   melodierne paa +$10 og +$20000 med 16 byte pr. billede. Stammernes tolv
-   (build/tunes.bin) har hver en plads a $18000 med "L2TU", u16 billeder og
-   registrene fra +16. Pladserne krydser ingen 512 KB-graense. load.c henter
-   dem: titlen ved start, en stammes melodi foer dens foerste bane. menu.c og
-   start.c saetter tune_at og tune_len. */
-u16 tune_len, tune_pos;
-u32 tune_at;
+/* Hver melodi har sin plads i REU'en: "L2TU", u16 billeder, u16 billedet, den
+   fortsaetter fra efter det sidste, og registrene fra +16 med 16 byte pr.
+   billede. Titlen og slutmelodien er build/music.bin, stammernes tolv
+   build/tunes.bin. Pladserne krydser ingen 512 KB-graense. load.c henter dem:
+   titlen ved start, en stammes melodi foer dens foerste bane. */
+/* pladsernes REU-adresser / 256 (ogsaa load.c; musik/src/main.rs: SLOTS) */
+const u16 tune_slot[TRIBES + 2] = {
+    0xA000, 0xA2E0, 0xA570, 0xA800, 0xAAE0, 0xAD70,
+    0xB000, 0xB2E0, 0xB570, 0xB800, 0xBAE0, 0xBD70,
+    0x0800, 0x0A00,
+};
+u16 tune_len;
+static u16 tune_pos, tune_back;
+static u32 tune_at;
 u8 tune = SILENT;
 
 static void music_fill(void)
@@ -64,7 +70,7 @@ static void music_fill(void)
         reu_set(FETCH, mring + (u16)h * 16, tune_at + (u32)tune_pos * 16, (u16)(n * 16));
         reu_transfer_ram();
         tune_pos += n;
-        if (tune_pos >= tune_len) tune_pos = 0;
+        if (tune_pos >= tune_len) tune_pos = tune_back;
         mhead = (u8)((h + n) & 63);
     }
 }
@@ -73,6 +79,17 @@ void music_start(u8 t)
 {
     tune = t;
     tune_pos = 0;
+    tune_len = 0;               /* SILENT, eller melodien mangler */
+    if (t != SILENT) {
+        static u8 head[8];
+        tune_at = (u32)tune_slot[t] << 8;
+        reu(FETCH, head, tune_at, 8);
+        if (!memcmp(head, "L2TU", 4)) {
+            tune_len = *(u16 *)(head + 4);
+            tune_back = *(u16 *)(head + 6);
+        }
+        tune_at += 16;
+    }
     __asm__ volatile("sei");
     mtail = mhead;
     P8(0xD404) = 0; P8(0xD40B) = 0; P8(0xD412) = 0;

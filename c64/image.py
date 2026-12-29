@@ -4,9 +4,8 @@
   0         den valgte bane (build/reu<N>.reu), maerket med sit nummer
   $080000   titel- og slutmelodien (build/music.bin)
   $100000   skaermbillederne (build/front.bin)
-  $500000   stammernes melodier 11 og 12 (build/tunes.bin)
   $5F0000   fremgangen (build/lemmings2.sav, hvis den findes)
-  $B00000   stammernes melodier 1-5, og $B80000: 6-10
+  $A00000   stammernes melodier (build/tunes.bin)
   $C00000   introen med de faste farver (build/intro.bin), kun med --intro
 
   image.py BANE(0-119) UD [--intro]      lav billedet (--intro: spil introen foerst og
@@ -23,9 +22,6 @@ import pack
 build = pathlib.Path(__file__).resolve().parent / "build"
 LEVEL, MUSIC, FRONT, SAVE = 512 * 1024, 0x80000, 0x100000, 0x5F0000
 SIZE = 16 * 1024 * 1024
-SLOT = 0x18000
-# stammernes pladser (main.c: tune_slot)
-TUNES = [a + i * SLOT for a, n in ((0xB00000, 5), (0xB80000, 5), (0x500000, 2)) for i in range(n)]
 sav = build / "lemmings2.sav"
 
 
@@ -41,12 +37,7 @@ def image(level, chosen=True, intro=False):
     put(0, build / f"reu{level}.reu")
     put(MUSIC, build / "music.bin")
     put(FRONT, build / "front.bin")
-    tunes = build / "tunes.bin"
-    if not tunes.exists():
-        sys.exit(f"mangler {tunes} (se MUSIK.md)")
-    data = tunes.read_bytes()
-    for n, at in enumerate(TUNES):
-        out[at:at + SLOT] = data[n * SLOT:(n + 1) * SLOT]
+    put(pack.TUNES_AT, build / "tunes.bin")
     if sav.exists():
         put(SAVE, sav)
     if chosen:

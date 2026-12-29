@@ -35,8 +35,8 @@ to udgaver af de samme data:
 
 | udgave | indhold | bruges |
 |---|---|---|
-| `build/l2data/` | 1859 filer, 21 MB, pakket | VICE; C64 Ultimate uden pakken |
-| `build/l2levels.pak` | én fil, 87 MB, upakket, faste pladser; også banerne i deres egne farver ([GRAFIK.md](GRAFIK.md)) | C64 Ultimate |
+| `build/l2data/` | 1888 filer, 22 MB, pakket | VICE; C64 Ultimate uden pakken |
+| `build/l2levels.pak` | én fil, ca. 98 MB, upakket, faste pladser; også banerne i deres egne farver ([GRAFIK.md](GRAFIK.md)) | C64 Ultimate |
 
 | vej | hvornår | hvordan |
 |---|---|---|
@@ -61,7 +61,7 @@ gruppe og del i hex):
 |---|---|---|
 | `000`-`077` | banerne (hullerne fylder næsten intet i pakket form) | `0x000000` |
 | `100`, `10d` | titelmelodien; slutmelodien, først når den bruges | `0x080000`, `0x0A0000` |
-| `101`-`10c` | stammernes melodier, med banen | `0x500000`, `0xB00000`, `0xB80000` |
+| `101`-`10c` | stammernes melodier, med banen | `0xA00000`-`0xBFFFFF` |
 | `200`+ | `front.bin` i 32 KB-stykker, efterhånden som skærmene vises | `0x100000` |
 | `300`-`302` | introens hoved og lyd, faste farver, egne farver | `0xC00000` |
 
@@ -121,8 +121,8 @@ VICE 3.9 med virtuelle drev, PAL 1 MHz (tid på den efterlignede maskine):
 | hvad | tid |
 |---|---|
 | en bane (ca. 125 KB pakket) | 9,3-10,6 s |
-| stammens melodi (første gang) | 4,2-4,5 s |
-| titelmelodien ved start | 4,5 s |
+| stammens melodi (første gang) | 6,7 s (sports, 170 s lang) |
+| titelmelodien ved start | 4,8 s |
 | menuernes skærme, første gang | 0,3-1,3 s pr. stykke; kortet ca. 8 s i alt |
 | introen, hentet af spillet | 115 s (heraf billederne 111 s) |
 | introen, lagt i REU'en af startprogrammet | 0 s |
@@ -197,18 +197,19 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x080000` | titelmelodien (`music.bin`) |
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
-| `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
 | `0x5E0000`, `0x5E8000` | kernen og menuerne (med deres variable), som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md), "RAM") |
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
 | `0x5D0000` | det, bufferen dækker, mens der hentes |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
-| `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
+| `0xA00000`-`0xBFFFFF` | stammernes tolv melodier (`tunes.bin`, [MUSIK.md](MUSIK.md)): tre i hver 512 KB, på +0, +`0x2E000` og +`0x57000` |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
-`front.c` deler derfor overførsler ved grænserne.
+`front.c` deler derfor overførsler ved grænserne, og melodiernes pladser krydser ingen.
+Der er plads fra slutningen af `front.bin` (omkring `0x461000`) til `0x5AFFFF` (på `0x5B0000`
+ligger prøvernes joysticktabel) og på `0x600000`-`0x9FFFFF`.
 
 Ikke med: øvebanerne, kortets bevægelse (stykkerne flyver ikke ind, og landskabet står stille),
 animationen på resultatet og de danske bogstaver Æ, Ø og Å.

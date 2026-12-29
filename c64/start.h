@@ -24,19 +24,15 @@ uint8_t start_core(uint8_t level, uint8_t total);
 int menu_tick(uint16_t held, uint16_t pressed, uint8_t frames);
 /* Henter banen til REU'en og slukker skaermen. Antal lemminger; 0 = ingen bane. */
 uint8_t menu_load(uint8_t level);
-/* Titel- og slutmelodiens laengde (u16, u16). */
-extern uint16_t menu_tunes[2];
 
 /* ---------- main.c ---------- */
 #define TRIBES 12
 #define TITLE TRIBES            /* melodierne: 0..11 er stammerne */
 #define ENDING (TRIBES + 1)
 #define SILENT 255
-#define MUSIC 0x80000ul
 extern uint8_t tune;            /* den, der spilles */
-extern uint32_t tune_at;        /* REU-adressen og laengden (billeder) */
-extern uint16_t tune_len, tune_pos;
-void music_start(uint8_t t);    /* med tune_at og tune_len sat */
+extern uint16_t tune_len;       /* billeder; 0 = stille */
+void music_start(uint8_t t);    /* melodien skal vaere hentet (load.c); mangler den, er der stille */
 extern uint8_t vic11, vic16;    /* $D011 og $D016 ved start */
 extern uint8_t per_pass;        /* billeder pr. trin */
 extern uint8_t many;            /* startprogrammets antal lemminger (REU $7F052) */

@@ -100,8 +100,6 @@ void boot_menu(void)
     u8 b[8];
     loader_in();
     load_group(G_MUSIC);        /* efter introen, som har sin egen lyd */
-    fetch((u16)b, MUSIC, 8);
-    if (!memcmp(b, "L2MU", 4)) memcpy(menu_tunes, b + 4, 4);
     front_open(-1);
     fetch((u16)b, 0x7f053ul, 2);
     if (b[0] == 0xB5 && b[1] < 120) front_open(b[1]);
@@ -202,22 +200,6 @@ static u8 view_start(void)
     return 1;
 }
 
-/* stammernes melodier: pladsernes REU-adresser / 256 (MUSIK.md) */
-static const u16 tune_slot[TRIBES] = {
-    0xB000, 0xB180, 0xB300, 0xB480, 0xB600,
-    0xB800, 0xB980, 0xBB00, 0xBC80, 0xBE00,
-    0x5000, 0x5180,
-};
-
-static void tribe_tune(u8 t)
-{
-    u8 b[8];
-    tune_at = (u32)tune_slot[t] << 8;
-    fetch((u16)b, tune_at, 8);
-    tune_len = memcmp(b, "L2TU", 4) ? 0 : (u16)(b[4] | (u16)b[5] << 8);
-    tune_at += 16;
-}
-
 uint8_t start_core(uint8_t level, uint8_t total)
 {
     u8 b[2];
@@ -239,6 +221,5 @@ uint8_t start_core(uint8_t level, uint8_t total)
 #endif
     if (!b[0]) core_state[10] = total;
     if (!view_start()) return 0;
-    tribe_tune((u8)(level / 10));
     return 1;
 }
