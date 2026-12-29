@@ -1,29 +1,14 @@
 #!/bin/sh
-# Lydtest (kriterie 68): bygger test/sfx.c, optager SID til WAV med
-# VICE -soundrecdev wav og kræver fire toppe over 500 i optagelsen.
+# Lydprøve: irq.s' lydeffekter og musik i VICE, uden at noget kan høres. Hver
+# skrivning til SID'en (-sounddev dump) skal passe med tabellerne i irq.s, og en
+# optagelse til en fil (-sounddev wav) skal have lyd netop der, hvor der er noget.
 set -eu
-cd "$(dirname "$0")/../.."
-mkdir -p c64/build
-"${MOS:-$HOME/tools/llvm-mos}/bin/mos-c64-clang" -Oz -mlto-zp=96 -T c64/link.ld \
-  -Ic64/asm -Wa,-I"../bevy-retro/c64/run" c64/test/sfx.c c64/sound.s -o c64/build/sfx.prg
-rm -f /tmp/sidtest.wav
-VICE_EXTRA="-sound -soundrecdev wav -soundrecarg /tmp/sidtest.wav" \
-  VICE_ROMS="${VICE_ROMS:-/tmp/c64roms}" sh c64/test/run-snd.sh c64/build/sfx.prg /tmp/sfx.png 20000000 0
-python3 - <<'PY'
-import wave, array
-w = wave.open('/tmp/sidtest.wav', 'rb')
-n = w.getnframes(); sr = w.getframerate()
-a = array.array('h'); a.frombytes(w.readframes(n))
-step = sr // 20
-peaks = [round(i / sr, 2) for i in range(0, min(len(a), step * 60), step)
-         if max(abs(v) for v in a[i:i + step]) > 500]
-# grupper til toppe (50 ms-vinduer)
-groups = 0
-last = -1.0
-for t in peaks:
-    if t - last > 0.04:
-        groups += 1
-    last = t
-print(f"SFX: {groups} toppe i optagelsen: {peaks[:12]}")
-print('PASS' if groups >= 4 else 'FAIL')
-PY
+cd "$(dirname "$0")/.."
+mkdir -p build
+"${MOS:-$HOME/tools/llvm-mos}/bin/mos-c64-clang" -Oz test/sfx.c irq.s -o build/sfx.prg
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+VICE_EXTRA="-sound -sounddev dump -soundarg $T/sid.txt" sh test/run.sh build/sfx.prg "$T/a.png" 20000000 0
+VICE_EXTRA="-sound -sounddev wav -soundarg $T/lyd.wav +warp" sh test/run.sh build/sfx.prg "$T/b.png" 20000000 0
+cp "$T/lyd.wav" build/sfx.wav
+python3 test/sfx.py "$T/sid.txt" "$T/lyd.wav" irq.s

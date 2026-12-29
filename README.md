@@ -135,7 +135,7 @@ Ikke prøvet eller ikke klar endnu (se også loggen i `PLAN-C64.md`):
   for de otte nærmeste gående lemminger; VIC-II multicolour-bitmap-mode (kriterie 63) er
   ikke verificeret — $d011-writes sad ikke i standalone-PRGs under VICE, forensik parkeret
 - lyd: SID-musik og fire lydeffekter verificeret som signal i VICE-WAV-optagelse
-  (`c64/test/run-snd.sh` og `sfx.sh` uden warp)
+  (`c64/test/sfx.sh`)
 - tastatur og joystick port 2 læses via CIA1-matricen; evne-valg (QWERTZ) og giv (mellemrum)
   er verificeret headless via AUTOTEST-injektion; levende tast/joystick-test afventer
   brugerens maskine (C64U `machine input`), fordi SDL/VICE ignorerer syntetiske
