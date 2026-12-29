@@ -92,7 +92,7 @@ run_step:
     jsr load_anim
     lda #1
     sta frame
-    sta xrec+15             /* pc'ens jordpeger er nu noget andet (skills/2a) */
+    sta xrec+15             /* pc'ens jordpeger er nu noget andet (lib/peger) */
     lda #4
     sta v2e
     lda #0

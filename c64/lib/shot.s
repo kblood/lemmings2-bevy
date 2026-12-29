@@ -248,7 +248,7 @@ found:
 /* pc leave: det holdte skud slippes; ellers sigtet (lib/aim). Bevarer Y. */
 .weak leave_aim, leave_ptr
 leave_shot:
-    lda #>leave_ptr         /* skills/2a */
+    lda #>leave_ptr         /* lib/peger */
     beq 3f
     jsr leave_ptr
 3:

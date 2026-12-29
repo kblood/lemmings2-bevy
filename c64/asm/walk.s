@@ -639,6 +639,7 @@ accept:
     jmp load_anim
 
 /* Klatreren løfter sig på de sidste fire billeder. */
+.globl climb
 climb:
     jsr advance_frame
     cmp #4
