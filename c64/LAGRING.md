@@ -205,7 +205,7 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
-| `0x600000`-`0x7FFFFF` | figurernes billeder som lister, lavet første gang de tegnes (`asm/bob.s`) |
+| `0x600000`-`0x7FFFFF` | figurernes billeder som lister, lavet første gang de tegnes; de lange fortsætter fra `0x7C0000` (`asm/bob.s`) |
 | `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 

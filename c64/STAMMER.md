@@ -340,7 +340,8 @@ Mangler overlayet på en Classic-bane, står objekterne bare stille.
 Ved banestart samler `strips()` i `start.c` cellerne i vandrette **striber** på op til 13 celler
 med samme art og samme antal billeder (REU `0x540000`), så en stribe er to overførsler pr. billede
 i stedet for ni pr. celle. Står en del på banens eget billede, gør den intet; ellers mærker den
-sin række, så den hentes igen, når delen vender tilbage.
+sin række, så den hentes igen, når delen vender tilbage. Banestarten bliver op til 1,3 sekund
+længere af det ved 1 MHz (bane 108; bane 13: 0,4).
 
 Billedet står i objektposten (REU `$40000`) eller, for dele, der løber af sig
 selv uden at være linket, som trin modulo antallet af billeder. Pc'en animerer
@@ -385,11 +386,11 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 14323 | **3852**, heraf 256 til stak |
+| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 14407 | **3768**, heraf 256 til stak |
 | kernen, `$5000`–`$7649` | `.kern` | 8365 | **1437**, til den når effekternes variable |
 | effekterne, `$5D9E`–`$77FF` | `.fxov`, `.fxvars` | 6060 + 694 | 3486 |
 | menuerne, `$5000`–`$87FF` | `.frontov` | 10511 | 3825 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 5133 | 1267 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 5138 | 1262 |
 | indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 1017 | 24 + 7 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
@@ -540,7 +541,9 @@ Sådan er det blevet hurtigere:
   liste af de byte, der ikke er tomme (plads, maske, punkter), som gemmes i REU'en på `0x600000`.
   Derefter er en figur én DMA på 88 byte og udrullet kode med 23 cyklusser pr. byte. Listerne gælder,
   når deres første byte er `bob_gen`, som tæller op ved hver bane. Ved udsnittets venstre og højre
-  kant tages de byte, der er udenfor, ud af listen, før den tegnes.
+  kant tages de byte, der er udenfor, ud af listen, før den tegnes. Tætte billeder (brikker i
+  gyngerne, op til 60 byte) fortsætter i en ekstra side fra `0x7C0000`; uden den blev de regnet
+  om hver gang (bane 36: objekterne 27.098 cyklusser mod 14.001 nu, 22.404 før striberne).
 - **Jorden**: kun de tegnrækker, der blev tegnet i sidst (`bob_rows`, ét sæt pr. skærm), hentes igen.
   Flyttes udsnittet, eller graves der, hentes alt.
 - **Objekter**: striber (se "Objekterne på skærmen").
