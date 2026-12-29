@@ -6,7 +6,7 @@
  * $60000 spor a 8 byte; $70000 lemmingposter i dumptrinnet og trinnet foer;
  * $90000 viftens styrke pr. trin;
  * $C0000 cyklusser pr. trin (u32);
- * $A0000 musen og billedets sted pr. trin a 16 byte {x, y, taster, -, vx, vy}. */
+ * $A0000 musen og billedets sted pr. trin a 16 byte {x, y, taster, atombombe, vx, vy}. */
 #include "core.h"
 #include "reu.h"
 
@@ -15,6 +15,8 @@ static unsigned char row[8];
 static unsigned head[4];
 static struct { unsigned pass; unsigned char lemming, skill; } give;
 unsigned char g_minutes;
+static unsigned char nuke;
+extern unsigned char core_state[];
 
 /* CIA2: timer B taeller underloeb af A: 32 bit cyklusser (ogsaa DMA'ens) */
 static unsigned long cycles(void)
@@ -71,6 +73,8 @@ int main(void)
         dma(0x91, &kmouse_x, at, 2);
         dma(0x91, &kmouse_y, at + 2, 2);
         dma(0x91, &kmouse_keys, at + 4, 1);
+        dma(0x91, &nuke, at + 6, 1);
+        if (nuke && !core_state[CORE_NUKE]) core_nuke();
         dma(0x91, &kview_x, at + 8, 2);
         dma(0x91, &kview_y, at + 10, 2);
         spent = cycles();

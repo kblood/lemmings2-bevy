@@ -390,9 +390,13 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         int button = view_button(curx, cury);
         if (button >= 0) {
             if (button == HIT_NUKE) {
-                /* som i originalen skal der to tryk til */
-                if (armed) { sfx = 3; end_level(); return 0; }
-                armed = 100;
+                /* som i originalen skal der to tryk til (pc: 5 trin; her 40 billeder,
+                   dog mindst 10 omgange) */
+                if (armed && core_active && !core_state[CORE_NUKE]) {
+                    core_nuke();
+                    sfx = 3;
+                    armed = 0;
+                } else armed = 40;
             }
             view_press((u8)button);
         } else if (fan_mode) pointer_hit = 1;   /* viften blaeser */
@@ -410,6 +414,8 @@ static u8 control(u16 held, u16 pressed, u8 frames)
     }
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     pointer_held = (u8)((held & IN_FIRE || mouse_held) && cury < 160);
+    /* joysticket skal bruge to omgange til hvert skift: en langsom omgang taeller kun 4 */
+    if (frames > 4) frames = 4;
     armed = (u8)(panel_mode == MODE_NUKE && armed > frames ? armed - frames : 0);
     view_cursor(curx, cury, over);
     return redraw;
@@ -436,7 +442,8 @@ static void turn(void)
         if (!--n || (u8)core_status()[2]) break;
         if (n == 2 && wait < 3) core_state[4] += 2;
     }
-    if (tune_wait && !--tune_wait) music_start(level / 10);
+    /* pc'ens frame_no staar stille efter atombomben */
+    if (tune_wait && !core_state[CORE_NUKE] && !--tune_wait) music_start(level / 10);
 }
 
 static void play(u16 held, u16 pressed, u8 frames)

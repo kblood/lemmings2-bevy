@@ -1,7 +1,8 @@
 //! Pc-siden af c64/test/klik.py: tilfaeldige klik i flokken. `c64-klik BANE TRIN FROE MAPPE`
 //! (bane 0-119) skriver banebilledet, klikkene og figurerne efter hvert trin.
 //! Hvert andet trin klikkes der i naerheden af en figur med en af banens evner; lageret er
-//! fyldt op, undtagen nu og da, hvor det er tomt. Ind imellem spilles der i hurtig fart.
+//! fyldt op, undtagen nu og da, hvor det er tomt. Ind imellem spilles der i hurtig fart, og 200
+//! trin foer slut udloeses atombomben (kun fra 600 trin).
 #[path = "common/image.rs"]
 mod image;
 
@@ -53,11 +54,13 @@ fn main() {
         }
         // Nu og da hurtig fart, til det naeste klik; efter trin 400 lidt laengere ad gangen.
         let quiet = i > 400 && i % 64 >= 24;
-        let click = click && !quiet;
+        let nuke = if passes >= 600 { passes - 200 } else { usize::MAX };
+        let on_nuke = i <= nuke && nuke - i <= 2;
+        let click = click && !quiet && !on_nuke;
         if !click {
             row = [0xff, 99];
         }
-        if s.mode == Mode::Normal && if quiet { i % 2 == 0 } else { i % 8 == 0 } {
+        if !on_nuke && matches!(s.mode, Mode::Normal | Mode::Armed) && if quiet { i % 2 == 0 } else { i % 8 == 0 } {
             input.key = Some(Button::Fast);
         }
         // Billedet flyttes, saa stedet er over panelet.
@@ -68,10 +71,14 @@ fn main() {
         input.view = Some(view);
         input.mouse = (x - view.0 - 16, y - view.1 - 16);
         input.left = click;
-        for v in [x, y, view.0, view.1] {
+        if on_nuke {
+            // to klik paa knappen; det sidste udloeser den i trinnet
+            (input.mouse, input.left) = ((296, 165), nuke - i != 1);
+        }
+        for v in [view.0 + 16 + input.mouse.0, view.1 + 16 + input.mouse.1, view.0, view.1] {
             clicks.extend_from_slice(&v.to_le_bytes());
         }
-        clicks.extend_from_slice(&[row[0], row[1], if click { level.skills[s.slot] as u8 } else { 0 }, if s.mode == Mode::Fast { 3 } else { 1 }, 0, 0, 0, 0]);
+        clicks.extend_from_slice(&[row[0], row[1], if click { level.skills[s.slot] as u8 } else { 0 }, if s.mode == Mode::Fast { 3 } else { 1 }, (i == nuke) as u8, 0, 0, 0]);
         let before = s.counts;
         s.pass(&input);
         let given = s.counts != before;

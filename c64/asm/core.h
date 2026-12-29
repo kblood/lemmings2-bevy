@@ -23,6 +23,11 @@ void core_plan(unsigned char lem_index, unsigned char slot);
 unsigned long *core_status(void);
 
 extern unsigned char core_active;
+/* Udloeser atombomben mellem to trin: ingen flere lukkes ud, og én lemming pr. omgang faar
+   lunten, den foerste straks. Kald den kun, naar core_state[CORE_NUKE] er 0 (kernen taeller
+   den op), og nogen er ude. */
+void core_nuke(void);
+#define CORE_NUKE 17
 extern unsigned char core_fast; /* Skip hash work in headless autoplay. */
 extern unsigned char hash_on; /* 1 = compute state hash (parity tests); 0 = skip. */
 

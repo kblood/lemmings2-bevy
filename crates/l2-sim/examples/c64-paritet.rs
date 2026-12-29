@@ -5,6 +5,7 @@
 //! eller kun dem i PARITET_SKILLS ("08,0f") af dem.
 //! Musen styres med linjer `trin mus x y [taster]`: stedet i banens punkter og
 //! 1 = venstre knap holdes, 2 = viften er valgt; det gaelder til naeste linje.
+//! `trin nuke` dobbeltklikker paa panelets atombombe; andet klik falder i trinnet.
 //! Med PARITET_MUS flytter en mus sig selv rundt ved figurerne.
 #[path = "common/image.rs"]
 mod image;
@@ -62,10 +63,12 @@ fn main() {
         .filter(|w| w[1] == "mus")
         .map(|w| (w[0].parse().unwrap(), w[2].parse().unwrap(), w[3].parse().unwrap(), w.get(4).map_or(0, |v| v.parse().unwrap())))
         .collect();
+    let nuke: Option<usize> = lines.iter().flatten().find(|w| w[1] == "nuke").map(|w| w[0].parse().unwrap());
+    let skill_line = |w: &Vec<String>| w[1] != "mus" && w[1] != "nuke";
     let auto_mouse = std::env::var_os("PARITET_MUS").is_some();
-    let list: Option<Vec<(usize, u16, Option<usize>)>> = lines.as_ref().filter(|l| l.iter().any(|w| w[1] != "mus")).map(|l| {
+    let list: Option<Vec<(usize, u16, Option<usize>)>> = lines.as_ref().filter(|l| l.iter().any(skill_line)).map(|l| {
         l.iter()
-            .filter(|w| w[1] != "mus")
+            .filter(|w| skill_line(w))
             .map(|w| {
                 let skill = u16::from_str_radix(w[1].trim_start_matches("0x"), 16).unwrap();
                 (w[0].parse().unwrap(), skill, w.get(2).map(|v| v.parse().unwrap()))
@@ -114,11 +117,17 @@ fn main() {
             // et klik paa en figur maa ikke give den en evne: det goer spillet selv
             s.counts = [0; 8];
         }
+        if let Some(clicks) = nuke.map(|n| n.wrapping_sub(i)).filter(|d| *d <= 2) {
+            // to klik med et trin imellem
+            (input.mouse, input.left, input.key) = ((296, 165), clicks != 1, None);
+        }
         // Pr. trin 16 byte til C64'en: musens sted i banen, taster og billedets sted.
         // Uden en mus staar pc'ens paa billedets oeverste venstre hjoerne.
         let view = input.view.unwrap_or(s.scroll);
-        let (x, y, keys) = mouse.unwrap_or((view.0 + 16, view.1 + 16, 0));
-        for v in [x, y, keys as i16, 0, view.0, view.1, 0, 0] {
+        // Klik paa panelet naar ikke kernen; den faar atombomben foer naeste trin.
+        let (x, y) = (view.0 + input.mouse.0 + 16, view.1 + input.mouse.1 + 16);
+        let keys = if input.mouse.1 < 160 { mouse.map_or(0, |m| m.2) } else { 0 };
+        for v in [x, y, keys as i16, s.nuke as i16, view.0, view.1, 0, 0] {
             mice.extend_from_slice(&v.to_le_bytes());
         }
         if let Some((skill, lemming)) = wanted {

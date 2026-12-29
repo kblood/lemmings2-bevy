@@ -307,10 +307,10 @@ sammenligner alle figurer med pc'en efter hvert trin:
 python3 c64/test/klik.py 9 41 51 --trin 1200 --froe 3
 ```
 
-Ind imellem spilles der i hurtig fart, så også de tre trin pr. omgang prøves (udlukning, ur og
+200 trin før slut udløses atombomben. Ind imellem spilles der i hurtig fart, så også de tre trin pr. omgang prøves (udlukning, ur og
 alle figurer). Baner, hvor musen også rammer objekter (art 0, 1, 3, 4, 10, 14), egner sig ikke. Kendte
 afvigelser (29/12), som ikke er valget: en Classic-lemming, der sprænger i luften eller i vand,
-kan på pc rammes i ét trin mere (bane 8), og en limhælder får en kilde, hvor pc'ens fire er optaget
+kan på pc rammes i ét trin mere (bane 8), eller, når den falder i vand, slet ikke (bane 9), og en limhælder får en kilde, hvor pc'ens fire er optaget
 (set én gang på bane 12, efter hundredvis af klik).
 
 ## Paritet
@@ -333,6 +333,12 @@ I et script styres musen med `trin mus x y [taster]` (banens punkter; 1 knap,
 60 mus 200 100 3    # knappen holdes: styrken stiger
 95 mus 300 60 1     # viften fra, klik og hold
 ```
+
+Atombomben udløses med `trin nuke` (pc'en får et rigtigt dobbeltklik på
+panelet; tildelingerne i resten af filen, eller banens evner på skift, løber
+videre). Kernen har den i `core_state[CORE_NUKE]` (`core.h`, `nuke_one` i `core.s`):
+0, eller 1 + næste lemming, der skal have lunte. Spillet sætter den til 1 mellem to
+trin; så lukkes ingen flere ud, og banen slutter, når ingen er tilbage.
 
 Meld de evner, du har flyttet, i `SKILLS`. Melder det første trin, der afviger,
 felterne for de lemminger, det gælder, de seneste tildelinger og hvad C64'en

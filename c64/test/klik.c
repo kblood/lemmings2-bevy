@@ -1,7 +1,7 @@
 /* C64-siden af test/klik.py: spiller en bane med klik i flokken gennem spillets egen
  * udpegning (pick.c) og skriver figurerne efter hvert trin.
  * REU: $5C000 u16 trin, u16 "OK"; $80000 klikkene a 16 byte {x, y, billedets sted,
- * plads ($ff = intet klik), lager, evne, trin (3 i hurtig fart)}; $100000 + trin * 2048: {over, givet, levende, reddede, slut,
+ * plads ($ff = intet klik), lager, evne, trin (3 i hurtig fart), atombomben}; $100000 + trin * 2048: {over, givet, levende, reddede, slut,
  * antal, mangler} og fra +16 figurerne (100 a 16) og lunterne (100). */
 #include "core.h"
 #include "reu.h"
@@ -11,7 +11,7 @@
 unsigned char g_minutes;
 extern unsigned char core_state[], fuses[];
 static unsigned long out[2];
-static struct { unsigned x, y, vx, vy; unsigned char slot, left, skill, ticks, pad[4]; } row;
+static struct { unsigned x, y, vx, vy; unsigned char slot, left, skill, ticks, nuke, pad[3]; } row;
 static unsigned char seen[16];
 static unsigned passes;
 
@@ -57,6 +57,7 @@ int main(void)
         turn(row.ticks);
         seen[0] = pick_find(row.x, row.y) != 0;
         seen[1] = row.slot != 0xff && !core_status()[2] && pick_give(row.skill, row.left) == PICK_GIVEN;
+        if (row.nuke && core_active) core_nuke();
         seen[3] = (unsigned char)core_status()[1];
         seen[2] = (unsigned char)(core_state[10] - core_state[8] + core_active + seen[3]);
         seen[4] = (unsigned char)core_status()[2];
