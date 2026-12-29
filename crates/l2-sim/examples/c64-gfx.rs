@@ -18,10 +18,15 @@ mod level_view;
 #[allow(dead_code)]
 #[path = "../../l2-app/src/text.rs"]
 mod text;
+#[path = "common/c64_farver.rs"]
+mod farver;
 use art::Art;
 use canvas::Canvas;
 
 const HEADER: usize = 0x30000;
+/// Evnenavnene i hovedet: 8 a NAME byte (view.c).
+const NAMES: usize = 32;
+const NAME: usize = 14;
 const PANEL_BITMAP: usize = 0x30400;
 const PANEL_SCREEN: usize = 0x30a40;
 const PANEL_COLOUR: usize = 0x30b08;
@@ -237,11 +242,36 @@ fn main() {
             }
         }
         let colours = s.a.style.colours;
-        let px: Vec<[f32; 3]> = img.iter().map(|&v| rgb(colours[v as usize])).collect();
-        let lemming = [1, 2, 3].map(|i| near(rgb(colours[i])) as u8);
-        let (mut mc, bg) = convert(&px, w, h, None, Some(lemming.map(usize::from)));
-        // En figurfarve magen til baggrunden ville ikke kunne ses (skyggestammen).
-        let mut lemming = lemming;
+        if let Some(dir) = &png {
+            println!("bane {n}: pc-farver {}", colours.map(|c| format!("{c:03x}")).join(" "));
+            let out: Vec<u8> = (0..200 * 320).flat_map(|i| {
+                let (x, y) = (i % 320, i / 320);
+                let c = if y < 160 && x < w && y < h { colours[img[y * w + x] as usize] } else { 0 };
+                rgb(c).map(|v| v as u8)
+            }).collect();
+            write_png(&format!("{dir}/pc{n}.png"), &out);
+        }
+        let look = farver::look(n / 10);
+        let px: Vec<[f32; 3]> = match &look {
+            // Stammens egen tabel. De to punkter, der bliver til eet, faar
+            // venstres og hoejres farve to linjer ad gangen, saa intet blandes,
+            // tynde streger overlever, og skakmoenstre beholder begge farver.
+            Some(l) => (0..img.len())
+                .map(|i| {
+                    let v = img[(i & !1) + (i / w >> 1 & 1)];
+                    C64[l.colour(colours[v as usize]) as usize].map(f32::from)
+                })
+                .collect(),
+            None => img.iter().map(|&v| rgb(colours[v as usize])).collect(),
+        };
+        let shared = look.as_ref().map(|l| l.colour(colours[0]) as usize);
+        let mut lemming = match &look {
+            Some(l) => l.lemming,
+            // Uden tabel: hele dragten lyseblaa, ellers pc'ens naermeste farver.
+            None => [14, near(rgb(colours[2])) as u8, near(rgb(colours[3])) as u8],
+        };
+        let (mut mc, bg) = convert(&px, w, h, shared, Some(lemming.map(usize::from)));
+        // En figurfarve magen til baggrunden ville ikke kunne ses.
         if lemming.contains(&(bg as u8)) {
             for (i, c) in lemming.iter_mut().enumerate() {
                 if *c == bg as u8 {
@@ -252,6 +282,13 @@ fn main() {
             }
             mc = convert(&px, w, h, Some(bg), Some(lemming.map(usize::from))).0;
         }
+        // Byggebrikkerne: pc'ens farve 7.
+        let brick = match &look {
+            Some(l) => l.colour(colours[7]),
+            None => near(rgb(colours[7])) as u8,
+        };
+        // De skal kunne ses, ogsaa hvor man bygger ud i det tomme.
+        let brick = if brick == bg as u8 || look.is_some() && brick == 11 { 15 } else { brick };
         assert!(mc.bitmap.len() <= SCREEN - BITMAP);
 
         // Panelet: de nederste 40 linjer af pc'ens skaerm; linjen med tekst
@@ -265,20 +302,28 @@ fn main() {
         let black = C64[bg].map(f32::from);
         let panel: Vec<[f32; 3]> = (160 * 320..200 * 320)
             .map(|i| {
+                // Som banerne: de to punkter blandes ikke. En blanding af blaa
+                // og graa blev til lilla dragter.
+                let i = (i & !1) + (i / 320 >> 1 & 1);
                 let v = canvas.px.px[i];
                 // linje 160-170 er pc'ens tekstlinje, men kun til venstre for knapperne
-                if (i / 320 < 171 && i % 320 < 256) || v == ground { black } else { rgb(pal[v as usize]) }
+                if (i / 320 < 171 && i % 320 < 256) || v == ground {
+                    black
+                } else {
+                    let c = near(rgb(pal[v as usize]));
+                    C64[if c == 4 { 14 } else { c }].map(f32::from)
+                }
             })
             .collect();
         let (pm, _) = convert(&panel, 320, 40, Some(bg), None);
 
-        reu[HEADER..HEADER + 112].fill(0);
+        reu[HEADER..HEADER + NAMES + 8 * NAME].fill(0);
         for (i, &id) in skills.iter().enumerate() {
-            for (j, &c) in art.skill_name(id as usize).iter().take(10).enumerate() {
-                reu[HEADER + 32 + i * 10 + j] = c.to_ascii_uppercase();
+            for (j, &c) in art.skill_name(id as usize).iter().enumerate() {
+                reu[HEADER + NAMES + i * NAME + j] = c.to_ascii_uppercase();
             }
         }
-        println!("bane {n}: evner {}", String::from_utf8_lossy(&reu[HEADER + 32..HEADER + 112]));
+        println!("bane {n}: evner {}", String::from_utf8_lossy(&reu[HEADER + NAMES..HEADER + NAMES + 8 * NAME]).replace('\0', " "));
         // Scrollgraenser i celler, som pc'ens: oeverste venstre hjoerne er scroll + 16.
         let limit = |v: i16, max: usize| ((v as i32 + 16) / 8).clamp(0, max as i32) as u8;
         let (lo, hi) = (s.level.min_scroll, s.level.max_scroll);
@@ -287,7 +332,7 @@ fn main() {
         println!("bane {n}: scroll {lo:?}..{hi:?} -> celler {:?}", &reu[HEADER + 28..HEADER + 32]);
         reu[HEADER..HEADER + 4].copy_from_slice(b"L2GF");
         reu[HEADER + 4..HEADER + 12].copy_from_slice(&[
-            (s.cols * 2) as u8, s.rows as u8, bg as u8, near(rgb(colours[7])) as u8,
+            (s.cols * 2) as u8, s.rows as u8, bg as u8, brick,
             lemming[0], lemming[1], lemming[2], 0,
         ]);
         for i in 0..8 {
@@ -369,12 +414,16 @@ fn main() {
                     }
                 }
             }
-            let file = std::fs::File::create(format!("{dir}/gfx{n}.png")).unwrap();
-            let mut enc = png::Encoder::new(file, 320, 200);
-            enc.set_color(png::ColorType::Rgb);
-            enc.write_header().unwrap().write_image_data(&out).unwrap();
+            write_png(&format!("{dir}/gfx{n}.png"), &out);
         }
     }
+}
+
+/// 320x200 RGB.
+fn write_png(path: &str, rgb: &[u8]) {
+    let mut enc = png::Encoder::new(std::fs::File::create(path).unwrap(), 320, 200);
+    enc.set_color(png::ColorType::Rgb);
+    enc.write_header().unwrap().write_image_data(rgb).unwrap();
 }
 
 /// Tilstandene, som banens kode paa C64 har en rutine til: `.byte 0xNN` med
