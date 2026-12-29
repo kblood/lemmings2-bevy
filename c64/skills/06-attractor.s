@@ -123,7 +123,9 @@ step_next:
     bne 2f
     lda #0
     sta frame
-2:  rts
+2:  lda #2              /* xrec er kun laest */
+    sta xrec_in
+    rts
 
 /* kontakten for en gaaende: C=1: den begyndte at danse */
 music_touch:

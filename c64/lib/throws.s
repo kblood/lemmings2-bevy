@@ -215,7 +215,6 @@ call_spin:
 spin_vec: .word shot_rts
 
 .section ".data.throws", "aw", @progbits
-.balign 2
 .globl ball_vec, spin_vec
 e_state: .byte 0
 e_type: .byte 0

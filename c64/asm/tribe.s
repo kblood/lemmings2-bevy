@@ -974,7 +974,8 @@ tick:
 1:  jsr burn_tribe
     jsr store_record
     lda xrec_in
-    beq 1f
+    lsr                 /* kun 1: hentet og maaske aendret */
+    bcc 1f
     jsr xrec_store
 1:  lda gone
     bne next
@@ -1085,7 +1086,9 @@ xrec_need:
     lda xrec_in
     bne 1f
     jsr xrec_fetch
-1:  pla
+1:  lda #1
+    sta xrec_in
+    pla
     rts
 xrec_fetch:
     lda #1
@@ -1251,7 +1254,8 @@ near: .space 1
 cell_buf: .space 4
 prog_buf: .space 16
 xrec: .space 16
-/* 0: figurens xrec er ikke hentet i dette trin (xrec_need) */
+/* 0: figurens xrec er ikke hentet i dette trin (xrec_need); 1: hentet;
+ * 2: hentet, men trinnet aendrede den ikke, saa den gemmes ikke */
 .globl xrec_in
 xrec_in: .space 1
 /* den sidste tomme celle, hver figur stod i (contact) */

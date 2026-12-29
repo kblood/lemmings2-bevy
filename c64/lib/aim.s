@@ -16,7 +16,6 @@
 
 .section ".data", "aw", @progbits
 .globl rope_vec
-.balign 2
 
 .section ".text.g.sigt.aiminit", "ax", @progbits
 aim_init:
