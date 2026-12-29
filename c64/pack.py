@@ -191,6 +191,8 @@ def jobs():
     # titelmelodien ved start, slutmelodien (anden halvdel) foerst naar den skal bruges
     yield G_MUSIC, MUSIC, music[:0x20000]
     yield G_ENDING, MUSIC + 0x20000, music[0x20000:]
+    if music[:4] != b"L2TU" or music[0x20000:0x20004] != b"L2TU":
+        sys.exit("music.bin er fra foer melodiernes nye format (koer musikken igen, MUSIK.md)")
     tunes = read("tunes.bin", "MUSIK.md")
     if len(tunes) != 4 * BANK:
         sys.exit("tunes.bin har en forkert stoerrelse (koer musikken igen, MUSIK.md)")

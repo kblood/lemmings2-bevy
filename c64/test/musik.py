@@ -95,7 +95,10 @@ with tempfile.TemporaryDirectory() as tmp:
     pathlib.Path(one).write_bytes(image)
     roms = os.environ.get("VICE_ROMS", "/tmp/c64roms")
     machine = ["-kernal", f"{roms}/kernal-901227-03.bin", "-basic", f"{roms}/basic-901226-01.bin",
-               "-chargen", f"{roms}/chargen-901225-01.bin"]
+               "-chargen", f"{roms}/chargen-901225-01.bin",
+               # uden drev 8: den efterlignede 1541 uden diskette faar en sjaelden gang KERNAL til
+               # at vente evigt ($EEA9), naar spillet leder efter sine filer
+               "-drive8type", "0"]
     if folder:                                  # som test/data.py
         data = os.path.join(tmp, "data")
         shutil.copytree(root / "build/l2data", data)

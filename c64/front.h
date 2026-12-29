@@ -22,7 +22,7 @@
 extern uint8_t front_ending;
 
 /* REU-kortet uden for banerne (de har 0-$7FFFF, musikken $80000; stammernes
-   melodier $500000 og $B00000, se main.c) */
+   melodier $A00000-$BFFFFF, se main.c) */
 #define FRONT_DATA  0x100000ul  /* build/front.bin (examples/c64-front.rs) */
 #define FRONT_SAVE  0x5F0000ul  /* fremgangen; lemmings2.sav i datamappen */
 #define FRONT_COLOR 0x5F1000ul  /* farveram til skaerm A og B, 1 KB hver */
