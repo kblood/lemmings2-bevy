@@ -26,7 +26,7 @@ ROOT = C64.parent
 sys.path.insert(0, str(C64))
 import image as reu_image
 
-PRG = C64 / "build/l2c64-tegn.prg"
+PRG = pathlib.Path(os.environ.get("TEGN_PRG", C64 / "build/l2c64-tegn.prg"))
 FRAME = 19656
 AT, TIMES, PICTURES, STEP = 0x5B0000, 0x800000, 0xC00000, 0x2000
 # maerkerne i view.c: (navn, fra, til)
@@ -56,6 +56,7 @@ def run(level, a, out):
         cycles = 30_000_000 + a.passes * a.cyklusser
         env = dict(os.environ, VICE_EXTRA=f"-reuimage {tmp}/run.reu -reuimagerw")
         env.pop("WAYLAND_DISPLAY", None)
+        env.setdefault("VICE_TIMEOUT", "3000")
         subprocess.run(["sh", C64 / "test/run.sh", tmp / "x.prg", tmp / "run.png", str(cycles), "16384"], env=env)
         data = (tmp / "run.reu").read_bytes()
         out.mkdir(parents=True, exist_ok=True)
@@ -144,6 +145,9 @@ def main():
         rows = times(data, a.passes)
         cols = list(zip(*rows))
         print(f"{n:>5} {max(cols[-1]):>4} " + " ".join(f"{sum(c) // len(c):>8}({max(c):>6})" for c in cols[:-1]))
+        if any(data[16 + i * 64 + 41] for i in range(a.passes)):
+            print("      view_pick finder ikke figurerne")
+            ok = False
         if a.png is not None:
             png(data, a.passes, a.hvert, a.png, a.mappe / f"bane{n}-trin{a.png}.png")
         if a.mod:

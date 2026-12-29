@@ -42,6 +42,24 @@ static void tegn_camera(void)
     }
 }
 
+/* finder view_pick en figur, netop naar der er en i naerheden, og er den der? 0 = ja */
+static u8 tegn_pick(u16 x, u8 y)
+{
+    int lx, ly, found = view_pick(x, y, 0x15, &tegn_at[10][2]);
+    u8 i, some = 0, right = 0;
+    const u8 *l = lems;
+    view_origin(&lx, &ly);
+    lx += x;
+    ly += y;
+    for (i = 0; i < core_state[8]; ++i, l += 16) {
+        int dx = lx - *(const int *)l, dy = ly - *(const int *)(l + 2);
+        if (l[13] || dx < -6 || dx > 6 || dy < -13 || dy > 2) continue;
+        some = 1;
+        if (i == found) right = 1;
+    }
+    return (u8)(some ? !right : found >= 0);
+}
+
 static void tegn_run(void)
 {
     u16 pass, next = 0;
@@ -79,6 +97,9 @@ static void tegn_run(void)
         view_pick(curx, cury, 0x15, &port);
         tegn_mark(7);
         tegn_at[10][0] = core_active;
+        for (port = 0; port < 3; ++port)        /* et sted ved en figur ad gangen */
+            if (tegn_pick((u16)((lems[(pass + port) % 40 * 16] + port * 3) & 0xff), (u8)(lems[(pass + port) % 40 * 16 + 2] - 5) % 160))
+                tegn_at[10][1] = 1;
         reu(STASH, tegn_at, 0x800000ul + (u32)pass * 64, sizeof tegn_at);
         if (pass % tegn_head[2]) continue;
         {
