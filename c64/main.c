@@ -77,35 +77,24 @@ static void turbo(u8 on)
 }
 
 /* ---------- musik ---------- */
-/* REU $80000 (build/music.bin): "L2MU", u16 billeder i titel- og slutmelodien;
-   melodierne paa +$10 og +$20000 med 16 byte pr. billede. Stammernes tolv
-   (build/tunes.bin) har hver en plads a $18000 med "L2TU", u16 billeder og
-   registrene fra +16. Pladserne krydser ingen 512 KB-graense. load.c henter
-   dem: titlen ved start, en stammes melodi foer dens foerste bane. */
-#define MUSIC 0x80000ul
+/* Hver melodi har sin plads i REU'en: "L2TU", u16 billeder, u16 billedet, den
+   fortsaetter fra efter det sidste, og registrene fra +16 med 16 byte pr.
+   billede. Titlen og slutmelodien er build/music.bin, stammernes tolv
+   build/tunes.bin. Pladserne krydser ingen 512 KB-graense. load.c henter dem:
+   titlen ved start, en stammes melodi foer dens foerste bane. */
 #define TRIBES 12
 #define TITLE TRIBES            /* 0..11 er stammerne */
 #define ENDING (TRIBES + 1)
 #define SILENT 255
-/* pladsernes REU-adresser / 256 */
-static const u16 tune_slot[TRIBES] = {
-    0xB000, 0xB180, 0xB300, 0xB480, 0xB600,
-    0xB800, 0xB980, 0xBB00, 0xBC80, 0xBE00,
-    0x5000, 0x5180,
+/* pladsernes REU-adresser / 256 (ogsaa load.c; musik/src/main.rs: SLOTS) */
+const u16 tune_slot[TRIBES + 2] = {
+    0xA000, 0xA2E0, 0xA570, 0xA800, 0xAAE0, 0xAD70,
+    0xB000, 0xB2E0, 0xB570, 0xB800, 0xBAE0, 0xBD70,
+    0x0800, 0x0A00,
 };
-static u16 title_len, ending_len, tune_len, tune_pos;
+static u16 tune_len, tune_pos, tune_back;
 static u32 tune_at;
 static u8 tune = SILENT;
-static u8 tune_head[8];
-
-static void music_load(void)
-{
-    load_group(G_MUSIC);
-    reu(FETCH, tune_head, MUSIC, 8);
-    if (memcmp(tune_head, "L2MU", 4)) return;
-    title_len = (u16)(tune_head[4] | (u16)tune_head[5] << 8);
-    ending_len = (u16)(tune_head[6] | (u16)tune_head[7] << 8);
-}
 
 static void music_fill(void)
 {
@@ -119,7 +108,7 @@ static void music_fill(void)
         reu_set(FETCH, mring + (u16)h * 16, tune_at + (u32)tune_pos * 16, (u16)(n * 16));
         reu_transfer_ram();
         tune_pos += n;
-        if (tune_pos >= tune_len) tune_pos = 0;
+        if (tune_pos >= tune_len) tune_pos = tune_back;
         mhead = (u8)((h + n) & 63);
     }
 }
@@ -130,22 +119,21 @@ static void music_select(u8 t)
     tune = t;
     tune_pos = 0;
     tune_len = 0;               /* SILENT, eller melodien mangler */
-    if (t == TITLE) {
-        tune_at = MUSIC + 0x10ul;
-        tune_len = title_len;
-    } else if (t == ENDING) {
+    if (t == ENDING) {
         static u8 fetched;
         if (!fetched) {         /* menuerne ligger der: indlaeseren maa kaldes */
             loader_in();
             fetched = (u8)(load_group(G_ENDING) != LOAD_FAILED);
         }
-        tune_at = MUSIC + 0x20000ul;
-        tune_len = ending_len;
-    } else if (t < TRIBES) {
+    }
+    if (t != SILENT) {
+        static u8 head[8];
         tune_at = (u32)tune_slot[t] << 8;
-        reu(FETCH, tune_head, tune_at, 8);
-        if (!memcmp(tune_head, "L2TU", 4))
-            tune_len = (u16)(tune_head[4] | (u16)tune_head[5] << 8);
+        reu(FETCH, head, tune_at, 8);
+        if (!memcmp(head, "L2TU", 4)) {
+            tune_len = *(u16 *)(head + 4);
+            tune_back = *(u16 *)(head + 6);
+        }
         tune_at += 16;
     }
     __asm__ volatile("sei");
@@ -581,7 +569,7 @@ int main(void)
         intro_run(front_palettes());
 #endif
     loader_in();
-    music_load();               /* efter introen, som har sin egen lyd */
+    load_group(G_MUSIC);        /* efter introen, som har sin egen lyd */
     front_show();
     front_open(-1);
     if (chosen[0] == 0xB5 && chosen[1] < 120) front_open(chosen[1]);

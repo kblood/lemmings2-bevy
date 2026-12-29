@@ -47,8 +47,10 @@ MINMATCH, MINOFFSET = 10, 16
 G_MUSIC, G_TUNE, G_ENDING, G_FRONT, G_INTRO = 0x100, 0x101, 0x10D, 0x200, 0x300
 MUSIC, FRONT, INTRO = 0x80000, 0x100000, 0xC00000
 FRONT_BLOCK = 32 * 1024
-SLOT = 0x18000                  # en stammemelodi
-TUNES = [a + i * SLOT for a, n in ((0xB00000, 5), (0xB80000, 5), (0x500000, 2)) for i in range(n)]
+# stammernes melodier: (REU-adresse, plads), tre i hver 512 KB (musik/src/main.rs: SLOTS)
+TUNES_AT = 0xA00000
+TUNES = [(TUNES_AT + bank * BANK + at, size) for bank in range(4)
+         for at, size in ((0, 0x2E000), (0x2E000, 0x29000), (0x57000, 0x29000))]
 # pakkens faste pladser (load.c)
 PAK_MUSIC, PAK_INTRO, PAK_TUNES = LEVELS * LEVEL, 0x4040000, 0x4840000
 
@@ -190,10 +192,10 @@ def jobs():
     yield G_MUSIC, MUSIC, music[:0x20000]
     yield G_ENDING, MUSIC + 0x20000, music[0x20000:]
     tunes = read("tunes.bin", "MUSIK.md")
-    if len(tunes) != len(TUNES) * SLOT:
-        sys.exit("tunes.bin har en forkert stoerrelse")
-    for n, at in enumerate(TUNES):
-        yield G_TUNE + n, at, tunes[n * SLOT:(n + 1) * SLOT]
+    if len(tunes) != 4 * BANK:
+        sys.exit("tunes.bin har en forkert stoerrelse (koer musikken igen, MUSIK.md)")
+    for n, (at, size) in enumerate(TUNES):
+        yield G_TUNE + n, at, tunes[at - TUNES_AT:at - TUNES_AT + size]
     front = read("front.bin", "l2-app-eksemplet c64-front")
     for n in range(0, len(front), FRONT_BLOCK):
         yield G_FRONT + n // FRONT_BLOCK, FRONT + n, front[n:n + FRONT_BLOCK]
@@ -228,7 +230,7 @@ def write_pak(groups):
             elif number == G_ENDING:
                 at = PAK_MUSIC + 0x20000
             elif G_TUNE <= number < G_TUNE + len(TUNES):
-                at = PAK_TUNES + (number - G_TUNE) * SLOT
+                at = PAK_TUNES + reu - TUNES_AT
             elif G_FRONT <= number < G_INTRO:
                 at = PAK_MUSIC + 0x40000 + (number - G_FRONT) * FRONT_BLOCK
             else:       # introens stykker, hvor de ligger i intro.bin

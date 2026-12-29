@@ -41,7 +41,8 @@ void unpack(const u8 *src);
 #define PAK_FRONT (PAK_MUSIC + 0x40000ul)
 #define PAK_INTRO 0x4040000ul
 #define PAK_TUNES 0x4840000ul
-#define TUNE_SLOT 0x18000ul
+#define TUNES 0xA00000ul        /* fire stykker a 512 KB, tre melodier i hvert */
+extern const u16 tune_slot[];   /* main.c */
 
 static u8 by;
 static u8 speed;                /* $D031, som den var */
@@ -134,9 +135,9 @@ static u8 pak_group(u16 group)
         at = PAK_MUSIC + 0x20000ul; reu = 0xA0000ul; len = 0x20000ul;
     } else if (group < G_FRONT) {
         i = (u8)(group - G_TUNE);
-        at = PAK_TUNES + i * TUNE_SLOT;
-        reu = (i < 5 ? 0xB00000ul : i < 10 ? 0xB80000ul - 5 * TUNE_SLOT : 0x500000ul - 10 * TUNE_SLOT) + i * TUNE_SLOT;
-        len = TUNE_SLOT;
+        reu = (u32)tune_slot[i] << 8;
+        at = PAK_TUNES + (reu - TUNES);     /* de ligger ens i pakken og REU'en */
+        len = i % 3 ? 0x29000ul : 0x2E000ul;
     } else if (group < G_INTRO) {
         len = (u32)(group - G_FRONT) << 15;
         at = PAK_FRONT + len; reu = FRONT_DATA + len; len = 0x8000ul;
