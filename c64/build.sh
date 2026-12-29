@@ -13,7 +13,8 @@ if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; fi
 # "uci": spillet selv, men med et falsk Command Interface (test/uci-falsk.c, test/robust.py)
 # UCI=test/uci-pak.c: pakken og palet-kommandoen efterlignet i VICE (test/egne.py)
 uci=${UCI:-uci.c}
-if [ "$1" = uci ]; then out=build/l2c64-uci.prg; uci=test/uci-falsk.c; fi
+load=
+if [ "$1" = uci ]; then out=build/l2c64-uci.prg; uci=test/uci-falsk.c; load=-DUDEN_SAMLET; fi
 
 # M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
 # kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
@@ -38,7 +39,7 @@ done
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Iasm -c besked.c -o build/asm/besked.o
 # indlaeseren (.loadov, .highov)
 for f in load.c $uci; do
-    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Iasm -c $f -o build/asm/$([ $f = load.c ] && echo load || echo uci).o
+    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Iasm $load -c $f -o build/asm/$([ $f = load.c ] && echo load || echo uci).o
 done
 for f in unpack kio; do
     "$MOS/bin/mos-c64-clang" -c $f.s -I. -o build/asm/$f.o

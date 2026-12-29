@@ -314,6 +314,7 @@ static u8 pressed(void)
     return down;
 }
 
+#ifndef UDEN_SAMLET             /* proeven med det falske uci.c fylder mere (build.sh uci) */
 /* ---------- det samlede billede ---------- */
 /* Pakker en bane ud; det meste andet ligger paa sin plads i forvejen. */
 HIGH static u8 store_group(u16 group)
@@ -327,6 +328,7 @@ HIGH static u8 store_group(u16 group)
     P8(0xD020) = border;
     return r;
 }
+#endif
 
 uint8_t load_group(uint16_t group)
 {
@@ -335,7 +337,9 @@ uint8_t load_group(uint16_t group)
     why = WHY_NODATA;
     if (by == BY_NONE) return LOAD_MISSING;
     if (by == BY_PAK) return pak_group(group);
+#ifndef UDEN_SAMLET
     if (by == BY_REU) return store_group(group);
+#endif
     border = P8(0xD020);
     borrow();
     for (part = 0;; ++part) {
@@ -383,7 +387,7 @@ uint8_t load_group(uint16_t group)
     return result;
 }
 
-HIGH uint8_t load_intro(uint8_t own)
+uint8_t load_intro(uint8_t own)
 {
     /* mangler filerne, spilles det, der maatte ligge i REU'en (image.py) */
     static u8 b[4];

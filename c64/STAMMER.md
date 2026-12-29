@@ -385,7 +385,7 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 | effekterne, samme sted | `.fxov` | 6257 | 3983 |
 | menuerne, `$5000`–`$87FF` | `.frontov` | 11798 | 2538 |
 | startstykket, `$A000`–`$B8FF` | `.startov` | 5079 | 1321 |
-| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3854 + 2684 | 242 + 260 |
+| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 4033 + 2505 | 63 + 439 |
 | beskeden, `$E000`–`$EFFF` | `.msgov` | 2435 | 1661 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
