@@ -77,7 +77,8 @@ __asm__(".section .text.high.text_irq,\"ax\",@progbits\n"
         /* knappens tekst nederst staar i bitmappen: de to sidste raekker er hires */
         "5: lda #233\n"
         "3: cmp $d012\n  bcs 3b\n"
-        "  ldy #10\n"                      /* i linje 234's hoejre kant eller 235 (slut.rs: seam) */
+        /* i linje 234's hoejre halvdel eller i 235: dér er alt ens i begge tilstande (slut.rs: seam) */
+        "  ldy #7\n"
         "7: dey\n  bne 7b\n"
         "  lda #$c8\n  sta $d016\n"
         "  ldx #0\n"
@@ -166,11 +167,7 @@ static void tick(void)
     }
     /* slutningen har mange sider: RUN/STOP, eller et sekund paa knappen, forlader den */
     else if (film && hold < 100 && ++hold == 50) skip = 1;
-    if (film) {
-        P8(0xDC00) = 0x7F;
-        if (!(P8(0xDC01) & 0x80)) skip = 1;
-        P8(0xDC00) = 0xFF;
-    }
+    if (film && stopped()) skip = 1;
 }
 
 static void poll(void)
@@ -181,6 +178,13 @@ static void poll(void)
         p = position();
     }
     last_pos = p;
+}
+
+/* Til starten af en ramme (linje TICK_LINE). */
+__attribute__((noinline)) static void next_frame(void)
+{
+    u8 now = (u8)ticks;
+    while ((u8)ticks == now && !skip) poll();
 }
 
 /* Farve-RAM: sted, laengde (0 = uaendret), byte. Een DMA, saa den naas, foer billedet tegnes. */
@@ -328,7 +332,7 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
 {
     u8 flags = 0, saved[6], port, ddr_a, ddr_b, own = 0, buffer = 0, dur, i;
     u8 irq_mask;
-    u16 target = 0, now, irq;
+    u16 target = 0, irq;
     u32 offset[3][2];           /* lyd, faste farver, egne: sted og laengde i intro.bin */
     static u8 dir[48];
     u32 jump = 0;               /* hertil gaar et tryk, mens filmen koerer */
@@ -410,6 +414,11 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
 
     while (!skip) {
         if (hit && jump && pictures < jump) {   /* frem til foerste side */
+            if (buffer != jump_buffer) {
+                /* siden skal ind i den skaerm, der vises: sort imens */
+                next_frame();
+                P8(0xD011) = 0x2B;
+            }
             pictures = jump;
             buffer = jump_buffer;
             tune_wait = 0;
@@ -437,14 +446,14 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
             if (!text_on) text_mode(1);
         }
         /* vend billedet i starten af en ramme */
-        now = ticks;
-        while (ticks == now && !skip) poll();
+        next_frame();
         text_label = head[5] ? 0x80 : 0;    /* raekke 24 er hires */
         if (!(flags & F_SAME)) {
             buffer ^= 1;
             P8(0xDD00) = (u8)((saved[5] & 0xFC) | (buffer ? 0 : 1));
             P8(0xD018) = buffer ? 0x08 : 0x38;
             P8(0xD021) = head[1];
+            P8(0xD011) = 0x3B;
             split_page ^= 32;   /* tages i brug oeverst i billedet */
             colours();
         }
@@ -458,7 +467,7 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
         }
     }
 
-    for (i = 0; i < 25; ++i) P8(0xD400 + i) = 0;
+    P8(0xD418) = 0;
     P8(0xD011) = 0x0B;
     __asm__ volatile("sei");
     P8(0xD01A) = 0;
@@ -472,7 +481,7 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
         under(TEXT_HIGH, SAVED + SAVED_LOW, 16, 0x81);
     }
     if (own) palette_command(0x52, machine, 0);
-    while (pressed()) ;         /* trykket maa ikke ogsaa ramme menuen */
+    goodbye();
     P8(0xDC02) = ddr_a;
     P8(0xDC03) = ddr_b;
     P8(0xDD00) = saved[5];

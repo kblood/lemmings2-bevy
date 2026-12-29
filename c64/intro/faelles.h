@@ -78,6 +78,25 @@ static u8 pressed(void)
     return down;
 }
 
+__attribute__((noinline, section(".text.high.stopped"))) static u8 stopped(void)         /* RUN/STOP */
+{
+    u8 up;
+    P8(0xDC00) = 0x7F;
+    up = P8(0xDC01) & 0x80;
+    P8(0xDC00) = 0xFF;
+    return (u8)!up;
+}
+
+/* Afspilleren er faerdig: intet tryk maa ogsaa ramme menuen (og RUN/STOP ville afbryde KERNAL's
+   indlaesning af kortet). Styrken saettes kun een gang af programmet (irq.s: irq_install). */
+__attribute__((noinline, section(".text.high.goodbye"))) static void goodbye(void)
+{
+    u8 i;
+    for (i = 0; i < 24; ++i) P8(0xD400 + i) = 0;
+    P8(0xD418) = 15;
+    while (pressed() || stopped()) ;
+}
+
 static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
 {
     u8 i;

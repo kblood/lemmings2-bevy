@@ -157,7 +157,8 @@ const SAME: u8 = 8;
 const TEXT_OFF: u8 = 16;
 
 /// Skiftet til hires over knappens raekker kan ikke ramme samme sted hver gang: teksten kan naa derned,
-/// og dens sprites stjaeler tid. Cellernes oeverste linje faar derfor een farve, som er ens i begge tilstande.
+/// og dens sprites stjaeler tid. Cellernes oeverste linje faar derfor een farve, som er ens i begge tilstande,
+/// og det samme gaelder de tomme celler til hoejre i raekken over, hvor skiftet begynder (player.c: text_irq).
 fn seam(mut f: Frame) -> Frame {
     let row = LABEL_ROWS.trailing_zeros() as usize;
     for at in row * 40..row * 40 + 20 {
@@ -167,6 +168,10 @@ fn seam(mut f: Frame) -> Frame {
         }
         f.data[at * 8] = 0xff;
         f.data[COLOR + at] = f.data[SCREEN + at] >> 4;
+    }
+    for at in row * 40 - 20..row * 40 {
+        assert!(f.data[at * 8..at * 8 + 8] == [0; 8], "hoejre halvdel er ikke tom over knappens tekst");
+        f.data[SCREEN + at] = f.background;
     }
     f
 }

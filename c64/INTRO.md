@@ -150,7 +150,8 @@ der hoppes fra det punkt, hvor spillet er startet (`$8c`).
 - **Musikken** er slutmelodien fra `music.bin` ([MUSIK.md](MUSIK.md)); den begynder forfra, når den er slut.
 
 Et tryk under filmen går til første side, og på siderne til den næste. RUN/STOP, eller knappen holdt nede
-et sekund, forlader slutningen (og talismanen). Bagefter vises stammekortet.
+et sekund, forlader slutningen (og talismanen). Bagefter vises stammekortet. Springet fra filmen giver op til
+otte sorte rammer, når siden skal ind i den skærm, der vises.
 
 ### Formatet
 
@@ -161,13 +162,18 @@ Talismanens data er beskrevet øverst i `src/award.rs`.
 
 | hvor | hvad |
 |---|---|
-| `l2levels.pak` `0x4A00000`, `0x4C00000` | slutningen og talismanen: 512 KB til hoved og afspiller, 512 KB til de faste farver, 512 KB til de egne |
+| `l2levels.pak` `0x4A80000`, `0x4C00000` | slutningen og talismanen: 512 KB til hoved og afspiller, 512 KB til de faste farver, 512 KB til de egne |
 | `l2data/61/308*`-`30a*`, `62/310*`-`312*` | det samme, pakket |
 | REU `$C00000` | den scene, der spilles, på introens plads (højst 0,5 MB) |
 | REU `$5D0000`-`$5D187F` | det, spritene dækker (`$8000`-`$887F`, `$D000`-`$DFFF`), mens scenen kører |
 
 Scenerne hentes først, når de skal vises: fra drev 8 i VICE 14 s hver. `front.c` husker kun, hvilken der er på vej; afspilleren selv regner
-metallerne ud af fremgangen i REU'en og svarer, om alt er klaret.
+metallerne ud af fremgangen i REU'en og svarer, om alt er klaret. Hovedet hentes sidst og slettes først, så en
+afbrudt hentning aldrig tages for en scene. Mangler filerne, vises kortet (prøvet: `scene.py --uden award|slut`).
+
+Afspillerne venter med at vende tilbage, til knapper og RUN/STOP er sluppet: ellers går menuen videre med det
+samme tryk, og RUN/STOP afbryder KERNAL's hentning af kortet. De sætter også SID'ens styrke til 15 igen,
+for programmet sætter den kun ved start (uden det var menuerne tavse efter introen).
 
 ### Afvigelser fra originalen, og hvad der er valgt
 
@@ -212,9 +218,10 @@ I VICE: `sh c64/vice.sh` spiller introen og derefter hovedmenuen.
   afgøres med ørerne. Fire Amiga-kanaler bliver til tre stemmer.
 - **Toninger** med de faste farver sker i spring.
 - **NTSC:** hver sjette ramme tælles ikke. Målt i VICE: 20510 cykler pr. tick mod PAL's 19656, altså
-  20,05 ms mod 19,95 ms (0,5 % langsommere). Alle rammer af introen er rigtige også dér.
-- **Slutningen og talismanen** er kun set med de faste farver i VICE; det egne sæt er kun set som
-  prøvebilleder. De er ikke prøvet på en C64 Ultimate, og pakkens to pladser er kun kontrolleret som fil.
+  20,05 ms mod 19,95 ms (0,5 % langsommere). Alle rammer af introen er rigtige også dér. Talismanen taber
+  ca. 25 rammer af 1330 på NTSC (20850 cykler pr. tick, 2 % langsommere), når celler sættes ind.
+- **Slutningen og talismanen** er kun set med de faste farver i VICE; af det egne sæt er alle
+  rammer rigtige i VICE (lagt på de faste farvers plads), men selve paletskiftet er ikke prøvet. De er ikke prøvet på en C64 Ultimate, og pakkens to pladser er kun kontrolleret som fil.
   I prøven kaldes `front_result` fra monitoren i stedet for at spille en stammes sidste bane færdig.
 - Anden handling ved tryk i originalen end at afslutte, og hvad der sker, når introen kaldes fra
   spillets hovedprogram, er ikke undersøgt.

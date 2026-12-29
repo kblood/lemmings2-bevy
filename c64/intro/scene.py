@@ -13,6 +13,9 @@ bane vises, og der klikkes paa "Award me!". Alt hentes fra build/l2data som drev
   --tast A:TICK:TAST:N   holder en rigtig tast (xdotool i vores egen Xvfb) nede i N ticks, f.eks.
               slut:400:Escape:4 (RUN/STOP) eller award:100:Return:60; saa trykkes der ikke ellers
   --ur        maal maskincyklerne pr. tick
+  --uden award|slut   den scenes filer mangler: saa skal spillet bare staa paa kortet
+
+Efter hver scene kontrolleres det, at SID'ens styrke er sat igen, og at billedet stadig er kortet.
 
 Koer fra c64 efter intro/build.sh, build.sh og pack.py; kraever xvfb og til --tast xdotool. Billederne kontrolleres med scenetjek.py
 (talismanen) og tjek.py (slutningen)."""
@@ -42,6 +45,7 @@ ap.add_argument("--tryk", nargs="*", default=[])
 ap.add_argument("--tast", nargs="*", default=[])
 ap.add_argument("--kun")
 ap.add_argument("--ur", action="store_true")
+ap.add_argument("--uden", choices=["award", "slut"])
 args = ap.parse_args()
 out = pathlib.Path(args.ud).resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -76,7 +80,7 @@ tmp = tempfile.TemporaryDirectory()
 folder = pathlib.Path(tmp.name) / "l2data"
 folder.mkdir()
 for f in (build / "l2data").iterdir():
-    if f.is_dir():
+    if f.is_dir() and f.name != {"award": "62", "slut": "61"}.get(args.uden):
         (folder / f.name).symlink_to(f)
 (folder / "lemmings2.sav").write_bytes(b"\0\0L2S1\0\0" + saved + medal + bytes(240))
 subprocess.run([sys.executable, str(c64 / "image.py"), "--start", tmp.name + "/start.reu"], check=True)
@@ -225,6 +229,24 @@ def scene(who):
           f"; uret kom inde i billedet {len(late)} gange" if late else "", flush=True)
 
 
+def after(name, ticks=25):
+    """Tilbage i menuen: kortet bliver staaende, og menuens musik kan hoeres."""
+    for _ in range(3):
+        until(tick)
+    send(f'screenshot "{out}/{name}.png" 2')
+    def shown():
+        return peek(0x8C00 if peek(0xDD00, 1)[0] & 1 else 0xC000, 1000)
+
+    look = shown()
+    for _ in range(ticks):
+        until(tick)
+    regs = re.search(rb">C:d410 ((?: *[0-9a-f]{2})+)", send("io d400"))[1].split()
+    volume, same = int(regs[8], 16) & 15, look == shown()
+    print(f"{name}: styrke {volume}, " + ("kortet staar" if same else "BILLEDET ER SKIFTET"), flush=True)
+    if volume != 15 or not same:
+        sys.exit("fejl efter scenen")
+
+
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))    # saa VICE lukkes i finally
 try:
     for _ in range(400):
@@ -260,21 +282,18 @@ try:
     for name, v in (("curx", 0x30), ("cury", 0xA0), ("mouse_click", 0x10)):
         send(f"> {main[name]:04x} {v:02x}")
     begin = clock()
-    until(0x9000, (build / "award-player.bin").read_bytes()[:16])
-    print(f"talismanen hentet paa {(clock() - begin) / 985248:.1f} s")
-    scene("award")
-    for _ in range(3):
-        until(tick)
-    send(f'screenshot "{out}/kort.png" 2')
-    if len(list(tribes)) == 12 and args.kun != "award":
+    if args.uden != "award":
+        until(0x9000, (build / "award-player.bin").read_bytes()[:16])
+        print(f"talismanen hentet paa {(clock() - begin) / 985248:.1f} s")
+        scene("award")
+    after("kort", 250 if args.uden else 25)     # uden slutningen: forbi de tre sekunder
+    if len(list(tribes)) == 12 and args.kun != "award" and not args.uden:
         who = "slut" if args.guld else "besked"
         begin = clock()
         until(0x9000, (build / ("intro-player.bin" if who == "slut" else "award-player.bin")).read_bytes()[:16])
         print(f"{who}: hentet {(clock() - begin) / 985248:.1f} s efter kortet")
         scene(who)
-        for _ in range(3):
-            until(tick)
-        send(f'screenshot "{out}/kort2.png" 2')
+        after("kort2")
     conn.sendall(b"quit\n")
     try:
         vice.wait(10)

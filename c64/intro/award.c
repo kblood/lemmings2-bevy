@@ -64,9 +64,7 @@ static void tick(void)
     if (!down) armed = 1, hold = 0;
     else if (armed) armed = 0, hit = 1;
     else if (hold < 100 && ++hold == 50) leave = 1;
-    P8(0xDC00) = 0x7F;          /* RUN/STOP */
-    if (!(P8(0xDC01) & 0x80)) leave = 1;
-    P8(0xDC00) = 0xFF;
+    if (stopped()) leave = 1;
 }
 
 /* 1, naar en ny ramme lige er begyndt under billedet. */
@@ -317,7 +315,7 @@ __attribute__((section(".text.entry"), used)) u8 award(u8 what)
     P8(0xD015) = 0;
     dma(TEXT_LOW, SAVED, SAVED_LOW, 0x91);
     if (own) palette_command(0x52, machine, 0);
-    while (pressed()) ;         /* trykket maa ikke ogsaa ramme menuen */
+    goodbye();
     P8(0xDC02) = ddr_a;
     P8(0xDC03) = ddr_b;
     P8(0xDD00) = saved[5];
