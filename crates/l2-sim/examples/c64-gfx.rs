@@ -426,11 +426,16 @@ fn main() {
             // 0x7b skifter hotspot efter retningen (enter.rs), men kernen har een pr.
             // tilstand: den faar venstres, og de hoejrevendte billeder flyttes et punkt.
             let shrug = state == 0x7b && s.a.index != 0;
+            // Disse har en tredje plan, som pc'en ikke viser (`rich` i enter.rs).
+            let two = matches!(state, 0x17 | 0x24 | 0x2e | 0x7f | 0x80);
+            let flat = |px: &[u8]| -> Vec<u8> {
+                px.iter().map(|&v| if two && v & 3 == 0 { CLEAR } else if two && v != CLEAR { v & 3 } else { v }).collect()
+            };
             if shrug {
                 reu[0x7a600 + i as usize * 20 + 2..][..2].copy_from_slice(&(-8i16).to_le_bytes());
             }
             let frames: Vec<_> = anim.frames.iter().enumerate()
-                .map(|(k, f)| sprite(&window(f.w, &f.px, ox - (shrug && k < left as usize) as i32, oy, &high)))
+                .map(|(k, f)| sprite(&window(f.w, &flat(&f.px), ox - (shrug && k < left as usize) as i32, oy, &high)))
                 .collect();
             if frames.len() * 64 > sprites_end - SPRITES - next_frames {
                 // de andre kommer banens kode ikke i
