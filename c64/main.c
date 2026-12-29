@@ -217,7 +217,7 @@ static u8 lock;                 /* scroll kun vandret (pc: S) */
 static u8 scrolled;             /* udsnittet er flyttet siden sidste billede */
 /* armed: billeder, hvor endnu et tryk paa atombomben gaelder */
 static u8 armed, acc;
-static u8 again;                /* det samme for R, naar nogen er reddet */
+static u8 restart_in;                /* det samme for R, naar nogen er reddet */
 /* panelets tilstand skiftes kun gennem view_press (view.c) */
 #define paused (panel_mode == MODE_PAUSED)
 #define fan_mode (panel_mode == MODE_FAN)
@@ -322,7 +322,7 @@ static u8 start_level(void)
     reu(FETCH, plan, 0x7f100ul, sizeof plan);
     plan_at = 0;
 #endif
-    armed = again = acc = pointer_hit = pointer_down = lock = scrolled = 0;
+    armed = restart_in = acc = pointer_hit = pointer_down = lock = scrolled = 0;
     return 1;
 }
 
@@ -445,8 +445,8 @@ static void input(void)
         case A_AGAIN:
         case A_ESCAPE:
             /* er nogen reddet, er banen klaret: saa skal der to tryk til */
-            if (again || !(u8)core_status()[1]) starting = 1;
-            else again = 100;
+            if (restart_in || !(u8)core_status()[1]) starting = 1;
+            else restart_in = 100;
             break;
         case A_MENU:
         case A_LEAVE:           /* som paa pc'en taeller de reddede */
@@ -502,7 +502,7 @@ static void turn(void)
 /* panelet, og paa navnets plads det, der skal trykkes endnu en gang */
 static void say(void)
 {
-    view_panel(again ? ASK_AGAIN : armed ? ASK_NUKE : 0);
+    view_panel(restart_in ? ASK_AGAIN : armed ? ASK_NUKE : 0);
 }
 
 static void play(u8 frames)
@@ -527,7 +527,7 @@ static void play(u8 frames)
     y = cury;
     __asm__ volatile("cli");
     view_cursor(view_hover(x, y, LIVE));
-    again = (u8)(again > frames ? again - frames : 0);
+    restart_in = (u8)(restart_in > frames ? restart_in - frames : 0);
     say();                      /* valget ses straks, ikke foerst efter trinnet */
     edges();
     if (!paused) acc = (u8)(acc + frames);

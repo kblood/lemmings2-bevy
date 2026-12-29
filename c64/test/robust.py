@@ -694,11 +694,11 @@ def test_forlad(out):
         m = Session(v)                              # warp er hurtigere end os: styr det trin for trin
         m.tap(13)
         m.run_to("core_pass", 6)
-        waiting = m.read("again", 1)[0]
+        waiting = m.read("restart_in", 1)[0]
         m.do(f'scrsh "{out / "forlad-R-een-gang"}.png" 2')
         check(waiting > 0 and m.read("starting", 1) == [0], "R med reddede: banen fortsaetter, og der staar, at der skal et tryk til")
         m.run_to("core_pass", 60)
-        check(m.read("again", 1) + m.read("starting", 1) == [0, 0], "uden et tryk mere sker der ikke noget")
+        check(m.read("restart_in", 1) + m.read("starting", 1) == [0, 0], "uden et tryk mere sker der ikke noget")
         m.leave()
         v.leave_level()
         time.sleep(1)
