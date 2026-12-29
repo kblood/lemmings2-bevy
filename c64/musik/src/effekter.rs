@@ -223,3 +223,46 @@ pub fn report(src: &impl Source, out: Option<&str>) {
         }
     }
 }
+
+/// En optagelse fra VICE (rene 16-bit tal, 44100 i sekundet) af test/lyd.c: 16 effekter pr. fil med
+/// 110 PAL-billeder imellem. Den foerste hoerbare lyd er filens foerste; hver effekt laegges til rette inden for 60 ms. Skriver det samme som `report`.
+pub fn recorded(src: &impl Source, paths: Vec<String>) {
+    let effects = sfx::load(src, &Program::load(src).unwrap()).unwrap();
+    let bad: usize = paths.iter().zip((1..).step_by(16)).map(|(p, first)| part(p, &effects, first)).sum();
+    println!("{bad} afviger");
+}
+
+fn part(path: &str, effects: &[Effect], number: usize) -> usize {
+    let d = std::fs::read(path).expect("optagelsen");
+    let rate = 44_100.0;
+    let raw: Vec<f32> = d.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+    let step = rate / RATE as f64;
+    let mut all: Vec<f32> = (0..(raw.len() as f64 / step) as usize)
+        .map(|i| { let (a, b) = ((i as f64 * step) as usize, (((i + 1) as f64 * step).ceil() as usize).min(raw.len())); raw[a..b].iter().sum::<f32>() / (b - a) as f32 })
+        .collect();
+    // uden det jaevne, chippen selv laegger paa
+    let mut rest = all[0];
+    for v in &mut all { rest += (*v - rest) * (62.8 / RATE as f32); *v -= rest }
+    let top = all.iter().skip(RATE as usize).fold(0.0f32, |m, v| m.max(v.abs()));
+    let first = RATE as usize + all.iter().skip(RATE as usize).position(|v| v.abs() > top * 0.05).expect("ingen lyd");
+    let mut bad = 0;
+    for (n, e) in effects.iter().enumerate().skip(number).take(16) {
+        let at = first + ((n - number) as f64 * 110.0 * FRAME) as usize;
+        let long = (2.1 * RATE as f64) as usize;
+        if at + long > all.len() { break }
+        let piece = &all[at..at + long];
+        if e.samples.is_empty() {
+            let loud = rms(piece);
+            if loud > top * 0.02 { bad += 1; println!("{n:#04x} skulle vaere tavs, styrke {loud:.3}") }
+            continue;
+        }
+        let mut original = sound(e);
+        original.resize(long, 0.0);
+        let r = (0..5).map(|k| { let a = (at + k * RATE as usize / 80).saturating_sub(RATE as usize / 40); matches(&original, &all[a..a + long]) })
+            .max_by(|a, b| a.shape.total_cmp(&b.shape)).unwrap();
+        let wrong = r.shape < 0.6 || (r.long.0 - r.long.1).abs() > 0.15 || r.tones >= 5 && (r.off.abs() > 1.0 || r.far * 3 > r.tones);
+        bad += wrong as usize;
+        println!("{n:#04x} toner {:3} afvig {:5.1} langt fra {:2}  styrke {:5.2}  laengde {:.2}/{:.2} s{}", r.tones, r.off, r.far, r.shape, r.long.0, r.long.1, if wrong { "  <<<" } else { "" });
+    }
+    bad
+}

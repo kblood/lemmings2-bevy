@@ -1,4 +1,4 @@
-/* Spiller alle lydeffekterne efter hinanden, en hvert tredje sekund (test/lyd.py).
+/* Spiller alle lydeffekterne efter hinanden, 16 pr. program, 110 billeder pr. styk (test/lyd.sh).
  * REU'en har build/music.bin paa $80000; irq.s og snd-koen er spillets egne. */
 #include "snd.h"
 
@@ -17,10 +17,10 @@ int main(void)
     unsigned char n, i;
     irq_install();
     for (i = 0; i < 100; ++i) frame();
-    for (n = 1; n < 64; ++n) {
+    for (n = FIRST; n < FIRST + 16 && n < 64; ++n) {
         P8(0xD020) = n;
         snd(n);
-        for (i = 0; i < 150; ++i) frame();
+        for (i = 0; i < 110; ++i) frame();
     }
     for (;;) ;
 }

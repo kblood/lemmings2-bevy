@@ -274,6 +274,9 @@ fn main() {
     if name == "effekter" {
         return effekter::report(&src, args.next().as_deref());
     }
+    if name == "optaget" {
+        return effekter::recorded(&src, args.collect());
+    }
     if name == "lyd" {
         // kun effekterne forfra i en music.bin, der findes
         let path = args.next().unwrap_or("../build/music.bin".into());
