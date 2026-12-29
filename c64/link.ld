@@ -38,6 +38,7 @@ MEMORY {
     load1   (rx) : ORIGIN = 0x9000, LENGTH = 0x1000   /* indlaeseren */
     load2   (rx) : ORIGIN = 0xC480, LENGTH = 0x0B80
     start   (rw) : ORIGIN = 0xA000, LENGTH = 0x1900   /* startstykket: bitmap A over panelet */
+    msg     (rw) : ORIGIN = 0xE000, LENGTH = 0x1000   /* beskeden, naar noget er galt: bitmap B */
     image   (r)  : ORIGIN = KERN, LENGTH = 0xD000 - KERN   /* det, prg'en har fra KERN */
     gap     (rw) : ORIGIN = 0x8880, LENGTH = 0x0380
     underio (rw) : ORIGIN = 0xD000, LENGTH = 0x1000
@@ -89,26 +90,35 @@ SECTIONS {
 /* Indlaeseren koerer kun uden for banetrinene; swap.S gemmer den i REU'en ved
    start og henter den, foer den bruges. */
 SECTIONS {
-    .loadov 0x9000 : AT(__load_low ? LOADADDR(.startov) + SIZEOF(.startov) : LOADADDR(.highov) + SIZEOF(.highov)) {
-        *load.o(.text .text.load* .text.data_init .text.find .text.pak* .text.borrow .text.give_back
-                .text.fetch .text.hex .text.front_need .text.dma .text.slow .rodata .rodata.*)
+    .loadov 0x9000 : AT(__load_low ? LOADADDR(.startov) + SIZEOF(.startov) + (__msg_low ? SIZEOF(.msgov) : 0)
+            : LOADADDR(.highov) + SIZEOF(.highov) + (__msg_low ? 0 : SIZEOF(.msgov))) {
+        *load.o(.text .text.load* .text.pak* .text.borrow .text.give_back
+                .text.fetch .text.hex .text.pressed .text.read_save .text.write_save .text.dma .text.slow .rodata .rodata.* .noinit .noinit.*)
     } > load1
     .highov 0xC480 : AT(LOADADDR(.fxov) + SIZEOF(.fxov)) {
-        *load.o(.text.*) *unpack.o(.text.*) *kio.o(.text.*) *uci.o(.text .text.* .rodata .rodata.*)
+        *load.o(.text.*) *unpack.o(.text.*) *kio.o(.text.*) *uci.o(.text .text.* .rodata .rodata.* .noinit .noinit.*)
     } > load2
+    /* besked.c med sine variable; koeres med $01 = $35 */
+    .msgov 0xE000 : AT(__msg_low ? LOADADDR(.startov) + SIZEOF(.startov) : LOADADDR(.highov) + SIZEOF(.highov)) {
+        *besked.o(.text .text.* .rodata .rodata.* .data .data.* .bss .bss.* .noinit .noinit.*)
+    } > msg
 }
 /* Hullet: bss og stakken er tomme ved start. Dér ligger, i prg'en, koden, der koerer
    een gang, foer bss nulstilles (swap.S: once), startstykket, og indlaeserens 1. del,
-   hvis der er plads; ellers ligger den efter menuerne og effekterne. */
-__load_low = KERN - SIZEOF(.once) - SIZEOF(.startov) - SIZEOF(.loadov) >= ADDR(.data) + SIZEOF(.data);
-__hole = KERN - SIZEOF(.once) - SIZEOF(.startov) - (__load_low ? SIZEOF(.loadov) : 0);
+   eller beskeden, hvis der er plads; ellers ligger de efter menuerne og effekterne. */
+__room = KERN - SIZEOF(.once) - SIZEOF(.startov) - ADDR(.data) - SIZEOF(.data);
+__load_low = __room >= SIZEOF(.loadov);
+__msg_low = __room - (__load_low ? SIZEOF(.loadov) : 0) >= SIZEOF(.msgov);
+__hole = KERN - SIZEOF(.once) - SIZEOF(.startov) - (__load_low ? SIZEOF(.loadov) : 0) - (__msg_low ? SIZEOF(.msgov) : 0);
 ASSERT(!DEFINED(swap_front) || __hole >= ADDR(.data) + SIZEOF(.data), "prg'en er fuld: startstykket kan ikke vaere, hvor bss og stakken er bagefter");
 /* uden for image falder stykkerne tavst ud af prg'en */
-ASSERT(LOADADDR(.highov) + SIZEOF(.highov) + (__load_low ? 0 : SIZEOF(.loadov)) <= 0xD000, "prg'en er fuld: den naar op i I/O");
+ASSERT(LOADADDR(.highov) + SIZEOF(.highov) + (__msg_low ? 0 : SIZEOF(.msgov)) + (__load_low ? 0 : SIZEOF(.loadov)) <= 0xD000, "prg'en er fuld: den naar op i I/O");
 __start_load = LOADADDR(.startov);
 __start_size = SIZEOF(.startov);
 __load_load = LOADADDR(.loadov);
 __load_size = SIZEOF(.loadov);
+__msg_load = LOADADDR(.msgov);
+__msg_size = SIZEOF(.msgov);
 __high_at = ADDR(.highov);
 __high_load = LOADADDR(.highov);
 __high_size = SIZEOF(.highov);

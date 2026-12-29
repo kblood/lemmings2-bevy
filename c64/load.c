@@ -4,6 +4,7 @@
 #include "front.h"
 #include "reu.h"
 #include "uci.h"
+#include "start.h"
 #include "intro/intro.h"
 
 typedef uint8_t u8;
@@ -18,6 +19,7 @@ extern u8 klen, kdev, kpages;
 extern u16 kbuf, kend;
 u8 kread(void);
 u8 ksave(void);
+u8 kstat(void);
 extern u8 upk_dst[3];
 void unpack(const u8 *src);
 
@@ -28,12 +30,9 @@ void unpack(const u8 *src);
 #define SCRATCH 0x5D0000ul
 /* det, der sjaeldent bruges, ligger i indlaeserens anden del ($C480) */
 #define HIGH __attribute__((noinline, section(".text.high")))
+/* variable, der kun bruges under et kald: de kommer friske med indlaeseren */
+#define BRIEF __attribute__((section(".rodata.brief")))
 #define PARTITION 250
-
-#define BY_NONE 0
-#define BY_PAK 1                /* Command Interface, l2levels.pak */
-#define BY_UCI 2                /* Command Interface, mappen (Software IEC) */
-#define BY_DRIVE 3              /* KERNAL, mappen */
 
 #define LEVELS 120
 #define LEVEL_BYTES 0x80000ul
@@ -43,22 +42,19 @@ void unpack(const u8 *src);
 #define PAK_TUNES 0x4840000ul
 #define TUNE_SLOT 0x18000ul
 
-static u8 by;
+uint8_t load_by, load_why, load_kept;
+#define by load_by
+#define why load_why
+#define seen load_seen
+uint8_t load_seen;                 /* noget er hentet: nu skal alt det andet ogsaa vaere der */
 static u8 speed;                /* $D031, som den var */
 uint8_t loaded_front[16];       /* et bit pr. 32 KB-stykke af front.bin (front.c) */
-static u16 loaded_tunes;
 /* "250:" foran er partitionen; KERNAL faar kun navnet (undermappe/fil) */
 static char name[24] = "250:";
-static char path[56];           /* datamappen eller lemmings2.sav ved pakken */
-static u8 path_len;
-
-static const char *const places[] = {
-    "/SD/lemmings2/",     "/SD/C64/lemmings2/",
-    "/USB0L0/lemmings2/", "/USB0L0/C64/lemmings2/",
-    "/USB0L1/lemmings2/", "/USB0L1/C64/lemmings2/",
-    "/Usb0/lemmings2/",   "/Usb1/lemmings2/",
-    "/Temp/",
-};
+char load_path[56];             /* datamappen eller lemmings2.sav ved pakken; ved drevet dets besked */
+#define path load_path
+uint8_t load_path_len;
+#define path_len load_path_len
 
 static void dma(u8 cmd, const void *c64, u32 addr, u16 len)
 {
@@ -86,34 +82,10 @@ static u8 text(char *to, const char *from)
     return n;
 }
 
-static u8 find(const char *file)
+void load_reset(void)
 {
-    u8 i;
-    for (i = 0; i < sizeof places / sizeof places[0]; ++i) {
-        path_len = text(path, places[i]);
-        text(path + path_len, file);
-        if (!uci_open(path)) {
-            uci_close();
-            return 1;
-        }
-    }
-    return 0;
-}
-
-uint8_t data_init(uint8_t device)
-{
-    kdev = device >= 8 ? device : 8;
-    if (!uci_present()) {
-        by = BY_DRIVE;
-        return 1;
-    }
-    /* Med Command Interface bruges KERNAL aldrig: paa C64 Ultimate er LOAD
-       kun ca. 670 byte/s. Pakken foerst: den er langt hurtigere. */
-    slow();
-    if (find("l2levels.pak")) by = BY_PAK;
-    else if (find("l2data/20/100000")) by = BY_UCI;     /* musikkens foerste fil */
-    P8(0xD031) = speed;
-    return by;
+    by = why = seen = 0;
+    memset(loaded_front, 0, sizeof loaded_front);
 }
 
 /* ---------- pakken: DOS-maalet lige ind i REU'en ---------- */
@@ -131,6 +103,7 @@ static u8 pak_group(u16 group)
     text(path + path_len, "l2levels.pak");
     if (uci_open(path)) {
         P8(0xD031) = speed;
+        why = WHY_PAK;
         return LOAD_MISSING;
     }
     if (group < LEVELS) {
@@ -173,7 +146,10 @@ static u8 pak_group(u16 group)
     if (len) ok = pak_read(at, reu, len);
     uci_close();
     P8(0xD031) = speed;
-    return ok ? LOAD_OK : LOAD_FAILED;
+    why = WHY_BROKEN;
+    if (!ok) return LOAD_FAILED;
+    seen = 1;
+    return LOAD_OK;
 }
 
 /* ---------- mappen: filer gennem bufferen ---------- */
@@ -190,20 +166,61 @@ static void give_back(void)
 }
 
 /* Henter filen til bufferen (uden de to byte loadadresse): name for Software
-   IEC, name + 4 (uden partitionen) for KERNAL. */
+   IEC, name + 4 (uden partitionen) for KERNAL. 0, eller why. */
 static u8 fetch(void)
 {
     if (by == BY_UCI) {
-        static u8 su[8] = { 5, 0x10, 0, 0, 0, 0x58 };
+        static const u8 su[8] = { 5, 0x10, 0, 0, 0, 0x58 };
         static const u8 ex[4] = { 5, 0x11, 0, 0 };
+        /* svaret siger ikke, hvor meget der kom: det ses paa fyldet */
+        P8(0xD031) = 15;
+        memset(BUFFER, 0xEE, BUFFER_PAGES * 256u);
         P8(0xD031) = 0;
-        return (u8)(!uci_raw(su, 8, name) && !uci_raw(ex, 4, 0));
+        if (uci_raw(su, 8, name) || uci_raw(ex, 4, 0)) return WHY_FILE;
+        P8(0xD031) = 15;
+        for (kend = 0x8800; kend > 0x5804 && P8(kend - 1) == 0xEE; --kend) ;
+        return 0;
     }
     kname = name + 4;
     for (klen = 0; kname[klen]; ++klen) ;
     kbuf = (u16)BUFFER;
     kpages = BUFFER_PAGES;
-    return (u8)!kread();
+    return kread();             /* svarer som WHY_FILE, WHY_DRIVE og WHY_BROKEN */
+}
+
+/* Alle datafiler slutter med 0, "L2" (pack.py): ellers mangler enden, eller den
+   er fra en aeldre udgave, og saa maa den ikke pakkes ud. */
+static u8 whole(void)
+{
+    const u8 *end = (const u8 *)kend;
+    return (u8)(!end[-3] && end[-2] == 'L' && end[-1] == '2');
+}
+
+/* Viser, hvad der er galt (besked.c), oven i det billede, der er fremme, og goer alt,
+   som det var. */
+uint8_t load_failed(uint8_t reason, uint8_t back)
+{
+    u8 r, d011 = P8(0xD011) & 0x7F;
+    if (by >= BY_DRIVE && reason != WHY_SAVE) {     /* den har allerede drevets besked */
+        path[0] = 0;
+        kbuf = (u16)path;
+        if (why != WHY_DRIVE && why != WHY_SAVE_DRIVE && kstat() == WHY_DRIVE) {
+            why = WHY_DRIVE;    /* en halv fil, fordi drevet blev vaek */
+            if (reason <= WHY_BROKEN) reason = WHY_DRIVE;
+        }
+    }
+    while (P8(0xD012) != 251) ;
+    P8(0xD011) = 0x0B;          /* fra naeste billede */
+    while (P8(0xD012) == 251) ;
+    while (P8(0xD012) != 251) ;
+    P8(0x01) = 0x35;            /* RAM under KERNAL */
+    dma(0x90, (void *)0xE000, UNDER_MESSAGE, 0x1000);
+    message_in();
+    r = message(reason, name + 4, back);
+    dma(0x91, (void *)0xE000, UNDER_MESSAGE, 0x1000);
+    P8(0x01) = 0x36;
+    P8(0xD011) = d011;
+    return r;
 }
 
 static char *hex(char *p, u16 v, u8 digits)
@@ -221,9 +238,8 @@ static char *hex(char *p, u16 v, u8 digits)
 HIGH static u8 partition(u16 folder)
 {
     static const u8 add[3] = { 5, 0x20, PARTITION };
-    static char at[64];
+    BRIEF static char at[64] = "L2:";
     char *p;
-    text(at, "L2:");
     memcpy(at + 3, path, path_len);
     p = at + 3 + path_len;
     p += text(p, "l2data");
@@ -236,7 +252,7 @@ HIGH static u8 partition(u16 folder)
 }
 
 /* fire i en af portene, RETURN eller mellemrum (som intro/player.c) */
-HIGH static u8 pressed(void)
+static u8 pressed(void)
 {
     u8 down, a = P8(0xDC02), b = P8(0xDC03);
     __asm__ volatile("php\n\tsei");     /* afbrydelsen bruger samme porte */
@@ -258,6 +274,7 @@ uint8_t load_group(uint16_t group)
 {
     u16 part;
     u8 result, border;
+    why = WHY_NODATA;
     if (by == BY_NONE) return LOAD_MISSING;
     if (by == BY_PAK) return pak_group(group);
     border = P8(0xD020);
@@ -269,14 +286,18 @@ uint8_t load_group(uint16_t group)
             *p++ = '/';
         }
         *hex(hex(p, group, 3), part, 3) = 0;
+        why = WHY_FILE;
         if (by == BY_UCI && !part && !partition(group >> 3)) {
             result = LOAD_MISSING;
             break;
         }
-        if (!fetch()) {
-            result = part ? LOAD_FAILED : LOAD_MISSING;
+        why = fetch();
+        if (!why && !whole()) why = WHY_BROKEN;
+        if (why) {
+            result = part || why == WHY_BROKEN ? LOAD_FAILED : LOAD_MISSING;
             break;
         }
+        seen = 1;
         P8(0xD031) = 15;        /* udpakningen maa gerne koere hurtigt */
         P8(0xD020) = (u8)(part & 1 ? 11 : 0);   /* der sker noget */
         upk_dst[0] = BUFFER[1];
@@ -298,40 +319,6 @@ uint8_t load_group(uint16_t group)
     return result;
 }
 
-uint8_t load_level(uint8_t level)
-{
-    static u8 b[4];
-    u8 r = load_group(level);
-    if (r == LOAD_FAILED) return 0;
-    load_tune((u8)(level / 10));
-    if (r == LOAD_OK) return 1;
-    /* uden filer: det, der ligger i REU'en (proeverne, image.py), medmindre
-       den er maerket som en anden bane */
-    dma(0x91, b, 0x30000ul, 4);
-    if (memcmp(b, "L2GF", 4)) return 0;
-    dma(0x91, b, 0x7f053ul, 2);
-    return (u8)(b[0] != 0xB5 || b[1] == level);
-}
-
-void load_tune(uint8_t tribe)
-{
-    if (loaded_tunes & (u16)1 << tribe) return;
-    if (load_group((u16)(G_TUNE + tribe)) != LOAD_FAILED) loaded_tunes |= (u16)1 << tribe;
-}
-
-void front_need(uint32_t addr, uint16_t len)
-{
-    u8 first, last;
-    addr -= FRONT_DATA;
-    first = (u8)(addr >> 15);
-    last = (u8)((addr + len - 1) >> 15);
-    for (; first <= last; ++first) {
-        u8 bit = (u8)(1 << (first & 7));
-        if (loaded_front[first >> 3] & bit) continue;
-        if (load_group((u16)(G_FRONT + first)) != LOAD_FAILED) loaded_front[first >> 3] |= bit;
-    }
-}
-
 uint8_t load_intro(uint8_t own)
 {
     /* mangler filerne, spilles det, der maatte ligge i REU'en (image.py) */
@@ -350,43 +337,53 @@ uint8_t load_intro(uint8_t own)
 }
 
 /* ---------- fremgangen ---------- */
-HIGH uint8_t load_save(void *to, uint16_t len)
+/* Henter filen til bufferen, som er laant. 1 = den er der. */
+static u8 read_save(u16 len)
 {
     u8 ok = 0;
-    if (by == BY_NONE) return 0;
     if (by == BY_PAK) {
-        slow();
         text(path + path_len, "lemmings2.sav");
+        P8(0xD031) = 0;
         if (!uci_open(path)) {
-            ok = (u8)!uci_load_reu(FRONT_SAVE, len);
+            dma(0x90, BUFFER, SAVE_CHECK, len);         /* en for kort fil ses saa */
+            ok = (u8)!uci_load_reu(SAVE_CHECK, len);
             uci_close();
         }
-        P8(0xD031) = speed;
-        if (ok) dma(0x91, to, FRONT_SAVE, len);
+        dma(0x91, BUFFER, SAVE_CHECK, len);
         return ok;
     }
-    borrow();
     text(name + 4, "LEMMINGS2.SAV");
-    if (by != BY_UCI || partition(255)) ok = fetch();
+    if (by != BY_UCI || partition(255)) ok = (u8)(!fetch() && kend == (u16)BUFFER + len);
+    return ok;
+}
+
+HIGH uint8_t load_save(void *to, uint16_t len)
+{
+    u8 ok;
+    if (by == BY_NONE) return 0;
+    borrow();
+    ok = read_save(len);
     if (ok) memcpy(to, BUFFER, len);    /* maalet ligger uden for bufferen */
     give_back();
     return ok;
 }
 
-HIGH uint8_t save_file(const void *from, uint16_t len)
+/* Skriver filen; svarene siger ikke alt, saa den laeses igen bagefter. */
+uint8_t write_save(const void *from, uint16_t len)
 {
-    u8 ok = 0;
-    if (by == BY_NONE) return 1;    /* kun i REU'en */
+    u8 ok;
+    why = WHY_SAVE;
+    if (by == BY_NONE) return 0;
     if (by == BY_PAK) {
         slow();
         text(path + path_len, "lemmings2.sav");
         if (!uci_create(path)) {
-            ok = (u8)!uci_save_reu(FRONT_SAVE, len);    /* front.c har gemt den der */
+            uci_save_reu(FRONT_SAVE, len);      /* front.c har gemt den der */
             uci_close();
         }
         P8(0xD031) = speed;
     } else if (by == BY_UCI) {
-        static u8 save[8] = { 5, 0x12, 0, 1 };
+        BRIEF static u8 save[8] = { 5, 0x12, 0, 1 };
         u16 end = (u16)from + len;
         save[4] = (u8)(u16)from;
         save[5] = (u8)((u16)from >> 8);
@@ -394,14 +391,20 @@ HIGH uint8_t save_file(const void *from, uint16_t len)
         save[7] = (u8)(end >> 8);
         speed = P8(0xD031);
         /* "@250:" overskriver filen (firmwaren kalder den lemmings2.sav.prg) */
-        if (partition(255)) ok = (u8)!uci_raw(save, 8, "@250:LEMMINGS2.SAV");
+        if (partition(255)) uci_raw(save, 8, "@250:LEMMINGS2.SAV");
         P8(0xD031) = speed;
     } else {
         kname = "@0:LEMMINGS2.SAV";
         klen = 16;
         kbuf = (u16)from;
         kend = (u16)from + len;
-        ok = (u8)!ksave();
+        ksave();
+        /* drevets besked skal hentes nu: laesningen sletter den */
+        kbuf = (u16)path;
+        if (kstat()) why = WHY_SAVE_DRIVE;
     }
+    borrow();
+    ok = (u8)(read_save(len) && !memcmp(from, BUFFER, len));
+    give_back();
     return ok;
 }
