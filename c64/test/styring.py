@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Styringen med rigtige tryk (xdotool) i en skjult VICE ved 1 MHz, mens mange lemminger er ude:
 
-    python3 test/styring.py [bane] [--kun klik,tast,pil,joy,scroll,pause,valg,forlad,port2] [--antal N]
+    python3 test/styring.py [bane] [--kun klik,tast,pil,joy,scroll,pause,valg,holdt,
+                                     forlad,port2,uden] [--antal N]
 
 Maaler, om et klik rammer den figur, der sigtes paa, naar markoeren straks flyttes vaek, om to
 tryk paa samme tast taeller som to, hvor jaevnt markoeren gaar, og hvor laenge pause og valg er
@@ -133,10 +134,10 @@ class Styring(Vice):
         print(f"{self.prg}: {sum(l is not None for l in self.lems())} lemminger ude; {400 / max(1, trin):.1f} billeder pr. trin", flush=True)
 
 
-def lone(lems, states=(0,)):
-    """Figurer, der staar for sig selv midt i billedet."""
+def lone(lems):
+    """Gaaende figurer for sig selv midt i billedet."""
     for i, l in enumerate(lems):
-        if not l or l[2] not in states or not (40 < l[0] < 280 and 30 < l[1] < 145):
+        if not l or l[2] or not (40 < l[0] < 280 and 30 < l[1] < 145):
             continue
         if all(j == i or not m or abs(m[0] - l[0]) > 16 or abs(m[1] - l[1]) > 18 for j, m in enumerate(lems)):
             yield i
@@ -151,12 +152,13 @@ def klik(g, antal):
     if slot is None:
         slot = max(range(8), key=lambda n: skills[n + 8] if skills[n] else 0)
     skill = skills[slot]
+    antal = min(antal, skills[slot + 8])
     g.down(str(slot + 1))
     g.up(str(slot + 1))
     print(f"klik: evne {skill:#x}, {skills[slot + 8]} af den")
     while tries < antal:
         lems = g.shown()
-        found = list(lone(lems)) or list(lone(lems, range(256)))
+        found = list(lone(lems))
         if not found:
             g.resume()
             g.wait_frames(25)
@@ -166,28 +168,37 @@ def klik(g, antal):
         g.move(lems[me][0], lems[me][1] - 6)
         now = g.shown()             # figuren er gaaet et stykke imens
         g.resume()
-        if not now[me]:
+        if me not in lone(now):
             continue
         g.move(now[me][0], now[me][1] - 6)
         tries += 1
+        left = g.byte("view_head", 20 + slot)
         stop = g.stop_at("core_give")
         g.x("mousedown", 1)
         while not g.byte("buttons") & 0x10:
             pass
         begin = g.frames()
+        at, mark = g.lems()[me], (g.word("curx"), g.byte("cury"))
         for _ in range(3):
             g.x("mousemove_relative", "--", "-40", "0")
         g.x("mouseup", 1)
-        got = g.until_stop(3)
-        if got is None:
+        got = g.until_stop(10)
+        now = g.lems()[me]
+        if got is None and g.byte("view_head", 20 + slot) < left:
+            hit += 1                # givet, foer proeven naaede at vente paa det; andre er der ikke
+        elif got is None and not (at and not at[2] and abs(mark[0] - at[0]) <= 4 and -11 <= mark[1] - at[1] <= 0):
+            tries -= 1              # den faldt eller var gaaet fra markoeren, da knappen kom ned
+        elif got is None:
             none += 1
-            now = g.lems()[me]
-            print(f'   intet: {me} stod {lems[me]}, nu {now}, evne {g.byte("skill"):#x}, markoer {g.word("curx")}, {g.byte("cury")}')
+            print(f'   intet: {me} stod {at}, klik {mark}, nu {now}, evne {g.byte("skill"):#x}, {g.byte("view_head", 20 + slot)} tilbage, markoer {g.word("curx")}, {g.byte("cury")}')
         else:
             who = g.register(0) & 255
             wait.append((g.frames() - begin) & 0xFFFF)
             hit += who == me
             wrong += who != me
+            if who != me:
+                after = g.lems()
+                print(f"   en anden: {me} {now[me]} -> {after[me]}, men {who} {now[who]} -> {after[who]}")
         g.drop_stop(stop)
         g.resume()
         g.wait_frames(10)
@@ -383,6 +394,47 @@ def valg(g):
     check("RUN/STOP gaar til hovedmenuen", g.byte("state") == 0 and g.byte("screen") == 0)
 
 
+def holdt(g):
+    """Viften, to hurtige klik til kernen, og taster, mens joysticket holdes."""
+    skills = g.read(g.sym["view_head"] + 12, 8)
+    tap = lambda k: (g.down(k), g.up(k), g.wait_frames(60))
+    tap("f")
+    g.move(160, 20)
+    g.x("mousedown", 1)
+    n = g.seen(lambda: g.byte("fan") > 2, 600)
+    g.x("mouseup", 1)
+    check("viften blaeser, mens knappen holdes", n is not None)
+    check("og falder igen", g.seen(lambda: g.byte("fan") == 0, 900) is not None)
+    # to klik i een omgang: kernen skal se knappen gaa ned to gange
+    stop = g.stop_at("take_mouse")
+    keys = []
+    for n in range(12):
+        if n == 1:
+            g.drop_stop(stop)
+            g.resume()
+            for _ in range(2):
+                for what in ("mousedown", "mouseup"):
+                    g.x(what, 1)
+                    g.wait_frames(2)
+            stop = g.stop_at("take_mouse")
+        g.until_stop(20)
+        keys.append(g.byte("kmouse_keys") & 1)
+    g.drop_stop(stop)
+    g.resume()
+    tap("f")
+    check("to hurtige klik naar kernen som to", "".join(map(str, keys)).count("01") == 2, f"{keys}")
+    before = g.word("curx")          # 5 og 6 deler kolonne med venstre
+    g.x("keydown", "KP_4")
+    g.wait_frames(10)
+    tap("4")
+    tap("1")
+    one = g.byte("skill") == skills[0]
+    tap("4")
+    moved = g.word("curx") != before
+    g.x("keyup", "KP_4")
+    check("evnevalg, mens joysticket holdes", one and g.byte("skill") == skills[3] and moved)
+
+
 def forlad(g):
     """Pil-tilbage begynder forfra, og DEL giver op."""
     # tasten paa VICE's danske tastatur (gtk3_sym_da)
@@ -424,6 +476,8 @@ def main():
             tast(g, antal)
         if "pause" in kun:
             pause(g, antal)
+        if "holdt" in kun:
+            holdt(g)
         if "forlad" in kun:
             forlad(g)
         if "valg" in kun:
@@ -440,6 +494,14 @@ def main():
             n = g.seen(lambda: g.byte("skill") == g.read(g.sym["view_head"] + 12)[0])
             g.x("mouseup", 1)
             check("venstre knap", n is not None)
+    if "uden" in kun:               # ingen mus, joystick i port 1
+        with Styring(bane, mus=False, extra=("-controlport1device", "1", "-joydev1", "1")) as g:
+            g.begin(5)
+            joy(g)
+            check("ingen mus er fundet", g.byte("mport") == 0)
+            g.x("keydown", "KP_0")
+            check("fire i port 1", g.seen(lambda: g.byte("buttons") & 0x10) is not None)
+            g.x("keyup", "KP_0")
     if check.bad:
         sys.exit(1)
 

@@ -48,16 +48,14 @@ new_x:	.zero 1
 new_y:	.zero 1
 delta:	.zero 1
 buttons: .zero 1		; bit 4: fire eller venstre nede, bit 0: hoejre
-before:	.zero 1			; og billedet foer
 dirs:	.zero 1			; joystick og cursortaster: 1 op, 2 ned, 4 venstre, 8 hoejre
 speed:	.zero 1
 step:	.zero 1
 base:	.zero 1			; kolonner, joystick 2 (eller en knap) holder lave
 mask:	.zero 1
 shift:	.zero 1			; $c0, naar SHIFT er nede
-kany:	.zero 1			; en tast er eller var nede
+kany:	.zero 1			; en tast er nede
 kdown:	.zero 8			; tasterne, en byte pr. linje paa $DC01
-kold:	.zero 8			; billedet foer
 know:	.zero 8
 mframe:	.zero 16		; billedet, der spilles
 fxtime:	.zero 1
@@ -313,13 +311,9 @@ input:	lda $d419
 	and #$10
 	ora mask
 	tax
-	; en knap skal ses oppe to gange, foer den kan trykkes igen (prel)
-	lda buttons
-	ora before
+	lda buttons		; prel er forbi paa et billede
 	eor #$ff
 	sta mask
-	lda buttons
-	sta before
 	txa
 	sta buttons
 	and mask
@@ -395,17 +389,13 @@ input:	lda $d419
 	lda #0
 	sta kany
 7:	lda kdown,x		; nye tryk
-	ora kold,x
 	eor #$ff
 	and know,x
 	sta mask
-	lda kdown,x
-	sta kold,x
-	ora know,x
-	ora kany
-	sta kany
 	lda know,x
 	sta kdown,x
+	ora kany
+	sta kany
 	lda mask
 	beq 9f
 	stx delta

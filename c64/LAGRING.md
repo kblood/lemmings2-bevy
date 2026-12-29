@@ -182,7 +182,7 @@ valg pr. celle ligger multicolour højst 4 % over den mindste fejl, de 16 farver
 Sprite-lag og NUFLI er ikke simuleret: seks ledige sprites dækker højst 288 punkter pr. linje,
 og NUFLI er FLI med sprites under og har FLI's krav.
 
-Markøren (to sprites) styres med mus i port 1, joystick i port 2 eller cursortasterne; fire, RETURN
+Markøren (to sprites) styres med mus, joystick eller cursortasterne (se "Styring"); fire, RETURN
 eller venstre museknap vælger. M, RUN/STOP, mellemrum eller højre museknap går til hovedmenuen. R på
 resultatet tager banen forfra. Alle tolv stammer kan spilles. F eller panelets vifteknap vælger
 viften, som så styres med markøren og fire. Banerne åbnes som på pc'en, og en bane starter med
@@ -204,6 +204,7 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
+| `0x5F8000` | figurernes steder på de seneste 16 billeder (2 KB hver, se "Styring") |
 | `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
@@ -236,17 +237,64 @@ lemmingfarverne tilbage (`asm/terrain.s`). I tætte celler kan en lemming derfor
 
 ### Styring
 
-En 1351-mus i port 1 flytter også sigtekornet; venstre knap er fire, højre er pause. Mod kanten
-scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
+| joystick | mus | tastatur | gør |
+|---|---|---|---|
+| retning | flyt | cursortaster | flyt sigtekornet; mod skærmkanten scroller banen (som pc'en 200 punkter i sekundet) |
+| fire på en lemming | venstre | RETURN | giv den valgte evne (rammen viser, hvem der rammes) |
+| fire på panelet | venstre | 1-8, QWEASDZX eller F1-F8 | vælg evne |
+| | | + / - | næste / forrige evne, der er flere af (pc: X / Z) |
+| fire på pause / hurtig / vifte | venstre | mellemrum eller P / T / F | pause / hurtig / vifte |
+| fire to gange på nuke | venstre | | giv op |
+| | højre | C | centrér banen om sigtekornet |
+| | | L | lås lodret scroll (pc: S) |
+| | | N | musik til og fra, også i menuerne (pc: M) |
+| | | R eller pil-venstre | forfra (pc: Esc) |
+| | | DEL | giv op med dem, der er reddet (pc: Backspace, F10) |
+| | | M eller RUN/STOP | hovedmenu |
 
-| joystick (port 2) | tastatur | gør |
+Højre knap var før pause; nu er den som på pc'en. I menuerne er den stadig tilbage. En pause
+varer, til den slås fra: evnevalg, klik, scroll og centrering virker imens, og evnerne gives i hver
+sit trin bagefter (højst otte). På pc'en (og i originalen) slutter et evnevalg eller et klik på banen
+pausen.
+
+En 1351-mus og et joystick kan stå i hver sin port; hvilken, finder spillet selv. Er der ingen mus,
+virker et joystick i begge porte. Tasterne virker også, mens joysticket eller en knap holdes, på nær
+dem, der deler kolonne med den holdte retning.
+
+**Afbrydelsen gør det hele** (`irq.s`, `input`), for hovedløkken kan være længe om en omgang ved 1 MHz:
+
+- Hvert tryk lægges i en kø (16) som en handling med sigtekornets sted og nummeret på det billede,
+  der blev vist. `view_render` gemmer figurernes steder og udsnittet for de seneste 16 billeder i REU
+  `$5F8000` (2 KB hver), så `view_pick` finder figuren, der var under sigtekornet, da der blev
+  klikket. Om den kan få evnen, afgøres af dens tilstand nu. Mens et tryk venter, er sigtekornet gult.
+- Joystick, cursortaster og mus flytter spriten hvert billede, på linje 253, så den ikke flyttes,
+  mens den tegnes. Billeder ved kanten tælles, og der scrolles så langt, som tiden svarer til (højst
+  64 punkter ad gangen).
+- Kernen ser vifte, sigte og kanoner på det sted, hvor der blev klikket.
+
+**1351 og portlinjerne:** SID'en måler POT i perioder på 512 cyklusser, og bit 6-7 i `$DC00` vælger
+porten, men bruges også til tasterne. POT læses derfor først i afbrydelsen, når linjerne har stået
+stille siden den forrige (mindst ca. 15.000 cyklusser, også med turbo), og kun afbrydelsen rører
+portene. Tallet regnes modulo 64 i halve skridt, og et udsving på 1 i den laveste bit er støj. En
+bevægelse på over 31 skridt i ét billede (ca. 20 cm i sekundet) ser ud som en den anden vej; det er
+musens egen grænse. `$FF` på begge akser er en tom port. Tastelinjerne trækkes lave én ad gangen med
+åbne udgange og læses, til to læsninger er ens.
+
+Målt med `test/styring.py` (VICE, 1 MHz, 56 lemminger ude, rigtige tryk fra xdotool), i billeder a 1/50 s:
+
+| | før | nu |
 |---|---|---|
-| retning | cursortaster | flyt sigtekornet; mod skærmkanten scroller banen |
-| fire på en lemming | RETURN | giv den valgte evne (rammen viser, hvem der rammes) |
-| fire på panelet | 1-8 eller QWEASDZX | vælg evne |
-| fire på pause / hurtig | mellemrum (pause) | |
-| fire to gange på nuke | | giv op |
-| | R / M | forfra / hovedmenu |
+| klik, hvor markøren straks flyttes væk, rammer figuren (bane 11 og 46) | 0 af 40 | 30 af 30, når den gik, da der blev klikket |
+| to korte tryk på samme tast tæller som to (bane 11 og 46) | 2 af 40 | 40 af 40 |
+| pil eller joystick holdt i ca. 1 sekund: sprite står stille højst | 26-29 billeder | 0 |
+| største spring | 32 punkter | 5 |
+| scroll ved kanten (bane 46) | 12 punkter/s | ca. 170 punkter/s |
+| fra tast til pause (bane 11), snit (højst) | 15 (27) | 8 (20) |
+| afbrydelsen, cyklusser | ca. 1410 | 1140; ca. 2400-2500, mens en tast holdes |
+
+En pause begynder, når det igangværende trin er færdigt. Falder figuren netop i det trin, hvor klikket
+behandles, afviser reglerne evnen, som på pc'en; med mange trin mellem klik og behandling ses det oftere her.
+Prøvet i VICE med mus i begge porte og joystick i begge, ikke på en rigtig maskine.
 
 ### Turbo
 
