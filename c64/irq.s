@@ -1,10 +1,11 @@
 ; Raster-afbrydelsen, een gang pr. billede uanset hvor travlt hovedloekken har:
 ; musik (registre fra en ring, som main.c fylder fra REU'en), lydeffekter paa
-; stemme 3 og en 1351-mus i port 1, der flytter sigtekornet.
+; stemme 3, en 1351-mus i port 1, der flytter sigtekornet, og tastaturet.
 
 .global irq_install
 .global sfx, mring, mhead, mtail
 .global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on
+.global ktap
 
 .section .zp.bss,"aw",@nobits
 mptr:	.zero 2
@@ -23,6 +24,8 @@ pot_x:	.zero 1
 pot_y:	.zero 1
 delta:	.zero 1
 buttons: .zero 1
+ktap:	.zero 9			; taster nede siden sidst, en byte pr. linje paa $DC01;
+				; byte 8: ikke 0, naar der er scannet siden sidst
 mframe:	.zero 16		; billedet, der spilles
 fxtime:	.zero 1
 fxhi:	.zero 1
@@ -95,6 +98,7 @@ irq_kernal:			; KERNAL har allerede gemt A, X og Y
 	jsr music
 	jsr effect
 	jsr mouse
+	jsr keys
 	pla
 	tay
 	pla
@@ -204,7 +208,11 @@ effect: ldx sfx
 	sta $d412
 8:	rts
 
-mouse:	lda $dc01		; knapperne: et nyt tryk huskes
+mouse:	lda #0			; knapperne laeses med port A som indgange, ellers
+	sta $dc02		; ses mellemrum som venstre knap og 1 som hoejre
+	lda $dc01		; et nyt tryk huskes
+	ldy #$c0
+	sty $dc02
 	eor #$ff
 	and #$11
 	tax
@@ -277,6 +285,41 @@ mouse:	lda $dc01		; knapperne: et nyt tryk huskes
 	adc #40
 	sta $d001
 	sta $d003
+9:	rts
+
+; Hovedloekken kan vaere over et halvt sekund om en omgang ved 1 MHz, saa korte
+; tryk samles op her. Med museknap eller joystick nede scannes der ikke: de deler
+; linjer med tastaturet.
+keys:	sec			; bit 7: scannet (en taeller ville loebe rundt)
+	ror ktap+8
+	lda buttons		; mouse har lige laest dem
+	bne 9f
+	sta $dc02		; A = 0: port A er indgange
+	lda #$ff
+	sta $dc01
+	lda $dc00
+	ora #$e0
+	cmp #$ff
+	bne 8f
+	lda #$7f
+	sta delta		; linjen, der vaelges (moved er faerdig med den)
+	ldx #7
+1:	lda delta
+	sta $dc01
+	lda $dc00
+	eor #$ff
+	ora ktap,x
+	sta ktap,x
+	sec
+	ror delta
+	dex
+	bpl 1b
+	lda #$ff
+	sta $dc01
+8:	lda #$c0		; POT-indgangene tilbage til port 1
+	sta $dc02
+	lda #$40
+	sta $dc00
 9:	rts
 
 live:	lda mouse_live

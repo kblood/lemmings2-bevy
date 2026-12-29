@@ -1,7 +1,7 @@
 //! Objekternes billeder til C64 (c64/common/anim.s): animerede celler, regnet
 //! om til multicolour med fast farve-RAM pr. tegn, og sprites, der flytter sig
 //! (gyngeled, kanonloeb, katapulter), som lemmingbilleder.
-use super::{C64, Mc, dist, lab, near, rgb, sprite};
+use super::{C64, Mc, dist, lab, near, sprite};
 use l2_data::gfx::CLEAR;
 use l2_sim::{Sim, Sprite, mem::*};
 use std::collections::HashMap;
@@ -88,12 +88,17 @@ struct Cell {
 /// Afstandene fra et tegns 32 punkter til de 16 farver.
 type Dists = [[f32; 16]; 32];
 
-fn dists(px: &[u8; 128], half: usize, colours: &[[f32; 3]; 16]) -> Dists {
+/// `by_line`: stammens farvetabel er i brug; saa blandes de to punkter ikke, men
+/// faar hver to linjer, ligesom i banebilledet (c64-gfx).
+fn dists(px: &[u8; 128], half: usize, colours: &[[f32; 3]; 16], by_line: bool) -> Dists {
     let c64 = C64.map(|c| lab(c.map(f32::from)));
     std::array::from_fn(|i| {
         let (x, y) = (half * 8 + i % 4 * 2, i / 4);
         let [a, b] = [0, 1].map(|k| colours[px[y * 16 + x + k] as usize]);
-        let p = lab([0, 1, 2].map(|k| (a[k] + b[k]) / 2.0));
+        let p = lab(match by_line {
+            true => [a, b][y >> 1 & 1],
+            false => [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0),
+        });
         c64.map(|c| dist(p, c))
     })
 }
@@ -163,8 +168,10 @@ fn cell_of(img: &[u8], w: usize, col: usize, row: usize) -> [u8; 128] {
 }
 
 /// `under` er banen uden sprites, `img` med de faste; `mc` faar de animerede
-/// cellers tegn skrevet om. `end` er enden af lemmingernes omraade.
-pub(super) fn build(s: &Sim, under: &[u8], img: &[u8], mc: &mut Mc, bg: usize, lem: [usize; 3], end: usize) -> Anims {
+/// cellers tegn skrevet om. `colours` er banens 16 farver, som de vises (se
+/// `dists` om `by_line`). `end` er enden af lemmingernes omraade.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build(s: &Sim, under: &[u8], img: &[u8], mc: &mut Mc, colours: [[f32; 3]; 16], by_line: bool, bg: usize, lem: [usize; 3], end: usize) -> Anims {
     let parts = parts(s);
     // objects.s taeller de linkede dele, naar banen har en link af dens arter
     let objects = (0..64).any(|i| s.m.l(LINKS + i * 6) != 0 && matches!(s.m.w(LINKS + i * 6 + 4), 1 | 2 | 4..=12));
@@ -239,14 +246,13 @@ pub(super) fn build(s: &Sim, under: &[u8], img: &[u8], mc: &mut Mc, bg: usize, l
     }
 
     // Tegnene: farve-RAM vaelges en gang pr. tegn paa banen, ud fra alle billeder.
-    let colours = s.a.style.colours.map(rgb);
     let mut dists_at: HashMap<usize, Vec<Dists>> = HashMap::new();
     for c in &cells {
         for half in 0..2 {
             let at = c.row * cols * 2 + c.col * 2 + half;
             let v = dists_at.entry(at).or_default();
-            v.push(dists(&cell_of(img, w, c.col, c.row), half, &colours));
-            v.extend(c.frames.iter().map(|f| dists(f, half, &colours)));
+            v.push(dists(&cell_of(img, w, c.col, c.row), half, &colours, by_line));
+            v.extend(c.frames.iter().map(|f| dists(f, half, &colours, by_line)));
         }
     }
     let mut third: HashMap<usize, usize> = HashMap::new();
@@ -279,7 +285,7 @@ pub(super) fn build(s: &Sim, under: &[u8], img: &[u8], mc: &mut Mc, bg: usize, l
             let mut blob = [0u8; 18];
             for half in 0..2 {
                 let at = c.row * cols * 2 + c.col * 2 + half;
-                let (_, out) = chars(&[dists(f, half, &colours)], bg, lem, Some(third[&at]));
+                let (_, out) = chars(&[dists(f, half, &colours, by_line)], bg, lem, Some(third[&at]));
                 blob[half * 8..half * 8 + 8].copy_from_slice(&out[0].0);
                 blob[16 + half] = out[0].1;
             }

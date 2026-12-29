@@ -86,6 +86,29 @@ afprøvninger; pariteten for rebkasteren holder), faldskærm, røg, kølle,
 ballonens knald, snurretop og morter. `build.sh script` har kun ca. 135 byte til
 stak (`__stack_min=0x60`).
 
+## Prøvet gennem styringen (VICE, 29/12)
+
+Skjult VICE med rigtige tastetryk og musebevægelser (xdotool i Xvfb); fjernmonitoren
+kun til aflæsning, hvor intet andet er nævnt.
+
+- Alle 120 baner er åbnet gennem menuerne og spillet et stykke: rigtig evneliste,
+  60 lemminger, ingen manglende overlay, stammens egen melodi, intet nedbrud.
+- Alle 51 evner er givet ved klik, på nær svømmeren og surferen (0x0b, 0x26), som
+  en gående figur på land ikke kan få.
+- Medalje, næste bane, GEM, HENT, genstart, talisman og slutmelodi: antallet af
+  reddede blev skrevet ind med monitoren, resten er klik. Ingen bane er vundet
+  ved at spille den.
+- Taster læses i afbrydelsen (irq.s). Før gik de fleste korte tryk tabt ved 1 MHz.
+
+Kendt fra prøven:
+
+- Efter laser, flammekaster, twister o.l. kan en omgang i hovedløkken tage 4-5 s
+  ved 1 MHz. Tryk kommer frem, men sent; to tryk på samme tast i én omgang tælles
+  som ét, og et museklik rammer der, hvor markøren og figuren er, når det læses.
+- "g" ligner "s" eller "o" i forhåndsvisningen og på resultatsiden ("Disser",
+  "Lemminos"); ikke sammenlignet med pc.
+- Stammekortet er omkring 5 s om at blive tegnet ved 1 MHz.
+
 ## Det fælles grundlag
 
 | Del | Hvor | pc |

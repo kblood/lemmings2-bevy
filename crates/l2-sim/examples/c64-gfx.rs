@@ -293,7 +293,11 @@ fn main() {
         // De skal kunne ses, ogsaa hvor man bygger ud i det tomme.
         let brick = if brick == bg as u8 || look.is_some() && brick == 11 { 15 } else { brick };
         assert!(mc.bitmap.len() <= SCREEN - BITMAP);
-        let anims = anim::build(&s, &under, &img, &mut mc, bg, lemming.map(usize::from), SPRITES_END);
+        let look_rgb = match &look {
+            Some(l) => colours.map(|c| C64[l.colour(c) as usize].map(f32::from)),
+            None => colours.map(rgb),
+        };
+        let anims = anim::build(&s, &under, &img, &mut mc, look_rgb, look.is_some(), bg, lemming.map(usize::from), SPRITES_END);
 
         // Panelet: de nederste 40 linjer af pc'ens skaerm; linjen med tekst
         // skriver C64'en selv.
@@ -405,9 +409,8 @@ fn main() {
             next_frames += frames.len() * 64;
             put(&mut reu, state, frames, anim.left);
         }
-        let rgbs: [[f32; 3]; 16] = std::array::from_fn(|i| rgb(colours[i]));
         let ids = skills.map(|s| s as u8);
-        let tiles = c64fx::write(&prog, &s, &ids, &rgbs, lemming, bg as u8, &C64, |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
+        let tiles = c64fx::write(&prog, &s, &ids, &look_rgb, lemming, bg as u8, &C64, |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
         std::fs::write(&path, &reu).unwrap();
         println!("bane {n}: {tiles} effektfelter");
         println!("bane {n}: {}x{} tegn, baggrund {bg}, {next} lemmingbilleder, lemmingfarver {lemming:?}", s.cols * 2, s.rows);
