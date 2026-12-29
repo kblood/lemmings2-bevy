@@ -180,18 +180,21 @@ __attribute__((noinline)) static void use_palette(u8 n)
     pal_now = n;
 }
 
-void front_colours(uint8_t level)
+uint8_t front_colours(uint8_t level)
 {
-    u8 n = 255;
-    if (!set_base) return;
-    if (load_group((u16)(G_OWN + level)) != LOAD_MISSING) {
+    u8 n = 255, r;
+    if (!set_base) return 1;
+    /* ved genstart (load_kept) er de med i kopien af banen */
+    r = load_kept == (u8)(level + 1) ? LOAD_OK : load_group((u16)(G_OWN + level));
+    if (r != LOAD_MISSING) {
         FETCH(ROW, OWN_PALETTE, 64);
         if (ROW[48] == 'L') {
             pal_now = 0;        /* den forrige kan have vaeret en anden banes */
             n = 254;
-        } else load_group(level);       /* aeldre pakke, eller et halvt saet: banen forfra */
+        } else if (!load_level(level)) return 0;    /* aeldre pakke, eller et halvt saet: banen forfra */
     }
     use_palette(n);
+    return 1;
 }
 
 static void palette_init(void)

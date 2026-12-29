@@ -376,7 +376,7 @@ overlayenes assertions skrives af `ovl.py`).
 | `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
 | `$C480`–`$CFFF` | overlay, del 2: 2944 byte | indlæseren, del 2 (med `uci.c`) |
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
-| `$E000`–`$FF3F` | bitmap B | bitmap B |
+| `$E000`–`$FF3F` | bitmap B | bitmap B; **beskeden** (`besked.c`), når noget er galt |
 
 Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker").
 
@@ -384,12 +384,13 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13249 | **5183**, heraf 256 til stak |
+| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13274 | **5158**, heraf 256 til stak |
 | kernen, `$5000`–`$77FF` | `.kern` | 7773 | **2467** |
 | effekterne, samme sted | `.fxov` | 6257 | 3983 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 10511 | 3825 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 4199 | 2201 |
-| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 11645 | 2691 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 5245 | 1155 |
+| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3652 + 2377 | 444 + 567 |
+| beskeden, `$E000`–`$EFFF` | `.msgov` | 2435 | 1661 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
 | `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 3840 | 256 |
@@ -398,7 +399,7 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
 
 **prg'en** er selv et loft: den ligger på `$0801`–`$CFFF`, og alle stykkerne er med i den,
-ét sted hver (fri i alt: ca. 6800 byte). Startstykket ligger i "hullet", hvor bss og stakken er
+ét sted hver (fri i alt: ca. 1700 byte, i to huller: et stykke skal passe i ét af dem). Startstykket ligger i "hullet", hvor bss og stakken er
 bagefter (`__hole` i `link.ld`), indlæserens 1. del også, når der er plads, og resten efter
 kernen.
 
@@ -419,7 +420,10 @@ programmet eller overlayet. Alt andet skal ikke:
   lægger den tilbage (`fx_draw` i `swap.S`; hver vej koster 1 cyklus pr. byte). Et nyt stykke
   kræver en linje i `pieces` og i `saves` i `swap.S`, en sektion i `link.ld` og en plads i
   REU-bank `$5E` (kernen `$0000`, startstykket `$3000`, effekterne `$5000`, menuerne `$8000`,
-  indlæseren `$C000` og `$D000`).
+  indlæseren `$C000` og `$D000`, beskeden `$E000`).
+- **Beskeder til spilleren** (`besked.c`, `.msgov`): hentes ind i bitmap B, som gemmes og lægges
+  tilbage. Kaldes gennem `load_failed(grund, opgiv)` i indlæseren, så teksterne ikke fylder andre
+  steder.
 - **Én gang, før bss nulstilles** (REU-prøven, stykkerne gemmes): sektionen `BOOT` i `swap.S`.
 - Stykkerne oversættes uden LTO (`build.sh`), ellers trækkes deres kode ind i programmet.
   Kaldte funktioner i `main.c`/`view.c` må ikke være `static`. `#include "start.h"`.

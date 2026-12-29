@@ -6,7 +6,7 @@
 /* Panelets knapper, som pc'ens: otte evner og fire knapper yderst til hoejre. */
 enum { HIT_NONE = -1, HIT_PAUSE = 8, HIT_NUKE, HIT_FAN, HIT_FAST };
 /* Linjen over panelet viser tal eller et af disse ord. */
-enum { SAY_NOTHING, SAY_PAUSE, SAY_NUKE, SAY_FAN };
+enum { SAY_NOTHING, SAY_PAUSE, SAY_NUKE, SAY_FAN, SAY_AGAIN };
 
 /* c64-gfx.rs' hoved til banens spilskaerm */
 struct view_head {

@@ -7,10 +7,13 @@ MOS=${MOS:-$HOME/tools/llvm-mos}
 mkdir -p build
 out=build/l2c64.prg
 flags=""
-# UCI=test/uci-pak.c: pakken og palet-kommandoen efterlignet i VICE (test/egne.py)
 if [ "$1" = test ]; then out=build/l2c64-test.prg; flags="-DAUTOTEST"; fi
 # "script": joysticket laeses fra en tabel i REU $7F800 (test/play.py)
 if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; fi
+# "uci": spillet selv, men med et falsk Command Interface (test/uci-falsk.c, test/robust.py)
+# UCI=test/uci-pak.c: pakken og palet-kommandoen efterlignet i VICE (test/egne.py)
+uci=${UCI:-uci.c}
+if [ "$1" = uci ]; then out=build/l2c64-uci.prg; uci=test/uci-falsk.c; fi
 
 # M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
 # kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
@@ -29,9 +32,11 @@ done
 # program- og banestart (.startov)
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Wno-char-subscripts $flags -Iasm -c start.c -o build/asm/start.o
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -c intro/load.c -o build/asm/start_intro.o
+# beskeden, naar noget er galt (.msgov)
+"$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Iasm -c besked.c -o build/asm/besked.o
 # indlaeseren (.loadov, .highov)
-for f in load.c ${UCI:-uci.c}; do
-    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Iasm -c $f -o build/asm/$(case $f in load.c) echo load;; *) echo uci;; esac).o
+for f in load.c $uci; do
+    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Iasm -c $f -o build/asm/$([ $f = load.c ] && echo load || echo uci).o
 done
 for f in unpack kio; do
     "$MOS/bin/mos-c64-clang" -c $f.s -I. -o build/asm/$f.o
@@ -43,7 +48,7 @@ done
 MOS="$MOS" sh ovl.sh
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,--no-check-sections -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
+    -o "$out" main.c irq.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/besked.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne
 # (koer pack.py bagefter), proeveudgaverne faar kun bygningsnummeret
 if [ -z "$1" ]; then

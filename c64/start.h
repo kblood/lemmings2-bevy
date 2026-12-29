@@ -19,11 +19,20 @@ void boot_menu(void);
    panelet, melodien. total = lemminger, kampagnen giver. 0 = der mangler noget. */
 uint8_t start_core(uint8_t level, uint8_t total);
 
+/* ---------- besked.c: ligger i bitmap B efter message_in(), med $01 = $35 ---------- */
+void message_in(void);          /* swap.S */
+/* Fortaeller paa tekstskaermen, hvad der er galt (load.h: WHY_*), og hvad man kan goere;
+   file er navnet paa filen. Skaermen skal vaere slukket og er det igen bagefter.
+   Kaldes af load.c: load_failed. */
+uint8_t message(uint8_t why, const char *file, uint8_t back);
+
 /* ---------- menu.c: ligger der efter swap_front() ---------- */
 /* Eet billede i menuerne. Banen, der skal spilles, eller -1. */
 int menu_tick(uint16_t held, uint16_t pressed, uint8_t frames);
 /* Henter banen til REU'en og slukker skaermen. Antal lemminger; 0 = ingen bane. */
 uint8_t menu_load(uint8_t level);
+/* Banen passer ikke til programmet: beskeden, og forhaandsvisningen igen. */
+void menu_no_level(void);
 
 /* ---------- main.c ---------- */
 #define TRIBES 12

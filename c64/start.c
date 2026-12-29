@@ -6,6 +6,7 @@
 #include <string.h>
 #include "front.h"
 #include "load.h"
+#include "uci.h"
 #include "intro/intro.h"
 #include "core.h"
 #include "view.h"
@@ -22,6 +23,7 @@ typedef uint32_t u32;
 #define camx view_cam_x
 #define camy view_cam_y
 
+extern u8 kdev;                         /* kio.s */
 extern volatile u8 cury;
 extern volatile u16 curx;
 void irq_install(void);
@@ -50,6 +52,73 @@ static void frame_timer(u8 pal)
     P8(0xDD0E) = 0x11;
 }
 
+/* ---------- hvor ligger filerne? ---------- */
+/* strcpy, som svarer med laengden */
+static u8 text(char *to, const char *from)
+{
+    u8 n = 0;
+    while ((to[n] = from[n])) ++n;
+    return n;
+}
+
+static const char *const places[] = {
+    "/SD/lemmings2/",     "/SD/C64/lemmings2/",
+    "/USB0L0/lemmings2/", "/USB0L0/C64/lemmings2/",
+    "/USB0L1/lemmings2/", "/USB0L1/C64/lemmings2/",
+    "/Usb0/lemmings2/",   "/Usb1/lemmings2/",
+    "/Temp/",
+};
+
+static u8 find(const char *file)
+{
+    u8 i;
+    for (i = 0; i < sizeof places / sizeof places[0]; ++i) {
+        load_path_len = text(load_path, places[i]);
+        text(load_path + load_path_len, file);
+        if (!uci_open(load_path)) {
+            uci_close();
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* pack.py skriver filens laengde i pakkens foerste bane og "L2OK" efter det hele: en
+   kopi, der blev afbrudt, opdages her og ikke midt i spillet. 0 = ikke hel. */
+static u8 pak_whole(void)
+{
+    static u32 end;
+    u8 ok = 0;
+    if (!uci_open(load_path)) {
+        if (!uci_seek(0x7f000ul) && !uci_load_reu(SAVE_CHECK, 256)) {
+            fetch((u16)&end, SAVE_CHECK + 0x58, 4);
+            if (!end) ok = 1;           /* proevernes pakker */
+            else if (!uci_seek(end) && !uci_load_reu(SAVE_CHECK, 256)) {
+                fetch((u16)&end, SAVE_CHECK, 4);
+                ok = !memcmp(&end, "L2OK", 4);
+            }
+        }
+        uci_close();
+    }
+    return ok;
+}
+
+/* Finder datamappen. device = $BA ved start (drevet, prg'en kom fra). */
+static void data_init(u8 device)
+{
+    kdev = device >= 8 ? device : 8;
+    load_reset();
+    if (!uci_present()) {
+        load_by = BY_DRIVE;
+        return;
+    }
+    /* Med Command Interface bruges KERNAL aldrig: paa C64 Ultimate er LOAD
+       kun ca. 670 byte/s. Pakken foerst: den er langt hurtigere. */
+    turbo(0);                   /* uci.c taeller sin ventetid ved 1 MHz */
+    if (find("l2levels.pak")) load_by = BY_PAK;
+    else if (find("l2data/20/100000")) load_by = BY_UCI;    /* musikkens foerste fil */
+}
+
 uint8_t boot_first(void)
 {
     u8 device = P8(0xBA);           /* drevet, prg'en kom fra */
@@ -72,20 +141,14 @@ uint8_t boot_first(void)
 #endif
     swap_front();
     loader_in();
-    data_init(device);          /* mappen med datafiler (load.c) */
     /* startprogrammet kan skrive en valgt banes nummer i REU $7F053-54: saa
        aabnes den, og introen springes over */
     fetch((u16)chosen, 0x7f053ul, 2);
     if (chosen[0] == 0xB5) fetch((u16)&many, 0x7f052ul, 1);
-    if (!front_init()) {
-        const char *s =     /* PETSCII */
-            "MANGLER DATAFILERNE (MAPPEN L2DATA).\rSE C64/LAGRING.MD.";
-        view_off(vic11, vic16);
-        for (; *s; ++s) {
-            u8 c = (u8)*s;
-            __asm__ volatile("jsr $ffd2" : "+a"(c) : : "x", "y", "c", "v");
-        }
-        for (;;) ;
+    for (;;) {
+        data_init(device);
+        if ((load_by != BY_PAK || pak_whole()) && front_init()) break;
+        load_failed(load_by == BY_PAK ? WHY_BROKEN : WHY_NODATA, 0);
     }
 #ifndef AUTOTEST
     /* springes over med fire eller RETURN, ogsaa mens den hentes (intro/) */
@@ -106,6 +169,41 @@ void boot_menu(void)
 }
 
 /* ---------- banestart ---------- */
+/* Det, et spil aendrer i banens billede (plan 4, jordens animation, posterne, reb,
+   draaber, objekterne, bitmap og farver), og hvor i REU'en kopien ligger; sider a
+   256 byte. Den tages, foer banen spilles foerste gang, og laegges tilbage ved genstart.
+   Bufferen er overlayets 1. del, som foerst hentes bagefter (core_init). */
+#define BUFFER 0x9000u
+static const struct { u16 level, copy; u8 pages; } parts[] = {
+    { 0x01EC, 0x5C00, 0x7B },
+    { 0x07B6, 0x5C7B, 0x1A },
+    { 0x0540, 0x5C95, 0x08 },
+    { 0x05A8, 0x5C9D, 0x04 },
+    { 0x05B0, 0x5CA1, 0x0A },
+    { 0x0400, 0x5D30, 0x9C },
+    { 0x0320, 0x5F20, 0xA0 },
+};
+
+static void copy_level(u8 level)
+{
+    u8 i, back = load_kept == (u8)(level + 1);
+    for (i = 0; i < sizeof parts / sizeof parts[0]; ++i) {
+        u32 from = (u32)(back ? parts[i].copy : parts[i].level) << 8;
+        u32 to = (u32)(back ? parts[i].level : parts[i].copy) << 8;
+        u8 left = parts[i].pages;
+        while (left) {
+            u8 n = left > 16 ? 16 : left;
+            u16 len = (u16)(n << 8);
+            reu(FETCH, (const void *)BUFFER, from, len);
+            reu(STASH, (const void *)BUFFER, to, len);
+            from += len;
+            to += len;
+            left -= n;
+        }
+    }
+    load_kept = (u8)(level + 1);
+}
+
 static void cursor_shapes(void)
 {
     /* et kryds og en ramme; midten er punkt (11, 10) */
@@ -138,27 +236,36 @@ static void cursor_shapes(void)
 /* bob.s' tabeller */
 static void tables(void)
 {
-    u16 b;
-    u8 s, port;
+    u8 s, port, b = 0;
     __asm__ volatile("sei");    /* tabellerne ligger i RAM under I/O */
     port = P8(0x01);
     P8(0x01) = 0x34;
-    for (b = 0; b < 256; ++b) {
-        u8 keep = 0, v = (u8)b;
+    /* skrevet ud, saa en genstart ikke venter paa variable skift */
+    do {
+        u8 v = b, keep = 0;
         if (!(v & 0xc0)) keep |= 0xc0;
         if (!(v & 0x30)) keep |= 0x30;
         if (!(v & 0x0c)) keep |= 0x0c;
         if (!(v & 0x03)) keep |= 0x03;
         bob_keep[b] = keep;
-        for (s = 0; s < 4; ++s) {
-            bob_shr[s][b] = (u8)(v >> (s * 2));
-            bob_shl[s][b] = s ? (u8)(v << (8 - s * 2)) : 0;
+        bob_shr[0][b] = v;
+        v >>= 2; bob_shr[1][b] = v;
+        v >>= 2; bob_shr[2][b] = v;
+        v >>= 2; bob_shr[3][b] = v;
+        bob_shl[0][b] = 0;
+        v = b;
+        v <<= 2; bob_shl[3][b] = v;
+        v <<= 2; bob_shl[2][b] = v;
+        v <<= 2; bob_shl[1][b] = v;
+    } while (++b);
+    {
+        u16 row = 0;
+        for (s = 0; s < 160; ++s) {
+            u16 at = row | (s & 7);
+            bob_rowlo[s] = (u8)at;
+            bob_rowhi[s] = (u8)(at >> 8);
+            if ((s & 7) == 7) row += 320;
         }
-    }
-    for (s = 0; s < 160; ++s) {
-        u16 at = (u16)(s >> 3) * 320 + (s & 7);
-        bob_rowlo[s] = (u8)at;
-        bob_rowhi[s] = (u8)(at >> 8);
     }
     P8(0x01) = port;
     __asm__ volatile("cli");
@@ -204,12 +311,17 @@ uint8_t start_core(uint8_t level, uint8_t total)
 {
     u8 b[2];
     unsigned long out[2];
+#ifdef AUTOTEST
+    if (core_fast != 1)         /* autoplay har kun 512 KB REU */
+#endif
+    copy_level(level);
     fetch((u16)b, 0x7f000ul, 1);
     g_minutes = b[0];
     fetch((u16)b, 0x7f050ul, 2);
     gold_loss = (u16)(b[0] | (u16)b[1] << 8);
+    memset(lems, 0, 1600);      /* intet fra forrige gang i de ledige pladser */
     core_init(out);
-    if (core_missing == CORE_NO_OVERLAY) return 0;      /* stammens kode mangler */
+    if (core_missing == CORE_NO_OVERLAY) return 0;      /* stammens kode hoerer til en anden prg */
     core_set_minutes();
     hash_on = 0;                /* hash bruges kun af paritetsproeverne */
     /* proever kan bede om flere end stammens 60 (hoejst 100); ellers giver

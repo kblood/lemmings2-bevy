@@ -68,7 +68,11 @@ gruppe og del i hex):
 En fil har 2 byte loadadresse (spises af `LOAD`), 1 byte "sidste del", 3 byte REU-adresse og
 pakkede stumper (formatet står i `pack.py`, udpakkeren i `unpack.s`). En fil fylder højst 12 KB og
 går gennem en buffer på `$5800`–`$87FF` ([STAMMER.md](STAMMER.md), "RAM"). `pack.py --kontrol` pakker
-alt ud igen og sammenligner.
+alt ud igen og sammenligner. Hver fil slutter med 0 og `L2`: mangler det, er filen ikke hel (eller
+fra en ældre udgave) og pakkes ikke ud. Hver bane har sit nummer i `0x7F056` (`$B6`, nummer), så en
+gammel bane i REU'en ikke spilles i stedet for en, der ikke kunne hentes. Pakkens længde står i
+`0x7F058` i pakkens første bane (4 byte), og dér ligger `L2OK`: en afbrudt kopi opdages ved start. Data og
+program skal derfor laves samlet; efter denne ændring skal `pack.py` køres igen.
 
 Kanten blinker sort/grå under hentning. Introens hentning kan springes over med fire, RETURN eller
 mellemrum.
@@ -79,8 +83,38 @@ mellemrum.
 SAVE/LOAD: ved siden af pakken, eller i datamappen. Software IEC skriver med `@250:` og lægger selv
 `.prg` på filnavnet på USB-stikket. Pakkens og mappens gemte filer har ikke samme navn og format.
 
+Filen læses igen, når den er skrevet, og kun en ens fil tæller som gemt (svarene fra Software IEC og
+KERNAL siger ikke, om mediet var fuldt). Kan den ikke gemmes, viser spillet hvorfor, med drevets egen
+besked, og man kan prøve igen eller spille videre. Samme fejl vises kun én gang; derefter giver
+SAVE menuens korte besked, og der prøves igen efter næste vundne bane.
+
 Til pakken åbnes filen med `0x0A` (skriv + opret altid). `0x0E`, som stod her før, har også "opret
 ny" og kan ikke skrive oven i en fil, der findes.
+
+### Når noget er galt
+
+`besked.c` viser en side på engelsk og venter på en tast; så prøves der igen, uden at spillet skal
+startes forfra. RUN/STOP opgiver, hvor det kan undværes (en bane, fremgangen).
+
+| besked | hvornår |
+|---|---|
+| REU'en er for lille | størrelsen findes ved start (se nedenfor); både den fundne og den nødvendige vises |
+| data ikke fundet | Command Interface er slukket, pakken er i ingen af mapperne, eller drevet mangler: hver sin tekst |
+| en fil mangler / er beskadiget | med filens navn og drevets besked |
+| pakken er beskadiget / væk | en afbrudt kopi, eller kortet er taget ud |
+| en anden udgave | banens overlay passer ikke til programmet (`ovl_id`) |
+| ikke gemt | fuldt, skrivebeskyttet eller intet medie |
+| intet svar fra drevet | også når det går i stå midt i KERNAL's håndtryk: `kio.s` har et ur (CIA2, NMI), der giver op efter 15 sekunder (18 ved 50 Hz) uden en ny side |
+
+**REU'ens størrelse** findes ved at skrive en byte i bank 128, 64, … 0 og se, hvor den også dukker
+op; de byte lægges tilbage, så det, startprogrammet har lagt der, er urørt.
+
+### Forfra uden at hente
+
+`start.c` (`copy_level`) kopierer det af banens billede, et spil ændrer (ca. 125 KB), til `0x5C0000`,
+før banen spilles første gang, og lægger det tilbage ved R. Fra R til billedet går der 0,6-0,8 s ved
+1 MHz (en fuld hentning tager ca. 10 s i VICE). Skriver kernen nye steder i banens billede, skal de
+med i `parts`; `test/robust.py genstart` finder dem.
 
 ### Byg og læg på maskinen
 
@@ -201,6 +235,10 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
 | `0x5D0000` | det, bufferen dækker, mens der hentes |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
+| `0x5EE000` | beskeden (`besked.c`) |
+| `0x5C0000`-`0x5CAAFF` | kopi af det, et spil ændrer i banen: plan 4, jordens animation, poster, reb, dråber |
+| `0x5CB000`, `0x5CC900`, `0x5CD100` | bitmap B og tekstskærmen under en besked; den læste fremgang |
+| `0x5D3000`-`0x5DCBFF`, `0x5F2000`-`0x5FBFFF` | kopien, fortsat: objekterne, bitmap og farver |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
 | `0xA00000`-`0xBFFFFF` | stammernes tolv melodier (`tunes.bin`, [MUSIK.md](MUSIK.md)): tre i hver 512 KB, på +0, +`0x2E000` og +`0x57000` |
@@ -247,7 +285,8 @@ scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
 | fire på panelet | 1-8 eller QWEASDZX | vælg evne |
 | fire på pause / hurtig | mellemrum (pause) | |
 | fire to gange hurtigt på nuke | | atombomben: alle får lunte, én pr. trin |
-| | R / M | forfra / hovedmenu |
+| | R | forfra; er nogen reddet, skal der to tryk til (`PRESS R AGAIN` i panelet) |
+| | M eller RUN/STOP | slut banen nu: de reddede tæller, og resultatet vises |
 
 ### Turbo
 
@@ -275,5 +314,11 @@ pakker programmet ud i REU'en på forhånd og sætter REU `$7F055` = `$49`. En v
 `./build.sh script` bygger en udgave, der læser joysticket fra en tabel i REU'en, og
 `test/play.py` kører den i VICE og gemmer et skærmbillede. `test/data.py` gør det samme hele vejen
 fra drev 8, som spilleren får det, og udskriver, hvor længe hver hentning varer.
+
+`test/robust.py MAPPE [prøver] [baner]` fremkalder fejlene i skjulte VICE'er og gemmer
+skærmbillederne: REU i alle størrelser, intet drev, manglende og halve filer, forkert udgave, drev,
+der går i stå, fulde og skrivebeskyttede medier, genstart og banens slutning. VICE har intet Command
+Interface: `sh build.sh uci` bygger spillet med et falsk (`test/uci-falsk.c`) til prøven `uci`. Hvad
+firmwaren selv svarer ved fejl, er ikke prøvet på en rigtig maskine.
 
 Hvad der ikke tegnes endnu, står i [STAMMER.md](STAMMER.md), "Mangler i spillet".

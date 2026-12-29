@@ -13,7 +13,7 @@ typedef unsigned int u16;
 #define TABLE 0x5B80            /* 2 x {foerste side i filen (u24), antal sider (u16), side i REU'en (u16), 0} */
 #define PALETTE 0x5B90          /* maskinens palet nu; +48: antal skift */
 #define LOG 0x5B91              /* de satte paletter, en side hver */
-#define BUFFER 0xC700u          /* ledig ved siden af kortets buffere (front.c) */
+#define BUFFER 0x0700u          /* udpakkerens side (unpack.s), som pakken ikke bruger */
 
 static u16 from, left;
 

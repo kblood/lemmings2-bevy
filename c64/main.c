@@ -212,6 +212,7 @@ static u16 passes;
 
 static u8 speed, scroll_wait;
 static u8 skill, paused, fast, armed, pending, acc;
+static u8 again;                /* R er trykket een gang, og nogen er reddet */
 /* Musen til stammernes kerne: viften valgt, knappen holdes, og et tryk, der
    endnu ikke er naaet til et trin. */
 static u8 fan_mode, pointer_held, pointer_hit, pointer_down;
@@ -275,7 +276,7 @@ static void report(void)
 static void no_data(void)
 {
     swap_front();
-    front_no_data();
+    menu_no_level();
 }
 
 /* 0 = banen kan ikke startes: tilbage i menuerne */
@@ -302,7 +303,7 @@ static u8 start_level(void)
     reu(FETCH, plan, 0x7f100ul, sizeof plan);
     plan_at = 0;
 #endif
-    paused = fast = armed = pending = acc = 0;
+    paused = fast = armed = again = pending = acc = 0;
     fan_mode = pointer_held = pointer_hit = pointer_down = 0;
     return 1;
 }
@@ -448,7 +449,7 @@ static void play(u16 held, u16 pressed, u8 frames)
     if (acc > per) acc = per;
     if (steps || redraw || view_dirty()) view_render();
     music_fill();
-    view_panel(skill, armed ? SAY_NUKE : paused ? SAY_PAUSE : fan_mode ? SAY_FAN : SAY_NOTHING);
+    view_panel(skill, again ? SAY_AGAIN : armed ? SAY_NUKE : paused ? SAY_PAUSE : fan_mode ? SAY_FAN : SAY_NOTHING);
     if ((u8)core_status()[2]) end_level();
 }
 
@@ -539,12 +540,13 @@ int main(void)
             script_zero = last;
 #endif
         } else {
-            if (pressed & IN_AGAIN) starting = 1;
-            else if (pressed & IN_MENU) {
-                swap_front();
-                front_open(-1);
-                state = S_FRONT;
-            } else if (showing) {
+            again = (u8)(again > frames ? again - frames : 0);
+            if (pressed & IN_AGAIN) {
+                /* er nogen reddet, er banen klaret: saa skal der to tryk til */
+                if (again || !(u8)core_status()[1]) starting = 1;
+                else again = 100;
+            } else if (pressed & IN_MENU) end_level();  /* som pc'en: de reddede taeller */
+            if (showing && !starting && state == S_PLAY) {
                 play(held, pressed, frames);
                 if (state == S_PLAY) report();  /* ellers er kernen skiftet ud */
             }
