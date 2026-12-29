@@ -55,12 +55,12 @@ the folder of your copy and reads it in the browser; nothing is sent anywhere.
 
 The options are in the address: `?no-intro`, `?level=3`, `?mute`. The sound starts with the click on
 "Play", which browsers ask for. Progress and the saved game are kept in the browser (`localStorage`).
-The program is 28 MB, 6.6 MB when the server compresses it (`serve.py` does not); `wasm-opt` is used
-if it is there.
+The program is 28 MB, 6.6 MB when the server compresses it (`serve.py` does not). The browser needs
+WebGL 2; the page says so if it is missing.
 
 `node crates/l2-app/web/test.mjs` plays the page in Chromium without a window or sound (needs
 Playwright): loading, intro, sound only after the click, mouse and keys, saves at the next visit, and
-the choice of a folder.
+the choice of a folder. `BROWSER=firefox` uses Firefox, whose sound needs a sound device.
 
 ## Crates
 
@@ -116,8 +116,9 @@ Tools: `cargo run --release -p l2-app --example shots -- shots` saves pictures o
 * The PAL/NTSC switch.
 * The intro takes its time from an estimate of the 68000's and the blitter's speed, so its length can differ
   a little from a real Amiga. Its sound was measured, not listened to.
-* The window was tried with mouse and keys on a virtual screen with software drawing, and the page in
-  Chromium only.
+* The window was tried with mouse and keys on a virtual screen with software drawing. The page passes
+  its test in Chromium. In Firefox picture, input and saves do; its sound could not be tested,
+  without a sound device. Safari was not tried.
 * The view of the map was compared with what the program draws in a 68000 emulator, without the pointer
   and the panel. Those, the menus and the sound were compared with its code and data only, and nothing
   with a real Amiga.

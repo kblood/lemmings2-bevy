@@ -74,6 +74,8 @@ $("folder").onchange = e => {
 
 $("play").onclick = async () => {
   $("play").disabled = true;
+  // Without it the program ends before it can say so.
+  if (!document.createElement("canvas").getContext("webgl2")) return say("This browser has no WebGL 2, which the game is drawn with.");
   say("Loading ...");
   try {
     const { default: init } = await import("./lemmings2.js");

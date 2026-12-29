@@ -25,9 +25,11 @@ const address = async server => String((await once(server.stdout, "data"))[0]).t
 const server = serve(process.env);
 const { L2_DATA, ...without } = process.env;
 const bare = serve(without);
+// Also when the browser does not start.
+process.on("exit", () => { server.kill(); bare.kill(); });
 const [url, empty] = await Promise.all([address(server), address(bare)]);
 const browser = process.env.BROWSER === "firefox"
-  ? await firefox.launch()
+  ? await firefox.launch({ firefoxUserPrefs: { "media.volume_scale": "0.0", "webgl.force-enabled": true } })
   : await chromium.launch({ args: ["--mute-audio", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
 
@@ -62,11 +64,14 @@ const check = (what, good, more = "") => {
   ok &&= !!good;
 };
 
-async function open(query) {
-  const page = await context.newPage();
+function watch(page) {
   page.on("console", m => { if (m.type() === "error") problems.push(m.text()); });
   page.on("pageerror", e => { if (!String(e).includes("control flow")) problems.push(String(e)); });
   page.on("response", r => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`); });
+}
+async function open(query) {
+  const page = await context.newPage();
+  watch(page);
   await page.goto(url + query);
   await page.waitForSelector("#play:not([hidden])");
   return page;
@@ -101,15 +106,27 @@ try {
   // The intro, from the click on.
   let page = await open("");
   check("silent before the click", await page.evaluate(() => !window.ears));
+  // One file is held back, so that the click below surely comes while the files are fetched.
+  let release;
+  const held = new Promise(r => { release = r; });
+  await page.route(/assets\/game\/alemms\.comp$/i, async r => { await held; await r.continue(); });
   const begin = Date.now();
   await page.click("#play");
   await page.waitForSelector("#start", { state: "hidden", timeout: 120_000 });
+  // A click now must not end the intro.
+  await wait(1);
+  await click(page, 100, 100);
+  await wait(1);
+  release();
   const black = await shot(page, "started");
   check("the intro has a picture", await different(page, black, 60), `after ${((Date.now() - begin) / 1000).toFixed(1)} s`);
   check("the intro sounds", await until(() => page.evaluate(() => window.loudness() > 0.01), 40));
   await wait(3);
   const intro = await shot(page, "intro");
   check("the intro moves", await different(page, intro, 20));
+  // Had the click ended it, the menu would stand still by now.
+  await wait(8);
+  check("a click before it began has not ended it", await different(page, await shot(page, "later"), 20));
   await page.keyboard.press("Space");
   await wait(6);
   await shot(page, "menu");
@@ -129,7 +146,7 @@ try {
   });
   await page.close();
 
-  page = await open("?no-intro");
+  page = await open("?no-intro=1&level=999&from=elsewhere");
   await page.click("#play");
   await page.waitForSelector("#start", { state: "hidden", timeout: 120_000 });
   await wait(6);
@@ -166,9 +183,11 @@ try {
 
   // A page without the files, given the player's folder.
   const picked = await context.newPage();
+  // That the page looks for the files and does not find them is no fault, but all after that is.
   await picked.goto(empty + "?level=0");
   await picked.waitForSelector("#pick:not([hidden])");
   check("without the files the page asks for them", await picked.isHidden("#play"));
+  watch(picked);
   await picked.setInputFiles("#folder", L2_DATA);
   await picked.click("#play");
   await picked.waitForSelector("#start", { state: "hidden", timeout: 120_000 });
@@ -181,7 +200,5 @@ try {
   console.log([...new Set(problems)].slice(0, 5).join("\n"));
 } finally {
   await browser.close();
-  server.kill();
-  bare.kill();
 }
 process.exit(ok ? 0 : 1);

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the page into target/web. Needs the target wasm32-unknown-unknown and wasm-bindgen in the
-# version of Cargo.lock; WASM_BINDGEN says where it is. wasm-opt makes the program smaller if it is there.
+# version of Cargo.lock; WASM_BINDGEN says where it is. No wasm-opt: it takes minutes and the program is
+# no smaller compressed, and with --all-features browsers refuse what it writes.
 set -e
 cd "$(dirname "$0")/../../.."
 out=${1:-target/web}
@@ -15,9 +16,5 @@ cargo build -p l2-app --profile web --target wasm32-unknown-unknown
 mkdir -p "$out"
 "$bindgen" --target web --no-typescript --remove-name-section --remove-producers-section --out-name lemmings2 --out-dir "$out" \
     "$target/wasm32-unknown-unknown/web/lemmings2.wasm"
-if command -v wasm-opt >/dev/null; then
-    wasm-opt -Os --all-features -o "$out/small.wasm" "$out/lemmings2_bg.wasm"
-    mv "$out/small.wasm" "$out/lemmings2_bg.wasm"
-fi
 cp crates/l2-app/web/index.html "$out/"
 ls -l "$out"
