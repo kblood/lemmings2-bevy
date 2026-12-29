@@ -55,8 +55,10 @@ with wave.open(sys.argv[2]) as w:
     sound = array.array("h", w.readframes(w.getnframes()))[::w.getnchannels()]
 
 
-# de to koersler begynder ikke lige hurtigt: den foerste lyd er den foerste effekt
-onset = next((i for i, v in enumerate(sound) if abs(v) > 1500), 0) * HZ / rate
+# de to koersler begynder ikke lige hurtigt: den foerste lyd er den foerste effekt. Et
+# enkelt smaeld, naar SID'en taendes, taeller ikke: lyden skal vare ved i 40 ms
+hold = rate // 25
+onset = next((i for i, v in enumerate(sound) if abs(v) > 1500 and max(map(abs, sound[i + hold // 2:i + hold]), default=0) > 1500), 0) * HZ / rate
 late = onset - starts[0] - FRAME if starts else 0
 
 

@@ -36,7 +36,10 @@ def main():
                 break
         else:
             raise Fejl("ingen kom tæt på blokeringen")
+        clicks = g.byte("gives")
         g.give(near[0], BLOCKER, 0)
+        if g.byte("gives") == clicks:   # ellers ville et klik ved siden af ogsaa bestaa
+            raise Fejl("spillet tog ikke klikket som en tildeling")
         g.run_to(g.passes() + 2)
         now, left = state(near[0]), count()
         print(f"blokering ved siden af en blokering: lemming {near[0]} har tilstand {now:#x}, panelet {left} (før {before - 1})")
