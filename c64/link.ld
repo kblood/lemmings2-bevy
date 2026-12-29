@@ -73,18 +73,20 @@ SECTIONS {
 }
 ASSERT(__fx_state_end == ADDR(.fxov) || ADDR(.fxov) + SIZEOF(.fxov) <= bob_draw || !DEFINED(bob_draw), "effekterne (fx.c) naar ind i bob_draw");
 /* Indlaeseren koerer kun uden for banetrinene; swap.s gemmer den i REU'en ved
-   start og henter den, foer den bruges. I prg'en ligger den efter menuerne. */
+   start og henter den, foer den bruges. I prg'en ligger 1. del lige under KERN, hvor
+   bss og stakken er bagefter, og 2. del efter effekterne. */
 SECTIONS {
-    .loadov 0x9000 : AT(LOADADDR(.fxov) + SIZEOF(.fxov)) {
+    .loadov 0x9000 : AT(KERN - SIZEOF(.loadov)) {
         *load.o(.text .text.load* .text.data_init .text.find .text.pak* .text.borrow .text.give_back
                 .text.fetch .text.hex .text.front_need .text.dma .text.slow .rodata .rodata.*)
     } > load1
-    .highov 0xC800 : AT(LOADADDR(.loadov) + SIZEOF(.loadov)) {
+    .highov 0xC800 : AT(LOADADDR(.fxov) + SIZEOF(.fxov)) {
         *load.o(.text.*) *unpack.o(.text.*) *kio.o(.text.*)
     } > load2
 }
 /* uden for image falder stykkerne tavst ud af prg'en */
 ASSERT(LOADADDR(.highov) + SIZEOF(.highov) <= 0xD000, "prg'en naar op i I/O");
+ASSERT(LOADADDR(.loadov) >= ADDR(.data) + SIZEOF(.data), "prg'en er fuld: indlaeserens 1. del naar ned i programmets data");
 __load_load = LOADADDR(.loadov);
 __load_size = SIZEOF(.loadov);
 __high_load = LOADADDR(.highov);

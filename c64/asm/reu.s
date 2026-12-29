@@ -79,7 +79,8 @@ reu_transfer_ram:
 .section .bss.bwait, "aw", @nobits
 busy_to:	.zero 1
 
-.section .bss.reuparams, "aw", @nobits
+/* i .data: bruges, foer bss nulstilles (swap.S) */
+.section .data.reuparams, "aw", @progbits
 .globl reu_cmd
 reu_cmd:
     .space 1
