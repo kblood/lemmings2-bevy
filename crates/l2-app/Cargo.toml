@@ -19,7 +19,12 @@ window = ["dep:bevy"]
 [dependencies]
 l2-data.workspace = true
 l2-sim.workspace = true
+l2-amiga.workspace = true
 bevy = { version = "0.20.1", default-features = false, features = ["2d", "bevy_audio"], optional = true }
+
+# Saves and options of the page.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Location", "Storage", "Window"] }
 
 # Screenshots without a window.
 [dev-dependencies]

@@ -10,4 +10,5 @@ pub mod front;
 pub mod level_view;
 pub mod menus;
 pub mod save;
+pub mod scenes;
 pub mod text;

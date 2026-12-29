@@ -63,6 +63,7 @@ fn a_campaign_from_menu_to_the_second_level() {
     assert_eq!(p.cues, [Cue::Music(Some(Tune::Main))]);
     p.click(30, 150);
     assert_eq!(p.front.place(), Place::Map);
+    assert!(p.cues.contains(&Cue::Music(None)));
     p.click(300, 97);
     assert_eq!(p.front.place(), Place::Preview);
     let tribe = p.front.sim().unwrap().a.index;
@@ -72,7 +73,6 @@ fn a_campaign_from_menu_to_the_second_level() {
     p.cues.clear();
     p.click(20, 100);
     assert_eq!(p.front.place(), Place::Level);
-    assert!(p.cues.contains(&Cue::Music(None)));
     p.wait(200);
     assert!(p.cues.contains(&Cue::Music(Some(Tune::Tribe(tribe)))) && p.cues.contains(&Cue::Effect(8)));
     let total = p.front.sim().unwrap().total;
@@ -93,6 +93,112 @@ fn a_campaign_from_menu_to_the_second_level() {
     p.key(Key::Escape);
     p.wait(80);
     assert_eq!(p.front.place(), Place::Main);
+}
+
+/// The original loads the main tune once and stops it at the first choice.
+#[test]
+fn the_main_tune_plays_only_at_the_start() {
+    for (x, y) in [(30, 150), (150, 150), (150, 185), (280, 150), (280, 185)] {
+        let Some(mut p) = Player::new() else { return };
+        // Beside the buttons nothing happens to it.
+        p.click(100, 60);
+        assert_eq!(p.cues, [Cue::Music(Some(Tune::Main))]);
+        p.click(x, y);
+        if p.front.error.is_some() {
+            p.click(5, 60);
+        }
+        p.key(Key::Escape);
+        p.wait(80);
+        assert_eq!(p.front.place(), Place::Main);
+        let tunes: Vec<_> = p.cues.iter().filter(|c| matches!(c, Cue::Music(_))).collect();
+        assert_eq!(tunes, [&Cue::Music(Some(Tune::Main)), &Cue::Music(None)], "{x},{y}");
+    }
+}
+
+#[test]
+fn the_intro_can_be_skipped_and_leads_to_the_menu() {
+    let Some(mut p) = Player::new() else { return };
+    p.front.play_intro(44_100).unwrap();
+    p.cues.clear();
+    let mut loud = false;
+    for _ in 0..450 {
+        p.wait(1);
+        assert_eq!(p.front.film.len(), 882);
+        loud |= p.front.film.iter().any(|v| v[0].abs() > 0.05);
+    }
+    assert!(loud && p.front.place() == Place::Intro);
+    assert!(p.front.canvas.rgba().as_chunks::<4>().0.iter().any(|p| p[..3] != [0; 3]));
+    p.tick(Pad { mouse: (1, 1), left: true, ..Default::default() });
+    assert_eq!(p.front.place(), Place::Logo);
+    p.wait(200);
+    assert_eq!(p.front.place(), Place::Main);
+    assert_eq!(p.cues, [Cue::Music(None), Cue::Music(Some(Tune::Main))]);
+}
+
+/// From the last level through the award to the whole talisman, and on by what it is worth.
+#[test]
+fn the_last_level_leads_to_the_award_and_the_ending() {
+    for (saved, medal) in [(29, Medal::Gold), (30, Medal::Silver), (30, Medal::Gold)] {
+        let Some(mut p) = Player::new() else { return };
+        p.front.jump(9).unwrap();
+        for t in 0..12 {
+            (0..10).for_each(|l| p.front.results.store(t, l, saved, medal));
+        }
+        p.wait(100);
+        p.end_with(60);
+        assert_eq!(p.front.results.levels[0][9], (60, Medal::Gold));
+        // "Award me!"
+        p.click(0x40, 0xa0);
+        assert_eq!(p.front.place(), Place::Award);
+        p.wait(1300);
+        p.click(100, 100);
+        assert_eq!(p.front.place(), Place::Map);
+        p.cues.clear();
+        // The whole talisman is shown for six seconds, and clicks do not matter.
+        p.click(100, 100);
+        assert_eq!(p.front.place(), Place::Map);
+        p.wait(300);
+        assert!(p.cues.contains(&Cue::Effect(0x39)) && !p.cues.contains(&Cue::Effect(0x34)));
+        if (saved, medal) != (30, Medal::Gold) {
+            assert_eq!(p.front.place(), Place::Brave);
+            p.click(100, 100);
+            assert_eq!(p.front.place(), Place::Map);
+            p.wait(400);
+            assert_eq!(p.front.place(), Place::Map);
+            continue;
+        }
+        assert_eq!(p.front.place(), Place::Ending);
+        p.wait(700);
+        assert!(p.cues.contains(&Cue::Music(Some(Tune::End))));
+        assert_eq!(p.front.place(), Place::Ending);
+        for _ in 0..19 {
+            p.click(100, 100);
+        }
+        assert_eq!(p.front.place(), Place::Ending);
+        p.click(100, 100);
+        p.wait(100);
+        assert_eq!(p.front.place(), Place::Main);
+        assert_eq!(p.cues.last(), Some(&Cue::Music(None)));
+    }
+}
+
+/// With a level missing there is an award, but no ending.
+#[test]
+fn an_award_shows_the_map_as_usual_while_levels_are_missing() {
+    let Some(mut p) = Player::new() else { return };
+    p.front.jump(29).unwrap();
+    (0..9).for_each(|l| p.front.results.store(2, l, 20, Medal::Bronze));
+    p.wait(100);
+    p.end_with(20);
+    p.click(0x40, 0xa0);
+    assert_eq!(p.front.place(), Place::Award);
+    p.wait(250);
+    p.click(100, 100);
+    assert_eq!(p.front.place(), Place::Map);
+    p.wait(400);
+    assert_eq!(p.front.place(), Place::Map);
+    p.click(100, 100);
+    assert_eq!(p.front.place(), Place::Preview);
 }
 
 #[test]
@@ -195,7 +301,7 @@ fn every_cue_can_be_played() {
     let src: Arc<dyn Source> = Arc::new(src);
     let prog = Program::load(&*src).unwrap();
     let mut s = Sounds::load(src, &prog).unwrap();
-    for t in std::iter::once(Tune::Main).chain((0..12).map(Tune::Tribe)) {
+    for t in [Tune::Main, Tune::End].into_iter().chain((0..12).map(Tune::Tribe)) {
         s.cue(Cue::Music(Some(t))).unwrap();
         s.cue(Cue::Effect(8)).unwrap();
         let mut m = s.mixer.lock().unwrap();

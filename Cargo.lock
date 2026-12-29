@@ -3291,14 +3291,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "l2-amiga"
+version = "0.1.0"
+dependencies = [
+ "l2-data",
+ "m68k",
+]
+
+[[package]]
 name = "l2-app"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "l2-amiga",
  "l2-data",
  "l2-sim",
  "png",
  "serde_json",
+ "web-sys",
 ]
 
 [[package]]
@@ -3517,6 +3527,12 @@ checksum = "8b915f4c80ef3d8d1108ceb52f698129f02f7d9c1b30b82b2c57b7aa391b4735"
 dependencies = [
  "logos-codegen",
 ]
+
+[[package]]
+name = "m68k"
+version = "0.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c1080854de5f558043831bd930b150e7fb71e04faa4362760b5509e3351b088"
 
 [[package]]
 name = "mach2"

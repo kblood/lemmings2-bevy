@@ -21,7 +21,7 @@ pub enum Fade {
 impl Fade {
     pub const NONE: Fade = Fade::In(16);
 
-    fn apply(self, c: u16) -> u16 {
+    pub fn apply(self, c: u16) -> u16 {
         // Each channel moves by one a step until it is there (`$e3b2`).
         [0, 4, 8].into_iter().fold(0, |out, s| {
             let v = c >> s & 15;
@@ -40,11 +40,14 @@ pub struct Canvas {
     /// Palettes with the line they start at, in order; the first starts at 0.
     pub palettes: Vec<(usize, Palette)>,
     pub fade: Fade,
+    /// Hold-and-modify, for the ending: six bits a pixel, and the upper two may change one channel of
+    /// the pixel to the left (01 blue, 10 red, 11 green).
+    pub ham: bool,
 }
 
 impl Default for Canvas {
     fn default() -> Canvas {
-        Canvas { px: Image::new(W, H, 0), palettes: vec![(0, BLACK)], fade: Fade::NONE }
+        Canvas { px: Image::new(W, H, 0), palettes: vec![(0, BLACK)], fade: Fade::NONE, ham: false }
     }
 }
 
@@ -68,6 +71,17 @@ impl Canvas {
                     *to = [r, g, b, 255];
                 }
             }
+            if self.ham {
+                let mut c = pal[0];
+                for &v in row {
+                    match v >> 4 & 3 {
+                        0 => c = pal[v as usize & 15],
+                        k => c[[2, 0, 1][k as usize - 1]] = (v & 15) * 17,
+                    }
+                    out.extend(c);
+                }
+                continue;
+            }
             for &v in row {
                 out.extend(if v == CLEAR { [0, 0, 0, 255] } else { pal[v as usize & 31] });
             }
@@ -90,6 +104,18 @@ mod tests {
             assert_eq!(Fade::ToWhite(15).apply(c), 0xfff);
         }
         assert_eq!(Fade::ToBlack(3).apply(0x258), 0x025);
+    }
+
+    #[test]
+    fn hold_and_modify_starts_each_line_anew() {
+        let mut c = Canvas { ham: true, ..Default::default() };
+        c.palettes[0].1[1] = 0x123;
+        c.px.px[..5].copy_from_slice(&[1, 0x1f, 0x2e, 0x3d, 0]);
+        let out = c.rgba();
+        let want = [[0x11, 0x22, 0x33, 255], [0x11, 0x22, 0xff, 255], [0xee, 0x22, 0xff, 255], [0xee, 0xdd, 0xff, 255], [0, 0, 0, 255]];
+        assert_eq!(out[..20], want.concat());
+        c.px.px[W] = 0x1f;
+        assert_eq!(c.rgba()[W * 4..][..4], [0, 0, 255, 255]);
     }
 
     #[test]

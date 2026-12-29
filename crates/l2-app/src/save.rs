@@ -90,7 +90,7 @@ pub trait Store: Send + Sync {
     fn put(&mut self, name: &str, text: &str) -> Result<(), String>;
 }
 
-/// Lasts as long as the program: for tests and the web.
+/// Lasts as long as the program: for tests, and where nothing can be kept.
 #[derive(Default)]
 pub struct Forgetful(HashMap<String, String>);
 
@@ -125,6 +125,33 @@ impl Store for Files {
     fn put(&mut self, name: &str, text: &str) -> Result<(), String> {
         let path = self.0.join(name).with_extension("txt");
         std::fs::create_dir_all(&self.0).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+
+/// A page's own memory in the browser, which keeps it between visits.
+#[cfg(target_arch = "wasm32")]
+pub struct Browser;
+
+#[cfg(target_arch = "wasm32")]
+impl Browser {
+    /// `None` where the browser allows the page no memory.
+    fn storage() -> Option<web_sys::Storage> {
+        web_sys::window()?.local_storage().ok()?
+    }
+
+    fn key(name: &str) -> String {
+        format!("lemmings2-bevy/{name}")
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Store for Browser {
+    fn get(&self, name: &str) -> Option<String> {
+        Browser::storage()?.get_item(&Browser::key(name)).ok()?
+    }
+    fn put(&mut self, name: &str, text: &str) -> Result<(), String> {
+        let put = Browser::storage().and_then(|s| s.set_item(&Browser::key(name), text).ok());
+        put.ok_or("the browser keeps nothing for this page".into())
     }
 }
 

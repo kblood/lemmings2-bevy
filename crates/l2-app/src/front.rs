@@ -6,7 +6,9 @@ use crate::{
     level_view,
     menus::{self, Map, Outcome, Practice},
     save::{LEVELS, Results, Store},
+    scenes::{self, Award, Ending},
 };
+use l2_amiga::Amiga;
 use l2_data::{Result, gfx::TribeCard, level::Level, program::Program, source::Source};
 use l2_sim::{Assets, Button, Input, Medal, PANEL, PER_PASS, Sim};
 use std::{collections::VecDeque, sync::Arc};
@@ -16,6 +18,8 @@ pub const TICKS: u32 = l2_sim::REFRESHES as u32;
 
 const FX_CLICK: i16 = 0x34;
 const FX_CHEAT: i16 = 12;
+/// The talisman is whole.
+const FX_WHOLE: i16 = 0x39;
 /// Bronze; silver and gold follow.
 const FX_MEDAL: i16 = 0x36;
 /// Levels 120-123 are for practice.
@@ -33,6 +37,9 @@ pub enum Key {
     LockScroll,
 }
 
+/// Steps of the map with the whole talisman before the ending.
+const WHOLE: u16 = 0x96;
+
 /// The player's input in one tick.
 #[derive(Clone, Debug, Default)]
 pub struct Pad {
@@ -49,6 +56,8 @@ pub struct Pad {
 pub enum Tune {
     Main,
     Tribe(usize),
+    /// Under the ending.
+    End,
 }
 
 /// A sound to start now.
@@ -60,18 +69,28 @@ pub enum Cue {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
+    Intro,
+    Logo,
     Main,
     Map,
     Preview,
     Level,
     Result,
     Practice,
+    Award,
+    Ending,
+    Brave,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Goal {
+    Logo,
     Main,
-    Map,
+    /// `true` when it comes after an award, and may lead on to the ending.
+    Map(bool),
+    Award,
+    Ending,
+    Brave,
     Preview(usize, usize),
     Level,
     Result,
@@ -100,8 +119,15 @@ struct Run {
 }
 
 enum Screen {
+    Intro(Box<Amiga>),
+    /// The picture and its ticks.
+    Logo(Canvas, u16),
     Main,
-    Map(Map),
+    /// The number of steps that a whole talisman is shown before the ending; 0 for the usual map.
+    Map(Map, u16),
+    Award(Box<Award>),
+    Ending(Box<Ending>),
+    Brave,
     Preview,
     Level,
     Result(Outcome),
@@ -129,6 +155,8 @@ pub struct Front {
     tune: Option<Tune>,
     muted: bool,
     pub cues: Vec<Cue>,
+    /// Sound of the intro since the last tick, at the rate it was started with.
+    pub film: Vec<[f32; 2]>,
     pub canvas: Canvas,
     /// The last thing that went wrong, shown until the next click.
     pub error: Option<String>,
@@ -156,6 +184,7 @@ impl Front {
             tune: None,
             muted: false,
             cues: Vec::new(),
+            film: Vec::new(),
             canvas: Canvas::default(),
             error: None,
         };
@@ -163,10 +192,23 @@ impl Front {
         Ok(f)
     }
 
+    /// Begins with the intro instead of the main menu; the menu comes after it. `rate` is that of
+    /// [`Front::film`].
+    pub fn play_intro(&mut self, rate: u32) -> std::result::Result<(), String> {
+        self.screen = Screen::Intro(Box::new(Amiga::intro(self.src.clone(), rate)?));
+        self.play(None);
+        Ok(())
+    }
+
     pub fn place(&self) -> Place {
         match self.screen {
+            Screen::Intro(_) => Place::Intro,
+            Screen::Logo(..) => Place::Logo,
+            Screen::Award(_) => Place::Award,
+            Screen::Ending(_) => Place::Ending,
+            Screen::Brave => Place::Brave,
             Screen::Main => Place::Main,
-            Screen::Map(_) => Place::Map,
+            Screen::Map(..) => Place::Map,
             Screen::Preview => Place::Preview,
             Screen::Level => Place::Level,
             Screen::Result(_) => Place::Result,
@@ -257,15 +299,29 @@ impl Front {
             self.screen = Screen::Main;
             return;
         }
+        if matches!(self.screen, Screen::Intro(_) | Screen::Logo(..)) && goal == Goal::Main {
+            self.play(Some(Tune::Main));
+        }
         self.screen = match goal {
-            Goal::Main => {
-                self.play(Some(Tune::Main));
-                Screen::Main
+            Goal::Logo => match scenes::logo(&*self.src) {
+                Ok(c) => Screen::Logo(c, 0),
+                Err(_) => return self.enter(Goal::Main),
+            },
+            Goal::Main => Screen::Main,
+            Goal::Map(after) => {
+                let wait = if after && scenes::whole(&self.results) { WHOLE } else { 0 };
+                Screen::Map(Map::new(&self.art, &self.results), wait)
             }
-            Goal::Map => {
-                self.play(Some(Tune::Main));
-                Screen::Map(Map::new(&self.art, &self.results))
-            }
+            // Without its files a scene is left out.
+            Goal::Award => match Award::load(&*self.src, &self.art, &self.results, self.tribe) {
+                Ok(a) => Screen::Award(Box::new(a)),
+                Err(_) => return self.enter(Goal::Map(true)),
+            },
+            Goal::Ending => match Ending::load(&*self.src, &self.art) {
+                Ok(e) => Screen::Ending(Box::new(e)),
+                Err(_) => return self.enter(Goal::Main),
+            },
+            Goal::Brave => Screen::Brave,
             Goal::Preview(..) => Screen::Preview,
             Goal::Level | Goal::PracticeLevel(_) => {
                 self.play(None);
@@ -288,7 +344,12 @@ impl Front {
             self.results.store(self.tribe, self.level, saved, medal);
             self.save("progress");
         }
-        Some(Outcome { total, saved, gold_loss, medal, complete: self.results.done(self.tribe) == LEVELS })
+        Some(Outcome { total, saved, gold_loss, medal, complete: self.awarded(self.tribe) })
+    }
+
+    /// The last level is done, so the tribe's piece of the talisman is won (`$1a16`).
+    fn awarded(&self, tribe: usize) -> bool {
+        self.results.all_open || self.results.levels[tribe][LEVELS - 1].0 > 0
     }
 
     fn save(&mut self, name: &str) {
@@ -303,6 +364,10 @@ impl Front {
         let clicked = pad.left && !self.was_left;
         self.was_left = pad.left;
         let low = match self.screen {
+            Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) => {
+                self.scene_tick(pad, clicked);
+                return;
+            }
             Screen::Level => 199,
             // The menus let the pointer go two lines lower, which their hidden corners need.
             _ => 201,
@@ -327,11 +392,89 @@ impl Front {
         self.draw(mouse);
     }
 
+    /// Scenes that play by themselves.
+    fn scene_tick(&mut self, pad: &Pad, clicked: bool) {
+        // An addition: the ending can be left at any time.
+        let escape = pad.keys.contains(&Key::Escape);
+        for _ in pad.keys.iter().filter(|k| **k == Key::Music) {
+            self.muted = !self.muted;
+            self.cues.push(Cue::Music(if self.muted { None } else { self.tune }));
+        }
+        let mut cues = Vec::new();
+        let goal = match &mut self.screen {
+            Screen::Intro(a) => {
+                let skip = clicked || pad.keys.iter().any(|k| *k != Key::Music);
+                match a.frame() {
+                    Ok(p) => {
+                        self.film = a.take_sound();
+                        if self.muted {
+                            self.film.clear();
+                        }
+                        self.canvas.px.px = p.pix;
+                        self.canvas.palettes = vec![(0, p.colours)];
+                        (skip || a.done).then_some(Goal::Logo)
+                    }
+                    Err(e) => {
+                        self.error = Some(format!("The intro stopped: {e}"));
+                        Some(Goal::Main)
+                    }
+                }
+            }
+            Screen::Logo(c, t) => {
+                *t += 1;
+                // It comes and goes in 16 steps of two ticks, like every picture.
+                self.canvas = c.clone();
+                self.canvas.fade = if *t < 132 { Fade::In((*t / 2).min(16)) } else { Fade::ToBlack((*t - 132) / 2) };
+                (clicked || !pad.keys.is_empty() || *t > 164).then_some(Goal::Main)
+            }
+            Screen::Award(a) => {
+                let over = a.tick(&self.art, clicked, &mut cues) || escape;
+                self.canvas = a.draw();
+                let (x, y) = (pad.mouse.0.clamp(0, 319) as i32, pad.mouse.1.clamp(0, 201) as i32);
+                self.canvas.sprite(&self.art.pointers.hand, x - 8, y - 8, 0);
+                over.then_some(Goal::Map(true))
+            }
+            Screen::Ending(e) => {
+                let over = e.tick(&self.art, pad.left, &mut cues);
+                self.canvas = e.draw();
+                match over {
+                    Ok(over) => (over || escape).then_some(Goal::Main),
+                    Err(e) => {
+                        self.error = Some(e.to_string());
+                        Some(Goal::Main)
+                    }
+                }
+            }
+            _ => None,
+        };
+        for c in cues {
+            match c {
+                Cue::Music(t) => self.play(t),
+                c => self.cues.push(c),
+            }
+        }
+        if let Some(goal) = goal {
+            self.play(None);
+            self.enter(goal);
+        }
+    }
+
     fn menu_tick(&mut self, pad: &Pad, clicked: bool, mouse: (i16, i16)) {
-        if let Screen::Map(m) = &mut self.screen
+        if let Screen::Map(m, wait) = &mut self.screen
             && self.ticks.is_multiple_of(2)
         {
             m.step(&self.art);
+            if *wait > 0 && self.goal.is_none() {
+                if *wait == 0x46 {
+                    self.cues.push(Cue::Effect(FX_WHOLE));
+                }
+                *wait -= 1;
+                if *wait == 0 {
+                    // No click has led here, so none is heard.
+                    let goal = if scenes::perfect(&self.results) { Goal::Ending } else { Goal::Brave };
+                    (self.goal, self.fade) = (Some(goal), 0);
+                }
+            }
         }
         self.fade += self.ticks.is_multiple_of(2) as u16;
         if let Some(goal) = self.goal {
@@ -349,6 +492,10 @@ impl Front {
             None
         };
         if goal.is_some() {
+            if matches!(self.screen, Screen::Main) {
+                // The main tune plays from the start until the first choice, and never again (`$16310`).
+                self.play(None);
+            }
             self.cues.push(Cue::Effect(FX_CLICK));
             (self.goal, self.fade) = (goal, 0);
         }
@@ -367,9 +514,10 @@ impl Front {
                     }
                     None
                 }
-                (..68, 142..164) => Some(Goal::Map),
+                (..68, 142..164) => Some(Goal::Map(false)),
                 (122..190, 142..164) => Some(Goal::Preview(tribe, self.results.next(tribe))),
                 (248.., 142..164) => {
+                    self.play(None);
                     match self.store.get("saved").as_deref().map(Results::from_text) {
                         Some(Some(r)) => {
                             self.results = r;
@@ -383,13 +531,16 @@ impl Front {
                 }
                 (106..206, 176..199) => Some(Goal::Practice),
                 (248.., 176..199) => {
+                    self.play(None);
                     self.save("saved");
                     self.cues.push(Cue::Effect(FX_CLICK));
                     None
                 }
                 _ => None,
             },
-            Screen::Map(_) => {
+            // The way to the ending cannot be left (`$ec52`).
+            Screen::Map(_, 1..) => None,
+            Screen::Map(..) => {
                 let t = menus::tribe_at(&self.art, (x, y));
                 Some(Goal::Preview(t, self.results.next(t)))
             }
@@ -414,8 +565,7 @@ impl Front {
                 _ => None,
             },
             Screen::Result(o) => match x {
-                // After the last level, or with all of them done, the map shows the talisman growing.
-                0x20..0x60 if o.complete || level + 1 == LEVELS => Some(Goal::Map),
+                0x20..0x60 if o.complete || level + 1 == LEVELS => Some(Goal::Award),
                 0x20..0x60 => Some(Goal::Preview(tribe, level + 1)),
                 0x80..0xc0 => Some(Goal::Preview(tribe, level)),
                 0xe0..=0x120 => Some(Goal::Main),
@@ -426,7 +576,8 @@ impl Front {
                 p.click((x, y));
                 None
             }
-            Screen::Level => None,
+            Screen::Brave => Some(Goal::Map(false)),
+            Screen::Level | Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) => None,
         }
     }
 
@@ -512,7 +663,10 @@ impl Front {
         let run = self.run.as_ref();
         let mut c = match &self.screen {
             Screen::Main => menus::main(art),
-            Screen::Map(m) => m.draw(art, mouse),
+            Screen::Map(m, _) => m.draw(art, mouse),
+            Screen::Brave => scenes::brave(art),
+            // They have drawn themselves.
+            Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) => return,
             Screen::Preview => match (run, &self.card) {
                 (Some(r), Some((_, card))) => {
                     menus::preview(art, card, &self.results, self.tribe, self.level, &r.sim, self.ticks as usize)

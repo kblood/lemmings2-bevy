@@ -474,7 +474,8 @@ static u8 comment(void)
     int lost = res_total - res_saved, d;
     if (res_medal == 3) return 14;
     if (res_medal == 2) {
-        if (lost - res_gold < 7) return (u8)(14 - lost > 7 ? 14 - lost : 7);
+        /* taaler guldet et tab, naar det bronzens, som i originalen; ingen bane kommer under 1 */
+        if (lost - res_gold < 7) return (u8)(lost < 13 ? 14 - lost : 1);
         return 7;
     }
     d = lost - res_total / 2;

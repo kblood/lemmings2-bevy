@@ -1,0 +1,11 @@
+[package]
+name = "l2-amiga"
+description = "As much of an Amiga as the game's intro needs, to play it from the user's own copy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+l2-data = { workspace = true, features = ["std"] }
+m68k = "0.20"
