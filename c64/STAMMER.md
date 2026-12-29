@@ -18,7 +18,8 @@ trin for trin, og samme faste jord.
 
 - Effekterne tegnes (se "Effekter"), men ikke alle er set på skærmen, og
   intet er prøvet på rigtig maskine.
-- Evnenavne afkortes til 10 tegn ("FLAME THRO").
+- Vifteknappen har ikke viftens egen markør som på pc.
+- Pc'ens klik i panelet (lyd 5) høres ikke.
 - Ved 1 MHz sakker tunge baner bagud (se "Kodestykker").
 - Uden Command Interface (VICE) har menuen kun Classic-banerne og den valgte.
 - Ikke prøvet på rigtig maskine efter dette.
@@ -115,7 +116,7 @@ Kendt fra prøven:
 | Fælder og objekter: link-art 2, 5, 6, 7, 8, 9, 11, 12, deres tilstande, `run_objects` og animationens billedtællere | `common/objects.s` | `contact.rs`, `objects.rs` |
 | Eksplosionens krater og tryk | `common/crater.s` | `step.rs`, `projectile.rs` |
 | Is (og skater) | `common/ice.s`, `skills/0a-skater.s` | `surface.rs` `slide` |
-| Markørens `takes()` for stammerne | `view.c` (tabellen `$b104`) | |
+| Valget af figur under markøren | `pick.c` (tabellerne `$b104` og `$37dcc`) | `game.rs` `click`, `assign` |
 
 Filerne i `common/` kommer med i alle banes overlays, eller, med en linje
 `/* kun: 1,2,6 */`, kun på baner med et objektlink af den art (`common/objects.s`
@@ -277,6 +278,38 @@ gør spillet med `core_give`. Flere filer kan stå på listen: hver ser selv, om
 klikket er dens. `fan_force` (pc'ens tabel `$1c264`) og vindtabellerne er
 ikke i banebilledet endnu.
 
+## Panelet og valget af figur
+
+- **Tilstand** (`panel_mode`, `view.h`): normal, pause, atombombe, vifte eller fart, og kun én
+  ad gangen, som pc'ens `Mode`. Alt går gennem `view_press`. Et klik på banen eller
+  en ny evne slår den fra. En tom eller opbrugt plads kan ikke vælges.
+- **Rammen** er hardwaresprite 2 (stregerne) og 3 (hele rammen) i dobbelt størrelse.
+  Billederne ligger i `$BF40`–`$BFBF` og `$FF40`–`$FFBF` (pegerne `$FD`, `$FE` i begge
+  banke). Den høje bit af x lægges i `$D010` gennem `spr_x8` (`irq.s`).
+- **Fart** er tre trin pr. omgang (`turn` i `main.c`), og uret følger med. Er maskinen
+  bagud, tages der to omgange pr. billede; billeder springes over, trin gør ikke.
+- **Valget** (`pick.c`): pc'ens felt (x-5 til x+4, y-11 til y), rangtabellen `$37dcc`, +1
+  med en blivende evne, og den sidste i listen vinder. Skjulte er ikke med. Figuren får
+  evnen med det samme, mellem to trin (`core_give_now`). `ent_ok` er pc'ens `ok`: når
+  tabellen siger nej, afgør den gamle værdi, om der prøves en figur mere.
+- **Byttede farver**: har figuren en blivende evne, bytter `bob_dye` (`asm/bob.s`) koderne
+  01 og 10 i `bob_frame`, lige efter billedet er hentet.
+- **Banens start** (`$30090`): kameraets celle, regnet ud af pc'ens `start_scroll`.
+- **Melodien** begynder i trin 45 (pc'ens `$2c` talt fra 0); resultatet og forhåndsvisningen derfra
+  er stille.
+
+Prøven af valget kører `pick.c` selv i VICE med tilfældige klik i flokken og
+sammenligner alle figurer med pc'en efter hvert trin:
+
+```sh
+python3 c64/test/klik.py 9 41 51 --trin 1200 --froe 3
+```
+
+Baner, hvor musen også rammer objekter (art 0, 1, 3, 4, 10, 14), egner sig ikke. Kendte
+afvigelser (29/12), som ikke er valget: Classic vender en graver i trin, hvor pc'en
+ikke gør (bane 1 og 3), og en limhælder får en kilde, hvor pc'ens fire er optaget
+(bane 12, trin 1051, efter hundredvis af klik).
+
 ## Paritet
 
 ```sh
@@ -378,16 +411,16 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13249 | **5183**, heraf 256 til stak |
-| kernen, `$5000`–`$77FF` | `.kern` | 7773 | **2467** |
+| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13449 | **4983**, heraf 256 til stak |
+| kernen, `$5000`–`$77FF` | `.kern` | 7786 | **2454** |
 | effekterne, samme sted | `.fxov` | 6257 | 3983 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 10511 | 3825 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 4199 | 2201 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 10526 | 3810 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 3918 | 2482 |
 | indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
 | `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 3840 | 256 |
-| `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | ingen | 0 | 192 + 186 |
+| `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | ingen | 128 + 128 (rammen) | 64 + 58 |
 
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
 

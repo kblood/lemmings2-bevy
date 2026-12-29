@@ -218,8 +218,8 @@ animationen på resultatet og de danske bogstaver Æ, Ø og Å.
 Skærmen er multicolour-bitmap (`view.c`) og regnes om på pc'en (`crates/l2-sim/examples/c64-gfx.rs`):
 banens billede med klap og udgang, pc'ens panel og lemmingernes billeder. Hvert billede henter C64'en
 de 40 x 20 tegn, kameraet ser, ind i den skjulte skærm, tegner lemmingerne oven i (`asm/bob.s`) og
-skifter. Der er derfor ingen grænse på otte; kernen har plads til 100 (en stamme er 60). Den eneste
-hardwaresprite er sigtekornet.
+skifter. Der er derfor ingen grænse på otte; kernen har plads til 100 (en stamme er 60). Hardwaresprites
+er sigtekornet (0) og rammen på panelet (2 og 3).
 
 Lemmingerne tegnes med cellens egne farver. Konverteringen giver ledige pladser i hver celle
 lemmingfarverne og lægger banens farver, hvor de ligner mest; gravning, der tømmer en celle, sætter
@@ -228,6 +228,9 @@ lemmingfarverne tilbage (`asm/terrain.s`). I tætte celler kan en lemming derfor
 | REU | indhold |
 |---|---|
 | `0x30000` | hoved: `L2GF`, mål, farver, evner, antal og scrollgrænser |
+| `0x30090` | kameraets start (x, y i celler), rammens to farver |
+| `0x300a0` | pc'ens rang pr. tilstand (144 byte, `$37dcc`) |
+| `0x30140` | rammens sprites: 4 x 64 om en evne, 4 x 64 om en knap |
 | `0x30400` | panelet (bitmap, skærm- og farveram) |
 | `0x32000` | banens bitmap |
 | `0x3a000`, `0x3b000` | banens skærm- og farveram |
@@ -244,7 +247,7 @@ scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
 | retning | cursortaster | flyt sigtekornet; mod skærmkanten scroller banen |
 | fire på en lemming | RETURN | giv den valgte evne (rammen viser, hvem der rammes) |
 | fire på panelet | 1-8 eller QWEASDZX | vælg evne |
-| fire på pause / hurtig | mellemrum (pause) | |
+| fire på pause / hurtig | mellemrum (pause) | til og fra; et klik på banen eller en ny evne slår dem fra |
 | fire to gange på nuke | | giv op |
 | | R / M | forfra / hovedmenu |
 
