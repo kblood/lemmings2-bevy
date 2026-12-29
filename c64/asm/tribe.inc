@@ -48,6 +48,8 @@
 .equ X_HOTX, 10              /* fortegnsbyte */
 .equ X_HOTY, 11              /* fortegnsbyte */
 .equ X_STAT, 12              /* 4 skjult, 8 holder skud, 16 sigter */
+.equ ptr_x, xrec + 13        /* pc'ens jordpeger, og 1: den er ingenting (walk.s keep_ptr) */
+.equ ptr_odd, xrec + 15
 .equ v28, xrec + X_V28
 .equ v2a, xrec + X_V2A
 .equ v2c, xrec + X_V2C
@@ -67,6 +69,7 @@
 /* mouse_keys */
 .equ MOUSE_LEFT, 1           /* venstre knap holdes */
 .equ MOUSE_FAN, 2            /* viften er valgt paa panelet */
+.equ MOUSE_TAKEN, 4          /* trykket ramte en figur og naar ikke videre */
 
 /* Masker (queue_stamp), numre som i pc'ens dig(..) */
 .equ MASK_SCOOPER, 1
@@ -75,4 +78,6 @@
 .equ MASK_STACK, 13
 .equ MASK_PLATFORM, 14
 .equ MASK_PLANT, 15
+/* Stemplernes ring (terrain.s): dig_kind, dig_x ... */
+.equ DIG_RING, 128
 #endif

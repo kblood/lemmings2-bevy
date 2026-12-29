@@ -308,15 +308,24 @@ load_overlay:
 5:  lda OVL1
     ldx OVL1+1
     jsr apply_list
-    lda OVL1+2
-    ldx OVL1+3
+    ldx #2
     jmp run_list
 
 .section ".text.kern", "ax", @progbits
-/* A/X = liste af rutiner, slut ved 0. */
+/* X = listens plads i hovedet (2 start, 4 trin, 6 mus). Classic har ingen
+ * regler i sit overlay, og uden overlay er hovedet ikke hentet. */
+rule_list:
+    lda tribe
+    beq 2f
+    lda core_missing
+    cmp #MISSING_OVERLAY
+    beq 2f
+/* listen af rutiner, slut ved 0 */
 run_list:
+    lda OVL1,x
     sta list_at
-    stx list_at+1
+    lda OVL1+1,x
+    sta list_at+1
 1:  lda list_at
     sta lptr
     lda list_at+1
@@ -981,14 +990,17 @@ tick:
     jsr contact
 burn_it:
     jsr burn_tribe
-    jsr store_record
+    lda gone
+    bne 2f
+    inc core_active
+    bne 3f
+2:  jsr xrec_need
+    jsr call_leave      /* vaek: slipper skud og sigte (pc: enter(-1)) */
+3:  jsr store_record
     lda xrec_in
     lsr                 /* kun 1: hentet og maaske aendret */
-    bcc 1f
+    bcc next
     jsr xrec_store
-1:  lda gone
-    bne next
-    inc core_active
 next:
     inc tick_index
     jsr next_record
@@ -1011,15 +1023,9 @@ next:
     jsr lost_sound
     jmp burn_it
 ticks_end:
-    lda tribe
-    beq 1f
-    lda core_missing
-    cmp #MISSING_OVERLAY
-    beq 1f
-    lda OVL1+4
-    ldx OVL1+5
-    jsr run_list
-1:  jsr flush_digs
+    ldx #4
+    jsr rule_list
+    jsr flush_digs
     jsr call_draw
     jsr give_tribe
     jsr take_mouse
@@ -1042,6 +1048,7 @@ hashed:
 
 /* Musen, efter trin og tildeling (pc: game.rs take_input, uden panelet, som
  * spillet selv tager sig af). Viftens styrke gaelder fra naeste trin. */
+.globl take_mouse
 take_mouse:
     lda kmouse_keys
     and #MOUSE_LEFT
@@ -1067,12 +1074,8 @@ take_mouse:
     jmp 4f
 3:  txa
     beq 4f
-    lda core_missing        /* uden overlay er listen ikke hentet */
-    cmp #MISSING_OVERLAY
-    beq 4f
-    lda OVL1+6
-    ldx OVL1+7
-    jsr run_list
+    ldx #6
+    jsr rule_list
 4:  lda kmouse_keys
     and #MOUSE_FAN
     beq 5f
@@ -1360,7 +1363,7 @@ kmouse_end:
 .globl aiming, aim_lock
 aiming: .space 1
 aim_lock: .space 1
-.balign 2                    /* jmp ($xxff) gaar galt */
+.balign 2                    /* jmp (vektor) paa $xxFF laeser forkert */
 hook_music: .space 2
 /* hook_catch: figuren er i luften og kan gribe en gynge (walk.s) */
 .globl hook_pre, hook_draw, hook_catch, hook_leave

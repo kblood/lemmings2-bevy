@@ -101,5 +101,6 @@ int main(void)
     head[3] = 0x4b4f;
     dma(0x90, head, 0x5c000ul, sizeof head);
     *(volatile unsigned char *)0xd020 = 5;
+    *(volatile unsigned char *)0xd7ff = 0;  /* VICE's -debugcart: stop her */
     for (;;) {}
 }

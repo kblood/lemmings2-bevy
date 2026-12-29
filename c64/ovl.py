@@ -104,6 +104,9 @@ def level_files(tribe, skills, arts, have):
     files += [f for f in every if not header(f, "kun") or arts & {int(a) for a in header(f, "kun")}]
     for f in files:  # listen vokser undervejs, saa behov har selv behov
         files += [n for n in header(f, "needs") if n not in files]
+    # .ovl.tick koerer i filernes raekkefoelge, og pc'en haelder, foer den skyder
+    if {"lib/pour", "lib/shot"} <= set(files) and files.index("lib/pour") > files.index("lib/shot"):
+        sys.exit(f"{tribe} {skills}: lib/pour skal koere foer lib/shot")
     return files
 
 
@@ -111,6 +114,9 @@ def assemble(name):
     """Objektet til en fil. Dens sektioner omdoebes til .c.<fil><sektion>, saa de
     holdes adskilt fra andre filers og kan placeres hver for sig."""
     tag = name.replace("/", "_")
+    # 6502'eren laeser hoejbyten forkert, naar vektoren ligger paa $xxFF; kernens ligger paa lige adresser
+    if bad := re.search(r"^\s*jmp\s*\((?!hook_).*", (C64 / f"{name}.s").read_text(), re.M):
+        sys.exit(f"{name}.s: ingen jmp (vektor) i overlayfiler: {bad[0].strip()}")
     o = OVL / "o" / f"{tag}.o"
     tool("mos-c64-clang", "-c", f"{name}.s", "-Iasm", "-o", o)
     renames = []
@@ -386,18 +392,19 @@ def build():
     for level, tribe, skills, arts in level_skills():
         arts_of[level] = arts
         if tribe == TRIBES[0]:
-            # Classics regler er i kernen; overlayet er kun objekternes tegning
-            overlays.setdefault((tribe, (), ("common/anim",)), ("classic", ["common/anim"], []))[2].append(level)
+            # Classics regler er i kernen; overlayet er kun objekternes tegning og
+            # jordens animation (redraw_init skal koere efter anim_init)
+            files = ["common/anim", "common/redraw"]
+            overlays.setdefault((tribe, (), tuple(files)), ("classic", files, []))[2].append(level)
         else:
             files = level_files(tribe, skills, arts, have)
             key = (tribe, tuple(sorted(set(skills) & have.keys())), tuple(files))
             overlays.setdefault(key, (f"b{level:03}", files, []))[2].append(level)
-    built = {}
-    for f in ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]:
-        built[f] = assemble(f)
-    lines, objs, scripts, symbols = [], [], [[], [], []], []
-    with ThreadPoolExecutor(int(os.environ.get("JOBS", 4))) as pool:
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
+        names = ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]
+        built = dict(zip(names, pool.map(assemble, names)))
         fitted = list(pool.map(lambda o: fit(o[0], o[2][0], o[1], built), overlays.values()))
+    lines, objs, scripts, symbols = [], [], [[], [], []], []
     for ((tribe, skills, _), (name, files, levels)), found in zip(overlays.items(), fitted):
         parts, used, at, window, pieces, sizes, paged = found
         lines.append(f"{name} {tribe} {','.join(f'{n:02x}' for n in skills) or '-'} {used + window} {','.join(map(str, levels))}"

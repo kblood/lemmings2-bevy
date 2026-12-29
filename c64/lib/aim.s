@@ -7,7 +7,7 @@
 .include "tribe.inc"
 .include "lib/shot.inc"
 
-.equ REU_SLOPE, 0x5a600      /* programmets $38206, 512 byte */
+.equ REU_SLOPE, 0x5ac00      /* programmets $38206, 1024 byte: haeldningen er hoejst 813 */
 
 .section ".ovl.init", "a", @progbits
     .word aim_init
@@ -23,10 +23,6 @@ aim_init:
     sta shot_run+6
     lda #>run_spear
     sta shot_run+7
-    lda #<leave_aim
-    sta hook_leave
-    lda #>leave_aim
-    sta hook_leave+1
     rts
 
 /* ---------- sigtet ---------- */
@@ -41,8 +37,9 @@ aim_none:
     rts
 3:  sec
     rts
-/* pc leave: en figur med sigtemaerket gaar i en ny tilstand: sigtet slippes
+/* (lib/shot.s leave_shot) pc leave: en figur med sigtemaerket gaar i en ny tilstand: sigtet slippes
  * for alle, ogsaa naar det nu er en andens */
+.globl leave_aim
 leave_aim:
     lda xrec+X_STAT
     and #16
@@ -137,8 +134,6 @@ aim_click:
 1:  rts
 .section ".text.g.sigt.click", "ax", @progbits
 aim_clicked:
-    lda #0xfe            /* alle poster er gemt */
-    sta tick_index
     jsr aim_none
     bcs 9f
     lda aiming
@@ -280,7 +275,7 @@ launch:
     lda dn
     sta reu_addr
     lda dn+1
-    and #1
+    and #3
     clc
     adc #>REU_SLOPE
     sta reu_addr+1
@@ -297,12 +292,18 @@ launch:
     lda #0x91
     sta reu_cmd
     jsr reu_transfer
-    lda reach
-    lsr
-    lsr
-    clc
-    adc #<0x401c
+    /* (langt over eller under er tallet negativt, og pc'en slaar op i $7fxx) */
     ldx #>0x401c
+    lda reach
+    bpl 3f
+    ldx #>(0x401c + 0x3f00)
+3:  lsr
+    lsr
+    cpx #>0x401c
+    beq 3f
+    ora #0xc0
+3:  clc
+    adc #<0x401c
     bcc 4f
     inx
 4:  ldy #1

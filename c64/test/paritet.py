@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Paritet mellem pc (l2-sim) og C64-kernen i VICE for en hvilken som helst bane.
 
-    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus]
+    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus] [--seed N]
 
 BANE er 1-120 (eller stamme:nr, fx circus:4). Tildelingerne vaelges paa pc'en
 (banens evner paa skift, --skills: kun de naevnte af dem), eller laeses af FIL med linjer "trin evne [lemming]".
 Musen styres i FIL med "trin mus x y [taster]" (banens punkter; 1 venstre knap, 2 viften valgt),
 eller flytter sig selv rundt ved figurerne med --mus.
 "trin nuke" i FIL dobbeltklikker paa atombomben (uden evner i FIL gives de stadig paa skift).
+Med --seed N er tildelinger og mus tilfaeldige; samme tal giver samme forloeb.
 Melder det foerste trin, der afviger, hvilke lemminger og felter, og hvad
 C64'en mangler. Kraever L2_DATA, llvm-mos, VICE_ROMS og xvfb.
 """
 import argparse
 import glob
+import hashlib
 import os
 import pathlib
 import struct
@@ -41,12 +43,23 @@ def sh(cmd, **kw):
 
 def build():
     BUILD.mkdir(parents=True, exist_ok=True)
+    sh(["cargo", "build", "-q", "-p", "l2-sim", "--example", "c64-paritet"])
+    # samme kilder som sidst: samme prg (build.sh skriver build/ovl/map igen)
+    parts = [p for d in ("asm", "common", "lib", "skills", "tribes", "ovl") for p in (C64 / d).rglob("*") if p.is_file()]
+    parts += [C64 / p for p in ("ovl.py", "link.ld", "test/paritet.c")]
+    digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(parts))).hexdigest()
+    stamp = BUILD / "kilder"
+    ovl = C64 / "build/ovl/map"
+    if stamp.exists() and ovl.exists() and (BUILD / "paritet.prg.elf").exists() \
+            and stamp.read_text() == digest + ovl.read_text():
+        return
+    stamp.unlink(missing_ok=True)
     sh(["sh", "ovl.sh"], cwd=C64)
     objs = (C64 / "build/ovl/objs").read_text().split()
     asm = sorted(glob.glob("asm/*.s", root_dir=C64))
     sh([MOS / "bin/mos-c64-clang", "-Oz", "-Iasm", "-Wl,-T,build/ovl/ovl.ld", "-T", "link.ld",
         "test/paritet.c", *asm, *objs, "-o", "build/paritet/paritet.prg"], cwd=C64)
-    sh(["cargo", "build", "-q", "-p", "l2-sim", "--example", "c64-paritet"])
+    stamp.write_text(digest + ovl.read_text())
 
 
 def skill_name(n):
@@ -86,8 +99,8 @@ def vice(d, image, passes, script, dump, nohash=False):
     image[0xA0000:0xA0000 + len(mouse)] = mouse
     reu = d / "run.reu"
     reu.write_bytes(image)
-    cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "400000")) + 10_000_000
-    env = dict(os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw")
+    cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "1500000")) + 10_000_000
+    env = dict({"VICE_TIMEOUT": "1800"}, **os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw -debugcart")
     sh(["sh", C64 / "test/run.sh", BUILD / "paritet.prg", d / "run.png", str(cycles), "1024"], env=env)
     out = reu.read_bytes()
     if out[0x5C006:0x5C008] != b"OK":
@@ -196,6 +209,15 @@ def run(level, passes, script_file):
             if diff and shown < 8:
                 shown += 1
                 lines.append(f"  trin {first - back} lemming {k}: " + ", ".join(diff))
+    if first:  # var jorden eller objekterne allerede forskellige foer trinnet?
+        early = d / "foer"
+        early.mkdir(exist_ok=True)
+        sh([*args[:2], str(first), early, *args[4:]])
+        out = vice(d, image, first, script, 0xFFFF)
+        for what, at in (("terraenet", terrain_diff(out, (early / "pc.terrain").read_bytes(), image[0x7F064])),
+                         ("objekterne", object_diff(out, (early / "pc.objects").read_bytes(), image[0x41000:0x41180]))):
+            if at:
+                lines.append(f"  {what} afveg allerede foer trin {first}: {at}")
     return False, "\n".join(lines + lines_t)
 
 
@@ -213,11 +235,14 @@ def main():
     p.add_argument("--script")
     p.add_argument("--skills", help="hex, fx 08,0f,1c")
     p.add_argument("--mus", action="store_true", help="en mus, der selv flytter sig")
+    p.add_argument("--seed", help="tilfaeldige tildelinger og mus")
     a = p.parse_args()
     if not 1 <= a.passes <= 7000:
         p.error("--passes skal vaere 1-7000")
     if a.mus:
         os.environ["PARITET_MUS"] = "1"
+    if a.seed:
+        os.environ["PARITET_SEED"] = a.seed
     if a.skills:
         os.environ["PARITET_SKILLS"] = a.skills
     build()

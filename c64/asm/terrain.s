@@ -135,6 +135,7 @@ t_y:
 .globl so_res
 so_res:
     .space 1
+.globl t_at
 t_at:
     .space 2
 so_word:
@@ -148,19 +149,20 @@ so_cache_at:
  * slettede, og efter hvilke intet er tegnet, huskes. Et stempel, der er magen til et
  * af dem, kan ikke aendre noget og springes over (straalen og flammen sletter
  * det samme 15 trin i traek). */
-.equ RING, 128
 .equ PAST_MAX, 40
+.globl dig_count, dig_head, dig_last, dig_kind, dig_x, dig_page, dig_y, dig_ypage
 dig_count: .space 1     /* i koe */
 dig_head: .space 1      /* den naeste plads */
+dig_last: .space 1      /* saa mange skrev den sidste flush: de sidste i ringen */
 dig_index: .space 1
 .globl dig_past
 dig_past: .space 1
 dig_far: .space 1       /* saa langt tilbage laa den magen til sidst */
-dig_kind: .space RING
-dig_x: .space RING
-dig_page: .space RING
-dig_y: .space RING
-dig_ypage: .space RING
+dig_kind: .space DIG_RING
+dig_x: .space DIG_RING
+dig_page: .space DIG_RING
+dig_y: .space DIG_RING
+dig_ypage: .space DIG_RING
 paint: .space 1         /* 0: slet, 1: tegn i byggefarven, 2: i den haeldte */
 .section ".text.kern", "ax", @progbits
 /* A = arten: X = pladsen, som er taget. */
@@ -321,7 +323,7 @@ queue_mask:
 .globl queue_stamp
 queue_stamp:
     ldx dig_count
-    cpx #RING-1
+    cpx #DIG_RING-1
     bcc 1f
     lda #MISSING_QUEUE
     jmp missing
@@ -344,12 +346,13 @@ queue_stamp:
 .globl flush_digs
 flush_digs:
     lda dig_count
+    sta dig_last        /* de kan laeses, til de naeste kommer i koe (redraw.s) */
     bne 1f
     rts
 1:  sec
     lda dig_head
     sbc dig_count
-    and #RING-1
+    and #DIG_RING-1
     sta dig_index
     clc                 /* saa mange i koe, at de har skrevet i det huskede? */
     lda dig_count
@@ -411,7 +414,7 @@ again:
     dec dig_past
 2:  inc dig_index
     lda dig_index
-    and #RING-1
+    and #DIG_RING-1
     sta dig_index
     dec dig_count
     beq 3f
@@ -493,7 +496,7 @@ seen_before:
     sec                 /* foerst saa langt tilbage som sidst */
     txa
     sbc dig_far
-    and #RING-1
+    and #DIG_RING-1
     tay
     lda dig_far
     beq 2f
@@ -506,7 +509,7 @@ seen_before:
     tay
 3:  dey
     bpl 4f
-    ldy #RING-1
+    ldy #DIG_RING-1
 4:  lda dig_x,y
     cmp dig_x,x
     bne 5f
@@ -520,7 +523,7 @@ seen_before:
     sec
     txa
     sbc dig_far
-    and #RING-1
+    and #DIG_RING-1
     sta dig_far
 9:  sec
     rts

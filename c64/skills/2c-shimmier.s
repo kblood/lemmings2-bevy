@@ -39,12 +39,7 @@ enter2c:
     lda #0
     sta ent_ok
     rts
-    /* klippeklatreren husker pc'ens jordpeger (xrec 13/14) */
-2:  lda px
-    sta xrec+13
-    lda py
-    sta xrec+14
-    lda #0x2c
+2:  lda #0x2c
     jsr load_anim
     lda #0xff
     sta v2e

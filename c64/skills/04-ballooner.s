@@ -1,6 +1,6 @@
 /* Ballonen (states_a.rs 4, enter.rs 4): efter ni billeder stiger den en pixel
- * pr. trin og skubbes af viften. Ikke flyttet: pile og skud prikker ikke hul
- * (pc pricked); ballonen selv tegner fx.c. */
+ * pr. trin og skubbes af viften. Et skuds spids eller en superlems arm prikker
+ * hul i den (pc pricked). Ballonen selv tegner fx.c. */
 /* needs: lib/wind lib/drift */
 .include "layout.inc"
 .include "tribe.inc"
@@ -99,58 +99,82 @@ step04:
     bcs 5b
     rts
 
-/* C=1: et skud undervejs har spidsen i x-5..x+9, y-30..y-14. Skudposterne
- * (lib/shot) er der kun paa baner med skud; ellers er adressen 0. */
-.weak shots
+/* C=1: et skud undervejs eller en flyvende superlem har spidsen i x-5..x+9,
+ * y-30..y-14. Skudposterne (lib/shot) og superlemmen (skills/25) er der kun
+ * paa baner med dem; ellers er adressen 0. */
+.weak shots, airborne, s_how, s_tx, s_ty
 pricked:
-    lda #>shots
+    lda #>s_how
+    beq 2f
+    lda s_how
+    beq 2f
+    jsr airborne            /* C=1: s_how gaelder stadig */
+    bcc 2f
+    ldx #3
+1:  lda s_tx,x
+    sta tip,x
+    dex
+    bpl 1b
+    jsr inside
+    bcs 9f
+2:  lda #>shots
     beq 8f
-    ldx #0
-1:  lda shots+26,x
-    ora shots+27,x
-    beq 3f
-    sec
-    lda shots+16,x
-    sbc px
-    tay
-    lda shots+17,x
-    sbc px+1
-    sta list+1              /* skraldeplads: listen er faerdig */
-    tya
-    clc
-    adc #5
-    tay
-    lda list+1
-    adc #0
-    bne 3f
-    cpy #15
-    bcs 3f
-    sec
-    lda shots+18,x
-    sbc py
-    tay
-    lda shots+19,x
-    sbc py+1
-    sta list+1
-    tya
-    clc
-    adc #30
-    tay
-    lda list+1
-    adc #0
-    bne 3f
-    cpy #17
-    bcs 3f
-    sec
-    rts
-3:  txa
+    lda #0
+3:  sta slot
+    tax
+    lda shots+26,x
+    beq 5f
+    lda shots+30,x          /* superlemmens plads: ovenfor */
+    cmp #5
+    beq 5f
+    ldy #0
+4:  lda shots+16,x
+    sta tip,y
+    inx
+    iny
+    cpy #4
+    bne 4b
+    jsr inside
+    bcs 9f
+5:  lda slot
     clc
     adc #32
-    tax
-    cpx #6*32
-    bne 1b
+    cmp #6*32
+    bne 3b
 8:  clc
+9:  rts
+inside:
+    ldx #0
+    lda #5
+    ldy #15
+    jsr near
+    bcc 9b
+    ldx #2
+    lda #30
+    ldy #17
+/* C=1: 0 <= tip - p + A < Y paa aksen X */
+near:
+    sty span
+    clc
+    adc tip,x
+    tay
+    lda tip+1,x
+    adc #0
+    sta tip+1,x
+    tya
+    sec
+    sbc px,x
+    tay
+    lda tip+1,x
+    sbc px+1,x
+    bne 8b
+    cpy span
+    bcs 8b
+    sec
     rts
 
 .section ".data", "aw", @progbits
 list: .word 0
+tip: .space 4, 0
+slot: .byte 0
+span: .byte 0

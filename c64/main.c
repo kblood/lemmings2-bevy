@@ -312,7 +312,7 @@ static void pointer(void)
     kview_x = (unsigned)(x - 16);
     kview_y = (unsigned)(y - 16);
     if (!pointer_held) pointer_down = 0;
-    kmouse_keys = (u8)(((pointer_hit || pointer_down) ? 1 : 0) | (fan_mode ? 2 : 0));
+    kmouse_keys = (u8)(pointer_hit | (pointer_down ? 1 : 0) | (fan_mode ? 2 : 0));
     if (pointer_hit) pointer_down = 1;
     pointer_hit = 0;
 }
@@ -400,7 +400,7 @@ static u8 control(u16 held, u16 pressed, u8 frames)
             core_give((u8)target, skill);
             pending = 1;            /* een evne pr. trin */
             GAVE(skill);
-        } else pointer_hit = 1;     /* gynger, kanoner og kontakter */
+        } else pointer_hit = target < 0 ? 1 : 5;    /* gynger og kanoner; 4: en figur stod i vejen */
     }
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     pointer_held = (u8)((held & IN_FIRE || mouse_held) && cury < 160);
@@ -424,7 +424,7 @@ static void play(u16 held, u16 pressed, u8 frames)
 #ifdef AUTOTEST
         plan_step();
 #endif
-        if (tribe) pointer();
+        pointer();                  /* ogsaa Classic: jorden animeres i billedet */
         core_pass(m1out);
         ++fx_clock;
 #ifdef AUTOTEST

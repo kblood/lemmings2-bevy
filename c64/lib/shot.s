@@ -15,9 +15,9 @@
  *   free_shot      A = en fri post, C=1: ingen
  *   drop_shot      A = post: fri
  *   special_shot   C=1: der er et skud af art 5 undervejs
- *   hold_shot      A = post, X = art: holdt af figuren nr. tick_index
- * En holdt post, hvis ejer har forladt tilstanden, regnes for fri (pc'en
- * slipper den ved indgangen til en ny tilstand).
+ *   hold_shot      A = post, X = art: holdt
+ * Figuren, der holder en post, har maerket 8 i stat og postens nummer i v26;
+ * hook_leave slipper den, naar figuren faar en ny tilstand eller er vaek.
  */
 .include "layout.inc"
 .include "tribe.inc"
@@ -40,13 +40,13 @@ hook_ropes: .word shot_rts
 shot_run: .word shot_rts, shot_rts, shot_rts, shot_rts, shot_rts, shot_rts
 shots:  .space 32*NSHOTS, 0
 sv:     .space SV_SIZE, 0
-owner:  .space NSHOTS, 0
 limits: .space 8, 0               /* venstre, top, hoejre, bund */
 .globl s_slot
 s_slot: .byte 0
 at: .byte 0
 n_plant: .byte 0
 plants: .space 5*NPLANT, 0        /* x, y, billede */
+p_digs: .space NPLANT, 0          /* stempler i koe foer den */
 
 /* ---------- ord i sv ---------- */
 .section ".text.res.shops", "ax", @progbits
@@ -142,6 +142,24 @@ put_t:
     sta t_y+1
     rts
 
+/* pc leave: det holdte skud slippes; ellers sigtet (lib/aim). Bevarer Y. */
+.weak leave_aim
+.section ".text.res.shleave", "ax", @progbits
+.globl leave_shot
+leave_shot:
+    lda stat
+    and #8
+    beq 1f
+    eor stat
+    sta stat
+    lda v26
+    jmp drop_shot
+1:  lda #>leave_aim
+    beq 2f
+    jmp leave_aim
+2:  rts
+
+.section ".text.res.shops", "ax", @progbits
 /* Hvert trin: intet at goere, hvis alle poster er fri og intet skal tegnes
  * (rebene slippes, foer deres post er tom). */
 shot_tick:
@@ -160,6 +178,10 @@ shot_init:
     sta fx_shots
     lda #>shots
     sta fx_shots+1
+    lda #<leave_shot
+    sta hook_leave
+    lda #>leave_shot
+    sta hook_leave+1
     lda #<limits
     sta reu_c64
     lda #>limits
@@ -231,9 +253,6 @@ hold_shot:
     lda kind
     sta shots+30,x
     pla
-    tax
-    lda tick_index
-    sta owner,x
     rts
 
 .globl free_shot
@@ -244,41 +263,14 @@ free_shot:
     jsr slot_x
     lda shots+26,x
     beq found
-    cmp #1
-    bne 3f
-    ldy at              /* holdt: er ejeren der endnu? */
-    lda owner,y
-    cmp tick_index
-    beq found
-    jsr owner_holds
-    bcs found
-3:  inc at
+    inc at
     lda at
     cmp #NSHOTS
     bne 1b
-    sec
-    rts
+    rts                 /* C = 1 */
 found:
     lda at
     clc
-    rts
-/* A = ejeren; C=1, naar den ikke laengere holder noget */
-owner_holds:
-    jsr record_at
-    ldy #13
-    jsr record
-    bne 2f
-    ldy #6
-    jsr record
-    cmp #0x10
-    beq 1f
-    cmp #0x1b
-    beq 1f
-    cmp #0x25
-    beq 1f
-2:  sec
-    rts
-1:  clc
     rts
 
 /* A = figurens nummer: record laeser derefter dens post */
@@ -766,6 +758,7 @@ fly_turn:
 
 /* ---------- trinnet ---------- */
 .section ".text.g.skud.shtick", "ax", @progbits
+.weak s_how
 shots_go:
     lda #0
     sta tick_at
@@ -778,6 +771,14 @@ shots_go:
 2:  sta fx_live         /* fx.c skal tegne */
     lda tick_at
     jsr load_shot
+    ldx #>s_how             /* superlemmens stadie er dens posts bevaegelse */
+    beq 5f
+    ldx sv+S_TYPE
+    cpx #5
+    bne 5f
+    lda s_how
+    sta sv+S_MOV
+5:
     lda sv+S_SHOWN
     cmp #5
     beq 3f
@@ -820,6 +821,8 @@ plant:
     cpx #NPLANT
     bcs 9f
     sta p_img
+    lda dig_count
+    sta p_digs,x
     inc n_plant
     lda n_plant
     asl
@@ -845,6 +848,9 @@ flush_plants:
     bne 1f
     rts
 1:  jsr flush_digs
+    lda dig_last
+    sta p_last
+    jsr steel_scan          /* common/redraw */
     lda #0
     sta p_at
 2:  lda p_at
@@ -863,6 +869,7 @@ flush_plants:
     sta p_y+1
     lda plants+4,x
     jsr draw_frame
+    jsr again
     inc p_at
     lda p_at
     cmp n_plant
@@ -870,6 +877,16 @@ flush_plants:
     lda #0
     sta n_plant
     rts
+
+/* Stemplerne, der kom i koe efter det satte (rebkasterens udpakkede), skal ogsaa
+ * ligge oven paa det: de er de sidste i ringen (terrain.s) og skrives igen. */
+again:
+    ldx p_at
+    sec
+    lda p_last
+    sbc p_digs,x
+    sta dig_count
+    jmp flush_digs
 
 /* A = billede, i (p_x, p_y) */
 draw_frame:
@@ -899,6 +916,7 @@ draw_frame:
 .section ".data.shplant", "aw", @progbits
 p_img: .byte 0
 p_at: .byte 0
+p_last: .byte 0
 p_x: .word 0
 p_y: .word 0
 tick_at: .byte 0

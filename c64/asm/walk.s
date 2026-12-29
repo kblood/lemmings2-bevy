@@ -45,7 +45,7 @@ check_exit:
     bne water_contact
     lda px
     cmp door
-    bne water_contact
+    bne water_contact       /* vandet kan ligge i doerens raekke (bane 5) */
     lda px+1
     cmp door+1
     bne water_contact
@@ -343,12 +343,13 @@ no_rock:
     lda abilities
     and #8
     beq no_climb
-    /* pc'ens jordpeger bliver staaende, hvor klatringen begyndte */
-    ldx tick_index
-    lda py
-    sta climb_y,x
     lda #0x12
-    jmp load_anim
+    jsr load_anim
+    sec                 /* gaaende staar jordpegeren et skridt tilbage */
+    lda px
+    sbc dir
+    sta ptr_x
+    rts
 no_climb:
     lda turned
     beq turn
@@ -432,8 +433,12 @@ probe_coords:
     sta t_y + 1
     rts
 
-/* probe, men med den gamle jordpegers forskydning, naar der er en. */
+/* probe, men med den gamle jordpegers forskydning, naar der er en. En loeber, der
+ * sprang ud over en kant, har en peger ind i programmet (step.rs run_step): falder
+ * den med den, lander den paa det foerste punkt, for ordet der rammer altid. */
 fall_probe:
+    lda ptr_odd
+    bne fall_hit
     ldx tick_index
     lda stale_dx,x
     ora stale_dy,x
@@ -450,14 +455,20 @@ fall_probe:
     tya
     adc px+1
     sta t_x+1
-    clc
-    lda stale_dy,x
+    lda stale_dy,x      /* -64..191 */
+    ldy #0
+    cmp #0xc0
+    bcc 3f
+    dey
+3:  clc
     adc py
     sta t_y
-    lda py+1
-    adc #0
+    tya
+    adc py+1
     sta t_y+1
     jmp solid_at
+fall_hit:
+    rts
 
 fall_step:
     inc frame
@@ -533,6 +544,7 @@ load_anim:
     bcc 1f
     jsr snd_state        /* bevarer Y */
 1:
+    jsr keep_ptr
     jsr call_leave       /* bevarer Y */
     /* enhver ny tilstand faar en frisk jordpeger */
     ldx tick_index
@@ -588,6 +600,60 @@ anim_copy:
     bpl anim_copy
     rts
 
+/* En figur, der gik, loeb eller faldt, faar en ny tilstand: jordpegeren bliver
+ * staaende der (pc's Lem.ptr), til den falder igen. Bevarer Y. */
+keep_ptr:
+    lda anim_index      /* den nye: faldet faar en frisk peger */
+    cmp #0x40
+    bne 2f
+    lda #0
+    sta ptr_odd
+2:  lda state
+    beq 1f
+    cmp #2
+    beq 1f
+    cmp #0x40
+    bne 9f
+    lda ptr_odd
+    bne 9f
+1:  lda #0
+    sta ptr_odd
+    ldx tick_index
+    clc
+    lda px
+    adc stale_dx,x
+    sta ptr_x
+    clc
+    lda py
+    adc stale_dy,x
+    sta climb_y,x
+9:  rts
+/* En klatrer uden noget under sig falder med den gamle jordpeger (enter.rs, 0x7d):
+ * stale_dx og stale_dy flytter faldets proever derhen. Classic gemmer ikke xrec;
+ * dér begynder en klatring altid fra gang. */
+.globl drop_ptr
+drop_ptr:
+    lda ptr_odd
+    pha
+    lda #0x40
+    jsr load_anim
+    pla
+    sta ptr_odd
+    ldx tick_index
+    sec
+    lda tribe
+    beq 1f
+    lda ptr_x
+    sbc px
+    jmp 2f
+1:  sbc dir
+2:  sta stale_dx,x
+    sec
+    lda climb_y,x
+    sbc py
+    sta stale_dy,x
+    rts
+
 .section ".bss", "aw", @nobits
 .globl flat_y, flat_page
 flat_y: .space 256
@@ -598,9 +664,9 @@ old_y: .space 2
 tries: .space 1
 anim_index: .space 1
 anim_buf: .space 16
-/* pr. lemming: klatringens start og den gamle jordpegers forskydning */
+/* pr. lemming: jordpegerens y, da figuren sidst gik, loeb eller faldt, og dens forskydning */
 climb_y: .space MAX_LEMS
-.globl stale_dx, stale_dy, climb_y
+.globl stale_dx, stale_dy
 stale_dx: .space MAX_LEMS
 stale_dy: .space MAX_LEMS
 
@@ -757,20 +823,7 @@ seek_top:
     jsr down
     dec tries
     bne seek_top
-    /* Intet under: faldet bruger den gamle jordpeger (enter.rs, 0x7d).
-     * stale_dx != 0 flytter faldets proever derhen. */
-    lda #0x40
-    jsr load_anim
-    ldx tick_index
-    sec
-    lda #0
-    sbc dir
-    sta stale_dx,x
-    sec
-    lda climb_y,x
-    sbc py
-    sta stale_dy,x
-    rts
+    jmp drop_ptr        /* intet under */
 top:
     lda #0x7d
     jmp load_anim
@@ -1183,6 +1236,28 @@ steer:
     beq steer_done
     cmp #0x5e
     beq steer_done
+    /* pc'en roerer ikke ved noget paa de billeder, hvor en graver staar stille */
+    cmp #0x15
+    bne 1f
+    lda frame
+    beq steer_next
+    cmp #3
+    beq steer_next
+    cmp #15
+    bne steer_done
+    beq steer_next
+1:  cmp #0x14
+    bne 2f
+    lda frame
+    and #15
+    sbc #2
+    cmp #4
+    bcc steer_done
+2:  cmp #0x11
+    bne steer_next
+    lda frame
+    and #7
+    bne steer_done
 steer_next:
     dex
     bmi steer_done
