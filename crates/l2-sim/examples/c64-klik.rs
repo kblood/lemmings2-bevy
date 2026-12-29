@@ -56,7 +56,8 @@ fn main() {
         let quiet = i > 400 && i % 64 >= 24;
         let nuke = if passes >= 600 { passes - 200 } else { usize::MAX };
         let on_nuke = i <= nuke && nuke - i <= 2;
-        let click = click && !quiet && !on_nuke;
+        // Knappen skal vaere sluppet foer det foerste af de to klik.
+        let click = click && !quiet && !(i <= nuke && nuke - i <= 3);
         if !click {
             row = [0xff, 99];
         }
@@ -78,9 +79,12 @@ fn main() {
         for v in [view.0 + 16 + input.mouse.0, view.1 + 16 + input.mouse.1, view.0, view.1] {
             clicks.extend_from_slice(&v.to_le_bytes());
         }
-        clicks.extend_from_slice(&[row[0], row[1], if click { level.skills[s.slot] as u8 } else { 0 }, if s.mode == Mode::Fast { 3 } else { 1 }, (i == nuke) as u8, 0, 0, 0]);
-        let before = s.counts;
+        clicks.extend_from_slice(&[row[0], row[1], if click { level.skills[s.slot] as u8 } else { 0 }, if s.mode == Mode::Fast { 3 } else { 1 }, 0, 0, 0, 0]);
+        let (before, nuked) = (s.counts, s.nuke);
         s.pass(&input);
+        // Det foerste klik kan ogsaa vaere det andet: fem trin efter et klik paa banen taeller det dobbelt.
+        let flag = clicks.len() - 4;
+        clicks[flag] = (s.nuke && !nuked) as u8;
         let given = s.counts != before;
         trace.extend_from_slice(&[s.over_lemming() as u8, given as u8, s.alive as u8, s.saved as u8, s.over as u8, s.lems.len() as u8, 0, 0]);
         for k in 0..100 {

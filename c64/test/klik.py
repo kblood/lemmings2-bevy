@@ -44,7 +44,7 @@ def run(level, passes, seed):
     image[0x5C000:0x5C004] = struct.pack("<HH", passes, 0)
     image[0x80000:0x80000 + len(clicks)] = clicks
     (d / "run.reu").write_bytes(image)
-    cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "600000")) + 10_000_000
+    cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "1500000")) + 10_000_000
     env = dict(os.environ, VICE_EXTRA=f"-reuimage {d}/run.reu -reuimagerw")
     env.pop("WAYLAND_DISPLAY", None)
     sh(["sh", C64 / "test/run.sh", prg, d / "run.png", str(cycles), "16384"], env=env)
