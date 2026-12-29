@@ -284,7 +284,7 @@ scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
 | fire på panelet | 1-8 eller QWEASDZX | vælg evne |
 | fire på pause / hurtig | mellemrum (pause) | |
 | fire to gange på nuke | | giv op |
-| | R | forfra; er nogen reddet, skal der to tryk til (`R: START OVER` i panelet) |
+| | R | forfra; er nogen reddet, skal der to tryk til (`PRESS R AGAIN` i panelet) |
 | | M eller RUN/STOP | slut banen nu: de reddede tæller, og resultatet vises |
 
 ### Turbo
