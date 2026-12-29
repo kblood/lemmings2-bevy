@@ -471,9 +471,14 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         else if (button == HIT_FAST) fast ^= 1;
         else if (button == HIT_FAN) fan_mode = (u8)(tribe && !fan_mode);
         else if (button == HIT_NUKE) {
-            /* som i originalen skal der to tryk til */
-            if (armed) { sfx = 3; end_level(); }
-            else armed = 100;
+            /* som i originalen skal der to tryk til (pc: 5 trin; her 5 omgange af
+               hoejst 8 billeder), og det foerste slaar pause, fart og vifte fra */
+            if (armed && core_active && !core_state[CORE_NUKE]) {
+                core_state[CORE_NUKE] = 1;
+                sfx = 3;
+            }
+            armed = 40;
+            paused = fast = fan_mode = 0;
         } else if (button >= 0) {
         } else if (tribe && (fan_mode || aiming != 0xff)) {
             pointer_hit = 1;        /* klikket er viftens eller sigtets */

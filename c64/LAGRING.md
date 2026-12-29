@@ -244,7 +244,7 @@ scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
 | fire på en lemming | RETURN | giv den valgte evne (rammen viser, hvem der rammes) |
 | fire på panelet | 1-8 eller QWEASDZX | vælg evne |
 | fire på pause / hurtig | mellemrum (pause) | |
-| fire to gange på nuke | | giv op |
+| fire to gange hurtigt på nuke | | atombomben: alle får lunte, én pr. trin |
 | | R / M | forfra / hovedmenu |
 
 ### Turbo
