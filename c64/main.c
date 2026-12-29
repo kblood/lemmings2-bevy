@@ -377,9 +377,14 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         else if (button == HIT_FAST) fast ^= 1;
         else if (button == HIT_FAN) fan_mode = (u8)(tribe && !fan_mode);
         else if (button == HIT_NUKE) {
-            /* som i originalen skal der to tryk til */
-            if (armed) { sfx = 3; end_level(); }
-            else armed = 100;
+            /* som i originalen skal der to tryk til (pc: 5 trin; her 40 billeder,
+               dog mindst 10 omgange), og det foerste slaar pause, fart og vifte fra */
+            if (armed && core_active && !core_state[CORE_NUKE]) {
+                core_state[CORE_NUKE] = 1;
+                sfx = 3;
+                armed = 0;
+            } else armed = 40;
+            paused = fast = fan_mode = 0;
         } else if (button >= 0) {
         } else if (tribe && (fan_mode || aiming != 0xff)) {
             pointer_hit = 1;        /* klikket er viftens eller sigtets */
@@ -392,6 +397,8 @@ static u8 control(u16 held, u16 pressed, u8 frames)
     }
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     pointer_held = (u8)((held & IN_FIRE || mouse_held) && cury < 160);
+    /* joysticket skal bruge to omgange til hvert skift: en langsom omgang taeller kun 4 */
+    if (frames > 4) frames = 4;
     armed = (u8)(armed > frames ? armed - frames : 0);
     view_cursor(curx, cury, (u8)(target >= 0));
     return redraw;
