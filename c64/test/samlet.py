@@ -3,7 +3,7 @@
 billedet, ingen datamappe, ingen virtuelle drev, og en 1541-II (fuld efterligning)
 med disketten til fremgangen. Uden vindue og lyd.
 
-  python3 test/samlet.py UD.png SEKUNDER [--bane N ...] [--disk FIL.d64] [--tom]
+  python3 test/samlet.py UD.png SEKUNDER [--bane N ...] [--disk FIL.d64] [--tom] [--ntsc]
                          [--drev 1541|1581|ingen] [tid:stilling ...]
 
 Uden tid:stilling og --bane koeres build/mister, som det er (byg det foerst). Ellers
@@ -40,6 +40,9 @@ drive = (opts("--drev") or ["1541"])[0]
 empty = "--tom" in args
 if empty:
     args.remove("--tom")
+ntsc = "--ntsc" in args
+if ntsc:
+    args.remove("--ntsc")
 shot, seconds, steps = pathlib.Path(args[0]).resolve(), float(args[1]), args[2:]
 script = bool(steps or levels)
 prg = root / ("build/l2c64-script.prg" if script else "build/l2c64.prg")
@@ -121,7 +124,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "ingen": ["-drive8type", "0", "+virtualdev8", "+drive8truedrive"]}[drive]
     run = subprocess.run(
         ["xvfb-run", "-a", "x64sc", "-default", "-warp", "+sound", "-directory", f"{tmp / 'roms'}:$$",
-         *unit, "-reu", "-reusize", "16384", "-reuimage", tmp / "start.reu", "-autostartprgmode", "1",
+         "-ntsc" if ntsc else "-pal", *unit, "-reu", "-reusize", "16384", "-reuimage", tmp / "start.reu", "-autostartprgmode", "1",
          "-moncommands", tmp / "mon", "-monlog", "-monlogname", tmp / "monlog",
          "-limitcycles", str(int(seconds * 985248)), "-exitscreenshot", shot, "-autostart", prg],
         capture_output=True, text=True, env=env, timeout=1200)
