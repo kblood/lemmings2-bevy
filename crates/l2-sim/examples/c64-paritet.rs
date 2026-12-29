@@ -6,8 +6,23 @@
 //! Musen styres med linjer `trin mus x y [taster]`: stedet i banens punkter og
 //! 1 = venstre knap holdes, 2 = viften er valgt; det gaelder til naeste linje.
 //! Med PARITET_MUS flytter en mus sig selv rundt ved figurerne.
+//! BILLEDER skriver pc'ens billeder (common/billede.rs, c64/test/billede.py).
 #[path = "common/image.rs"]
 mod image;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/art.rs"]
+mod art;
+#[path = "common/billede.rs"]
+mod billede;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/canvas.rs"]
+mod canvas;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/level_view.rs"]
+mod level_view;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/text.rs"]
+mod text;
 
 use l2_data::{level::Level, program::Program, source::find_folder};
 use l2_sim::{Assets, Button, Input, Mode, Sim, terrain::PLANE};
@@ -81,6 +96,8 @@ fn main() {
     let (mut trace, mut lems, mut script) = (String::new(), Vec::new(), Vec::new());
     let (mut mouse, mut mice, mut fans) = (None::<(i16, i16, u8)>, Vec::new(), Vec::new());
     let mut given = 0;
+    let mut pictures = billede::Pictures::new(&src, &prog, out);
+    let mut last_given = None;
     for i in 0..passes {
         // Evnen gives efter trinnene: se paa en kopi, hvem der kan faa den der.
         let wanted = match &list {
@@ -113,12 +130,14 @@ fn main() {
             input.key = ((keys & 2 != 0) != (s.mode == Mode::Fan)).then_some(Button::Fan);
             // et klik paa en figur maa ikke give den en evne: det goer spillet selv
             s.counts = [0; 8];
+        } else if let Some(p) = &mut pictures {
+            input.view = Some(p.view(&s, last_given));
         }
         // Pr. trin 16 byte til C64'en: musens sted i banen, taster og billedets sted.
         // Uden en mus staar pc'ens paa billedets oeverste venstre hjoerne.
         let view = input.view.unwrap_or(s.scroll);
         let (x, y, keys) = mouse.unwrap_or((view.0 + 16, view.1 + 16, 0));
-        for v in [x, y, keys as i16, 0, view.0, view.1, 0, 0] {
+        for v in [x, y, keys as i16, 0, view.0, view.1, pictures.as_ref().is_some_and(|p| p.wanted(i)) as i16, 0] {
             mice.extend_from_slice(&v.to_le_bytes());
         }
         if let Some((skill, lemming)) = wanted {
@@ -131,6 +150,7 @@ fn main() {
             if let Some(k) = lemming {
                 if k < s.lems.len() {
                     input.give = Some((k, skill));
+                    last_given = Some(k);
                     script.extend_from_slice(&(i as u16).to_le_bytes());
                     script.extend_from_slice(&[k as u8, skill as u8]);
                 }
@@ -138,6 +158,9 @@ fn main() {
             given += 1;
         }
         s.pass(&input);
+        if let Some(p) = &mut pictures {
+            p.take(i, &s);
+        }
         fans.push(s.globals().iter().find(|g| g.0 == "fan strength").map_or(0, |g| g.1) as u8);
         let active = s.lems.iter().filter(|l| !l.gone()).count();
         writeln!(trace, "{i:4} {:08x} {active:2} {:2} {}", l2_sim::state_hash(&s), s.saved, s.over as u8).unwrap();

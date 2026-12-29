@@ -9,7 +9,8 @@
 void fx_draw(void);
 
 /* Skrives uden for fx.c: */
-extern uint8_t fx_fresh;    /* 1: ny bane, glem alt */
+extern uint8_t fx_fresh;    /* 1: ny bane, glem alt; FX_START: lav view.c's tabeller */
+#define FX_START 2
 extern uint8_t fx_live;     /* fx.c: noget varer ved og skal tegnes igen */
 extern uint8_t fx_clock;    /* taelles for hvert trin */
 extern uint16_t fx_shots;   /* lib/shot.s: skudposterne (0 = ingen) */

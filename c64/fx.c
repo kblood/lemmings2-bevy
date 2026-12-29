@@ -57,6 +57,8 @@ extern int view_cam_x, view_cam_y;  /* asm/tribe.s, saettes af view.c */
 #define camx view_cam_x
 #define camy view_cam_y
 
+#include "viewinit.h"
+
 #define NOINLINE __attribute__((noinline))
 
 NOINLINE static void fetch(void *to, unsigned long from, u16 len)
@@ -398,6 +400,11 @@ static void lemmings(void)
 __attribute__((section(".text.fxentry"), used)) void fx_main(void)
 {
     u8 i;
+    if (fx_fresh == FX_START) {
+        tables();
+        cursor_shapes();
+        return;
+    }
     left = camx * 8;
     top = camy * 8;
     fetch(images, R_FX, sizeof images);

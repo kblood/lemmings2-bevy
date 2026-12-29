@@ -254,19 +254,27 @@ static void lemmings(void)
             u16 frame;
             u32 at;
             int x, y;
+            static u8 xr[13];
             if (l[13] || (state != 0) != pass) continue;
             /* har figuren en effekt (fx.c)? */
             if (fuses[i] || special[state >> 3] & (1 << (state & 7))) fx_want = 1;
             /* en Classic-eksplosion: kun stumperne (fx.c) */
             if (!tribe && state == 0x18 && l[8] >= 0x10) continue;
-            x = ((int)*(const u16 *)l - left) >> 1;
+            x = (int)*(const u16 *)l - left;
             y = (int)*(const u16 *)(l + 2) - top;
-            if (x <= -12 || x >= 160 || y <= -21 || y >= VIEW_ROWS * 8) continue;
-            if (tribe) {                /* skjult i en teleporter e.l. (stat bit 2) */
-                static u8 stat;
-                fetch((u16)&stat, 0x5400cul + (u16)i * 16, 1);
-                if (stat & 4) continue;
+            if (x <= -32 || x >= 328 || y <= -29 || y >= VIEW_ROWS * 8 + 8) continue;
+            if (tribe) {
+                fetch((u16)xr, 0x54000ul + (u16)i * 16, sizeof xr);
+                if (xr[12] & 4) continue;   /* skjult i en teleporter e.l. (stat bit 2) */
+                if (state) {
+                    /* figurens hotspot (lib/ og skills/ flytter det undervejs);
+                       billedet ligger i vinduet (4, 2), i Classic som med (-8, -16) */
+                    x += (signed char)xr[10] + 8;
+                    y += (signed char)xr[11] + 16;
+                }
             }
+            x >>= 1;
+            if (x <= -12 || x >= 160 || y <= -21 || y >= VIEW_ROWS * 8) continue;
             if (state != anim_state) {
                 anim_state = state;
                 fetch((u16)anim, R_ANIMS + (u16)state * 4, 4);
@@ -275,13 +283,24 @@ static void lemmings(void)
             facing = (u8)(l[5] & 0x80);
             if (!state) frame = ((*(const u16 *)l - 2) & 15) + (facing ? 16 : 0);
             else {
-                frame = *(const u16 *)(l + 8) + (facing ? anim[3] : 0);
+                frame = l[8];
+                /* bueskytten og rebkasteren: kun udpakningen findes mod venstre */
+                if (facing && frame < anim[3] && !(state == 0x2d && xr[0])) frame += anim[3];
                 if (frame >= anim[2]) frame = anim[2] - 1;
             }
             at = R_SPRITES + (u32)((anim[0] | (u16)anim[1] << 8) + frame) * 64;
+            /* den faste evne bytter haar og dragt om (pc level_view.rs lemming) */
+            if (l[14]) at |= 0x80000000ul;
             if (at != held) {
                 held = at;
                 fetch((u16)bob_frame, at, 64);
+                if (l[14]) {
+                    u8 k;
+                    for (k = 0; k < 63; ++k) {
+                        u8 v = bob_frame[k];
+                        bob_frame[k] = (u8)((v & 0x55) << 1 | (v >> 1 & 0x55));
+                    }
+                }
             }
             bob_x = (u8)x;
             bob_y = (u8)y;
@@ -330,36 +349,6 @@ void view_render(void)
 }
 
 /* ---------- sigtekornet og lemmingen under det ---------- */
-static void cursor_shapes(void)
-{
-    /* et kryds og en ramme; midten er punkt (11, 10) */
-    static u8 shape[2][64];
-    u8 i, j;
-    memset(shape, 0, sizeof shape);
-#define DOT(n, x, y) (shape[n][(y) * 3 + (x) / 8] |= (u8)(0x80 >> ((x) & 7)))
-    for (i = 3; i <= 9; ++i)
-        for (j = 0; j < 2; ++j) {
-            DOT(0, (u8)(11 + j), (u8)(10 - i));
-            DOT(0, (u8)(11 + j), (u8)(10 + i));
-            DOT(0, (u8)(11 - i), (u8)(10 + j));
-            DOT(0, (u8)(12 + i), (u8)(10 + j));
-        }
-    for (i = 0; i < 4; ++i) {
-        DOT(1, (u8)(4 + i), 2);
-        DOT(1, (u8)(18 - i), 2);
-        DOT(1, (u8)(4 + i), 18);
-        DOT(1, (u8)(18 - i), 18);
-        DOT(1, 4, (u8)(2 + i));
-        DOT(1, 18, (u8)(2 + i));
-        DOT(1, 4, (u8)(18 - i));
-        DOT(1, 18, (u8)(18 - i));
-    }
-    DOT(1, 11, 10);
-#undef DOT
-    for (i = 0; i < 2; ++i)
-        for (j = 0; j < 2; ++j) memcpy((void *)(cursor_at[i] + j * 64), shape[j], 64);
-}
-
 void view_cursor(u16 x, u8 y, u8 over)
 {
     u16 sx = x + 24 - 11;
@@ -421,33 +410,10 @@ int view_pick(u16 x, u8 y, u8 skill, u8 *can)
 }
 
 /* ---------- til og fra ---------- */
-static void tables(void)
-{
-    u16 b;
-    u8 s, port;
-    __asm__ volatile("sei");    /* tabellerne ligger i RAM under I/O */
-    port = P8(0x01);
-    P8(0x01) = 0x34;
-    for (b = 0; b < 256; ++b) {
-        u8 keep = 0, v = (u8)b;
-        if (!(v & 0xc0)) keep |= 0xc0;
-        if (!(v & 0x30)) keep |= 0x30;
-        if (!(v & 0x0c)) keep |= 0x0c;
-        if (!(v & 0x03)) keep |= 0x03;
-        bob_keep[b] = keep;
-        for (s = 0; s < 4; ++s) {
-            bob_shr[s][b] = (u8)(v >> (s * 2));
-            bob_shl[s][b] = s ? (u8)(v << (8 - s * 2)) : 0;
-        }
-    }
-    for (s = 0; s < 160; ++s) {
-        u16 at = (u16)(s >> 3) * 320 + (s & 7);
-        bob_rowlo[s] = (u8)at;
-        bob_rowhi[s] = (u8)(at >> 8);
-    }
-    P8(0x01) = port;
-    __asm__ volatile("cli");
-}
+/* tables() og cursor_shapes() koerer kun her: fx.c har dem, saa de fylder ikke i programmet */
+#ifdef AUTOTEST
+#include "viewinit.h"
+#endif
 
 u8 view_start(void)
 {
@@ -456,7 +422,13 @@ u8 view_start(void)
     if (memcmp(head.magic, "L2GF", 4)) return 0;
     P8(0xD011) = 0x0B; /* sort skaerm mens der hentes */
     P8(0xD015) = 0;
+#ifdef AUTOTEST
     tables();
+    cursor_shapes();
+#else
+    fx_fresh = FX_START;
+    fx_draw();
+#endif
     anim_state = 0xff;
     gfx_brick = head.brick;
     gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
@@ -473,7 +445,6 @@ u8 view_start(void)
     fetch(COLOUR + VIEW_ROWS * 40, R_PANEL_COLOUR, 5 * 40);
     for (i = 0; i < 8; ++i)
         if (head.skills[i]) number((u8)(i * 4 + 1), 21, head.counts[i], 2);
-    cursor_shapes();
     P8(0xD027) = 1;
     P8(0xD017) = 0; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;
     P8(0xD020) = 0; P8(0xD021) = head.bg;
