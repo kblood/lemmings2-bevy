@@ -1,6 +1,9 @@
 //! Amiga-musikken omsat til SID, taget fra modulets noder.
 //!   cargo run --release -- [tune] [ud-mappe] [sekunder]
 //! Kraever L2_DATA. Skriver original.wav, sid.wav (et gaet paa lyden) og tune.sid.
+mod effekter;
+mod maal;
+
 use l2_data::{STYLES, mmd::{Module, Player}, source::{Source, find_folder}};
 use retro_c64_sound::{Kind, convert, curve::{Curve, Tick, Wave}, heard::{RATE, difference}};
 use std::sync::Arc;
@@ -23,8 +26,26 @@ fn pitch(s: &[f32]) -> (f64, f32) {
     // The shortest lag that is nearly as good: not an octave too low.
     let lag = (from.max(1)..v.len() - 1).find(|&l| v[l] > 0.85 * best && v[l] >= v[l - 1] && v[l] >= v[l + 1]).unwrap_or(64);
     let (a, b, c) = (v[lag - 1], v[lag], v[lag + 1]);
-    let fine = lag as f64 + (0.5 * (a - c) / (a - 2.0 * b + c).min(-1e-6)) as f64;
-    (fine, 1.0 - best)
+    let fine = lag as f64 + (0.5 * (a - c) / (a - 2.0 * b + c).min(-1e-6)).clamp(-0.5, 0.5) as f64;
+    // Two to four periods measure it finer, and the first top may lie a little beside it.
+    let mut per = fine;
+    for k in 2..=4 {
+        let (from, to) = ((per * k as f64 * 0.94) as usize, (per * k as f64 * 1.06) as usize + 1);
+        let Some(l) = (from.max(1)..to.min(v.len() - 1)).max_by(|&a, &b| v[a].total_cmp(&v[b])) else { break };
+        if v[l] < b || v[l] < v[l - 1] || v[l] < v[l + 1] { break }
+        per = l as f64 / k as f64;
+    }
+    (if (per / fine - 1.0).abs() > 0.01 { per } else { fine }, 1.0 - best)
+}
+
+/// The middle distance between swings of what is left without the highest tones, for a drum: its tone glides, so it has no period.
+fn swings(s: &[f32]) -> Option<f64> {
+    const LOW: usize = 24;
+    let low: Vec<f32> = s.windows(LOW).map(|w| w.iter().sum()).collect();
+    let up: Vec<usize> = (1..low.len()).filter(|&i| low[i - 1] <= 0.0 && low[i] > 0.0).collect();
+    let mut long: Vec<usize> = up.windows(2).map(|w| w[1] - w[0]).filter(|&l| l > LOW).collect();
+    long.sort();
+    long.get(long.len() / 2).map(|&l| l as f64)
 }
 
 /// The wave of the chip that is most like one period.
@@ -47,15 +68,25 @@ fn shape(s: &[f32], per: f64) -> Wave {
 
 struct Voice { per: f64, noise: bool, wave: Wave, data: Vec<f32>, from: usize }
 
-/// Three curves, one point a picture: the loudest three of the four channels.
-fn written(m: &Arc<Module>, secs: f64) -> Vec<Curve> {
-    let ins: Vec<Option<Voice>> = (0..m.instruments()).map(|i| m.sample(i).map(|(data, from)| {
+fn instruments(m: &Module) -> Vec<Option<Voice>> {
+    (0..m.instruments()).map(|i| m.sample(i).map(|(data, from)| {
         // the looped part, if it is long enough to hold a tone; else the whole
         let body = if data.len() - from > 64 { data[from..].repeat(8192 / (data.len() - from) + 1) } else { data.clone() };
         let (per, unclear) = pitch(&body);
         let noise = unclear > 0.55;
-        Voice { per, noise, wave: if noise { Wave::Noise } else { shape(&body, per) }, data, from }
-    })).collect();
+        // two ways to find the period that agree but for a whole number of octaves and fifths: a tone. Else a drum.
+        let off = (per.max(1.0) / maal::yin(&body).max(1.0)).log2().abs().exp2();
+        let glides = !noise && (off - off.round()).abs() > 0.06 * off && data.len() < 6000;
+        match swings(&data) {
+            Some(per) if glides => Voice { per, noise, wave: Wave::Tri, data, from },
+            _ => Voice { per, noise, wave: if noise { Wave::Noise } else { shape(&body, per) }, data, from },
+        }
+    })).collect()
+}
+
+/// Three curves, one point a picture: the loudest three of the four channels.
+fn written(m: &Arc<Module>, secs: f64) -> Vec<Curve> {
+    let ins = instruments(m);
     let mut p = Player::new(m.clone(), RATE);
     let (mut t, mut frame) = (0.0, 0.0f64);
     let mut now = [None::<(usize, i32, i32, f64)>; 4];
@@ -207,9 +238,12 @@ fn frames(src: &impl Source, name: &str) -> Vec<u8> {
 /// Room for a tribe's tune in `tunes.bin` and in the REU.
 const SLOT: usize = 0x18000;
 
+/// The sound effects in `music.bin`: 64 of 512 bytes (`effekter.rs`).
+const FX: usize = 0x18000;
+
 /// Two files. `music.bin`, the area at REU $80000: "L2MU", the two lengths in
-/// pictures, the menu's tune at +$10 and the ending's at +$20000, 256 KB in
-/// all. `tunes.bin`, the twelve tribes' tunes, a slot each: "L2TU", the length
+/// pictures, the menu's tune at +$10, the effects at `FX` and the ending's tune
+/// at +$20000, 256 KB in all. `tunes.bin`, the twelve tribes' tunes, a slot each: "L2TU", the length
 /// in pictures, and the registers at +16.
 fn reu(src: &impl Source, out: &str) {
     let mut area = vec![0u8; 0x40000];
@@ -219,6 +253,9 @@ fn reu(src: &impl Source, out: &str) {
         area[at..at + t.len()].copy_from_slice(&t);
         area[4 + i * 2..6 + i * 2].copy_from_slice(&((t.len() / 16) as u16).to_le_bytes());
     }
+    // lydeffekterne ligger mellem de to melodier (irq.s: snd_pump)
+    let fx = effekter::area(src);
+    area[FX..FX + fx.len()].copy_from_slice(&fx);
     std::fs::write(out, area).unwrap();
     let mut tunes = vec![0u8; STYLES.len() * SLOT];
     for (style, slot) in STYLES.iter().zip(tunes.chunks_mut(SLOT)) {
@@ -234,6 +271,19 @@ fn main() {
     let src = find_folder().expect("L2_DATA");
     let mut args = std::env::args().skip(1);
     let name = args.next().unwrap_or("classic/tune".into());
+    if name == "effekter" {
+        return effekter::report(&src, args.next().as_deref());
+    }
+    if name == "lyd" {
+        // kun effekterne forfra i en music.bin, der findes
+        let path = args.next().unwrap_or("../build/music.bin".into());
+        let (mut area, fx) = (std::fs::read(&path).expect("music.bin"), effekter::area(&src));
+        area[FX..FX + fx.len()].copy_from_slice(&fx);
+        return std::fs::write(path, area).unwrap();
+    }
+    if name == "maal" {
+        return maal::report(&src, args.collect());
+    }
     if name == "reu" {
         return reu(&src, &args.next().unwrap_or("../build/music.bin".into()));
     }
