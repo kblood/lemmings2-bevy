@@ -3,6 +3,7 @@
    tegner spilskaermen, og front.c er menuerne. Det, der ikke bruges under spillet,
    ligger i start.c (program- og banestart) og menu.c. Kraever en REU. */
 #include <stdint.h>
+#include <string.h>
 #include "front.h"
 #include "intro/intro.h"
 #include "core.h"
