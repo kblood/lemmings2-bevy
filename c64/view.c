@@ -20,43 +20,19 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
-#define COLOUR 0xD800u
-#define VIEW_COLS 40
-#define VIEW_ROWS 20
 #define TEXT_COLS 32        /* panellinjen; knapperne staar til hoejre */
 #define NAME_COLS 13        /* det laengste evnenavn: FLAME THROWER */
 
-#define R_HEADER 0x30000ul
-#define R_PANEL_BITMAP 0x30400ul
-#define R_PANEL_SCREEN 0x30a40ul
-#define R_PANEL_COLOUR 0x30b08ul
-#define R_BITMAP 0x32000ul
-#define R_SCREEN 0x3a000ul
-#define R_COLOUR 0x3b000ul
-#define R_ANIMS 0x5c000ul
-#define R_SPRITES 0x5c400ul
-
-static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
-static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
-static const u16 cursor_at[2] = { 0x8800u, 0xC400u };
-
-extern u8 gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour;
+extern u8 gfx_dirty;
 extern u8 core_state[];
 extern u8 fuses[];
 
 /* asm/bob.s */
-extern u8 bob_shr[4][256], bob_shl[4][256], bob_keep[256], bob_rowlo[160], bob_rowhi[160];
 extern u8 bob_frame[64], bob_x, bob_y, bob_page;
 void bob_draw(void);
 
-static struct {
-    char magic[4];
-    u8 cols, rows, bg, brick, mc1, colour, mc2, spare;
-    u8 skills[8], counts[8];
-    u8 xmin, xmax, ymin, ymax;      /* scrollgraenser i celler */
-} head;
-/* evnenavnene ligger efter hovedet i REU'en, 14 byte hver (c64-gfx.rs) */
-#define R_NAMES (R_HEADER + 32)
+struct view_head view_head;     /* banens; hentes af start.c */
+#define head view_head
 /* billedtabellens post for den sidst tegnede tilstand: {foerste (u16), antal,
    foerste vendt mod venstre} */
 static u8 anim[4], anim_state;
@@ -114,7 +90,7 @@ static void word(u8 col, u8 row, const char *s, u8 len)
     while (len-- && *s) glyph(col++, row, *s++);
 }
 
-static void number(u8 col, u8 row, u8 n, u8 digits)
+void view_number(u8 col, u8 row, u8 n, u8 digits)
 {
     while (digits) {
         --digits;
@@ -128,8 +104,8 @@ static void count(u8 col, u8 n)
 {
     if (n < 100) {
         glyph(col, 20, ' ');
-        number((u8)(col + 1), 20, n, 2);
-    } else number(col, 20, n, 3);
+        view_number((u8)(col + 1), 20, n, 2);
+    } else view_number(col, 20, n, 3);
 }
 
 static u8 slot_of(u8 skill)
@@ -184,7 +160,7 @@ void view_panel(u8 selected, u8 say)
         count(24, now[2]);
     }
     glyph(28, 20, (char)('0' + now[3] % 10));
-    number(30, 20, now[4], 2);
+    view_number(30, 20, now[4], 2);
 }
 
 void view_origin(int *x, int *y)
@@ -202,7 +178,7 @@ u8 view_take(u8 skill)
 {
     u8 i = slot_of(skill);
     if (i == 8 || !head.counts[i]) return 0;
-    number((u8)(i * 4 + 1), 21, --head.counts[i], 2);
+    view_number((u8)(i * 4 + 1), 21, --head.counts[i], 2);
     return 1;
 }
 
@@ -330,36 +306,6 @@ void view_render(void)
 }
 
 /* ---------- sigtekornet og lemmingen under det ---------- */
-static void cursor_shapes(void)
-{
-    /* et kryds og en ramme; midten er punkt (11, 10) */
-    static u8 shape[2][64];
-    u8 i, j;
-    memset(shape, 0, sizeof shape);
-#define DOT(n, x, y) (shape[n][(y) * 3 + (x) / 8] |= (u8)(0x80 >> ((x) & 7)))
-    for (i = 3; i <= 9; ++i)
-        for (j = 0; j < 2; ++j) {
-            DOT(0, (u8)(11 + j), (u8)(10 - i));
-            DOT(0, (u8)(11 + j), (u8)(10 + i));
-            DOT(0, (u8)(11 - i), (u8)(10 + j));
-            DOT(0, (u8)(12 + i), (u8)(10 + j));
-        }
-    for (i = 0; i < 4; ++i) {
-        DOT(1, (u8)(4 + i), 2);
-        DOT(1, (u8)(18 - i), 2);
-        DOT(1, (u8)(4 + i), 18);
-        DOT(1, (u8)(18 - i), 18);
-        DOT(1, 4, (u8)(2 + i));
-        DOT(1, 18, (u8)(2 + i));
-        DOT(1, 4, (u8)(18 - i));
-        DOT(1, 18, (u8)(18 - i));
-    }
-    DOT(1, 11, 10);
-#undef DOT
-    for (i = 0; i < 2; ++i)
-        for (j = 0; j < 2; ++j) memcpy((void *)(cursor_at[i] + j * 64), shape[j], 64);
-}
-
 void view_cursor(u16 x, u8 y, u8 over)
 {
     u16 sx = x + 24 - 11;
@@ -421,71 +367,18 @@ int view_pick(u16 x, u8 y, u8 skill, u8 *can)
 }
 
 /* ---------- til og fra ---------- */
-static void tables(void)
+/* Foerste billede; resten af banestarten staar i start.c, som ligger i bitmap A og er
+   vaek herefter. */
+void view_first(void)
 {
-    u16 b;
-    u8 s, port;
-    __asm__ volatile("sei");    /* tabellerne ligger i RAM under I/O */
-    port = P8(0x01);
-    P8(0x01) = 0x34;
-    for (b = 0; b < 256; ++b) {
-        u8 keep = 0, v = (u8)b;
-        if (!(v & 0xc0)) keep |= 0xc0;
-        if (!(v & 0x30)) keep |= 0x30;
-        if (!(v & 0x0c)) keep |= 0x0c;
-        if (!(v & 0x03)) keep |= 0x03;
-        bob_keep[b] = keep;
-        for (s = 0; s < 4; ++s) {
-            bob_shr[s][b] = (u8)(v >> (s * 2));
-            bob_shl[s][b] = s ? (u8)(v << (8 - s * 2)) : 0;
-        }
-    }
-    for (s = 0; s < 160; ++s) {
-        u16 at = (u16)(s >> 3) * 320 + (s & 7);
-        bob_rowlo[s] = (u8)at;
-        bob_rowhi[s] = (u8)(at >> 8);
-    }
-    P8(0x01) = port;
-    __asm__ volatile("cli");
-}
-
-u8 view_start(void)
-{
-    u8 i, door[4];
-    fetch((u16)&head, R_HEADER, sizeof head);
-    if (memcmp(head.magic, "L2GF", 4)) return 0;
-    P8(0xD011) = 0x0B; /* sort skaerm mens der hentes */
-    P8(0xD015) = 0;
-    tables();
     anim_state = 0xff;
-    gfx_brick = head.brick;
-    gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
-    gfx_lem_colour = head.mc2;
-    gfx_dirty = 0;
-    /* Start ved klappen. */
-    fetch((u16)door, 0x41204ul, 4);
-    camx = clamp((int)(door[0] | (u16)door[1] << 8) / 8 - VIEW_COLS / 2, head.xmin, head.xmax);
-    camy = clamp((int)(door[2] | (u16)door[3] << 8) / 8 - VIEW_ROWS / 2, head.ymin, head.ymax);
-    for (i = 0; i < 2; ++i) {
-        fetch(bitmap_at[i] + VIEW_ROWS * 320, R_PANEL_BITMAP, 5 * 320);
-        fetch(screen_at[i] + VIEW_ROWS * 40, R_PANEL_SCREEN, 5 * 40);
-    }
-    fetch(COLOUR + VIEW_ROWS * 40, R_PANEL_COLOUR, 5 * 40);
-    for (i = 0; i < 8; ++i)
-        if (head.skills[i]) number((u8)(i * 4 + 1), 21, head.counts[i], 2);
-    cursor_shapes();
-    P8(0xD027) = 1;
-    P8(0xD017) = 0; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;
-    P8(0xD020) = 0; P8(0xD021) = head.bg;
     colour_stale = 1;
-    fx_fresh = 1;
     fresh = 1;
     was[5] = SAY_NOTHING;
     shown = 1;
     view_render();
     P8(0xD016) = 0xD8;
     P8(0xD011) = 0x3B;
-    return 1;
 }
 
 void view_off(u8 d011, u8 d016)

@@ -10,8 +10,10 @@
 #define INTRO_CODE 0x9000u      /* 4 KB */
 #define INTRO_CODE_HIGH 0xC800u /* hoejst 1 KB */
 
-/* Spiller introen, som load_intro() har lagt i REU'en; goer intet, hvis den ikke
-   findes. own = 1: billedsaettet har egne farver (paletskift). */
-void intro_run(uint8_t own);
+/* Laegger afspilleren til introen, som load_intro() har lagt i REU'en, paa plads.
+   0 = der er ingen. Ligger i startstykket (../start.c). */
+uint8_t intro_in(void);
+/* Kalder den. own = 1: billedsaettet har egne farver (paletskift). */
+#define intro_run(own) ((void (*)(uint8_t))INTRO_CODE)(own)
 
 #endif

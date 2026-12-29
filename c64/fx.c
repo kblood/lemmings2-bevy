@@ -4,9 +4,8 @@
    tilstand; kun eksplosioner og skud i vandet melder sig selv (fx_add).
 
    Filen oversaettes uden LTO og ligger i sit eget stykke (link.ld: .fxov),
-   der deler adresser med kernen: her maa intet kaldes i kernen ud over
-   bob_draw, som ligger sidst i den. Det, der skal huskes fra billede til
-   billede, staar i .fxstate (foerst i stykket), som gemmes i REU'en igen. */
+   der deler adresser med kernen: her maa intet kaldes i kernen (bob_draw
+   ligger i programmet). Det, der skal huskes fra billede til billede, staar i .fxstate (foerst i stykket), som gemmes i REU'en igen. */
 #include <stdint.h>
 #include "core.h"
 #include "reu.h"

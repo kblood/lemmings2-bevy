@@ -32,7 +32,7 @@ LEVELS = BUILD / "levels.skills"
 TRIBES = "classic beach cavelem circus egyptian highland medieval outdoor polar shadow space sports".split()
 SLOT, AT = 16 * 1024, 0x3C000
 # overlayets tre omraader (asm/tribe.inc): navn, adresse, stoerrelse
-REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7C00, 0x0C00)]
+REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7800, 0x1000)]
 # Kan alt ikke vaere i RAM paa en gang, hentes nogle filers kode fra REU'en, naar
 # den skal bruges (lib/seg.s). Filerne tages i denne raekkefoelge (det, der koerer
 # sjaeldnest, foerst), saa de oevrige, stoerste foerst.

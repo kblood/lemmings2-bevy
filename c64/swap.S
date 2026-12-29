@@ -1,128 +1,256 @@
-; Kernen og menuerne deler RAM fra KERN til $8800 (link.ld). Ved start, foer bss
-; nulstilles, gemmes begge billeder i REU'en; swap_front og swap_kernel henter det,
-; der skal bruges. Forbliver i programmet.
+; Kode, der ikke er i RAM hele tiden (link.ld, STAMMER.md "RAM"). Stykkerne ligger i
+; prg'en og gemmes i REU'en ved start, foer bss nulstilles; rutinerne her henter det,
+; der skal bruges. De forbliver selv i programmet.
 .include "layout.inc"
 
-.equ REU_SWAP_KERN,  0x5e0000
-.equ REU_SWAP_FRONT, 0x5e8000
-.equ REU_SWAP_LOAD,  0x5ec000
-.equ REU_SWAP_HIGH,  0x5ed000
-.equ REU_SWAP_FX,    0x5ee000
+.equ BANK, 0x5e			; alle stykkerne ligger i denne REU-bank
+.equ REU_KERN,  0x0000
+.equ REU_FRONT, 0x8000
+.equ REU_LOAD,  0xc000
+.equ REU_HIGH,  0xd000
+.equ REU_FX,    0x5000		; hoejst 10 KB
+.equ REU_START, 0x3000		; efter kernen: hoejst 8 KB
 
-.global swap_front, swap_kernel, loader_in, fx_draw
+.global swap_front, swap_kernel, loader_in, start_in, fx_draw
 
 ; .init.050 koeres foer stak og bss (.init.100 og frem)
 .section .init.050,"ax",@progbits
-	jsr swap_save
+	jsr once
 
-; reu_transfer(cmd, c64, reu, len)
-.macro swap cmd, c64, reu, len
-	lda #<(\c64)
-	sta reu_c64
-	lda #>(\c64)
-	sta reu_c64+1
-	lda #<(\reu)
-	sta reu_addr
-	lda #>(\reu)
-	sta reu_addr+1
-	lda #((\reu) >> 16)
-	sta reu_addr+2
-	lda #<(\len)
+; ---------- een gang: ligger, hvor bss og stakken er bagefter ----------
+.section BOOT,"ax",@progbits
+once:
+#ifdef AUTOTEST
+	; autoplay koerer uden menuer og med kun 512 KB REU: intet at gemme, og
+	; startstykket skal bare paa plads
+	lda #1
 	sta reu_len
-	lda #>(\len)
+	lda #0
 	sta reu_len+1
-	lda #\cmd
+	lda #<swap_probe
+	sta reu_c64
+	lda #>swap_probe
+	sta reu_c64+1
+	lda #0x40
+	sta reu_addr
+	lda #0xf0
+	sta reu_addr+1
+	lda #7
+	sta reu_addr+2
+	lda #0x91
 	sta reu_cmd
 	jsr reu_transfer
-.endm
-
-.section .text.swap,"ax",@progbits
-swap_save:
-#ifdef AUTOTEST
-	; autoplay koerer uden menuer og med kun 512 KB REU: intet at gemme
-	swap 0x91, swap_probe, 0x7f040, 1
 	lda swap_probe
 	cmp #1
-	bne 2f			; for langt til en betinget gren
+	bne 3f
+	ldy #0
+	ldx #>__start_size+255
+1:	lda __start_load,y
+2:	sta 0xa000,y
+	iny
+	bne 1b
+	inc 1b+2
+	inc 2b+2
+	dex
+	bne 1b
 	rts
-2:
+3:
 #endif
+	; mindst 512 KB: bank 0 og bank 4 skal kunne holde hver sin vaerdi
+	lda #0
+	jsr probe_put
+	lda #4
+	jsr probe_put
+	lda #0
+	jsr probe_get
+	bne no_reu
+	lda #4
+	jsr probe_get
+	bne no_reu
 	lda $01			; billedet kan naa ind under BASIC
 	pha
 	and #$f8
 	ora #$36
 	sta $01
-	swap 0x90, KERN, REU_SWAP_KERN, __kern_size
-	swap 0x90, __front_load, REU_SWAP_FRONT, __front_size
-	swap 0x90, __load_load, REU_SWAP_LOAD, __load_size
-	swap 0x90, __high_load, REU_SWAP_HIGH, __high_size
-	swap 0x90, __fx_load, REU_SWAP_FX, __fx_size
+	ldy #0
+save:	sty saved
+	ldx saves,y		; stykkets post, og hvor det ligger i prg'en
+	bmi 1f
+	lda saves+1,y
+	pha
+	lda saves+2,y
+	pha
+	jsr piece
 	pla
+	sta reu_c64+1
+	pla
+	sta reu_c64
+	lda #0x90
+	sta reu_cmd
+	jsr reu_transfer
+	lda saved
+	clc
+	adc #3
+	tay
+	bne save
+1:	pla
 	sta $01
-1:	rts
-
-; indlaeseren (load.c) paa $9000 og $C800: hent den, foer den kaldes. Overlayene
-; og introens afspiller bruger de samme omraader.
-loader_in:
-	swap 0x91, 0x9000, REU_SWAP_LOAD, __load_size
-	swap 0x91, 0xc800, REU_SWAP_HIGH, __high_size
 	rts
+
+no_reu:	ldy #0
+1:	lda text,y
+2:	beq 2b
+	jsr $ffd2
+	iny
+	bne 1b
+
+; A = banken: laeg et maerke, eller laes det (NE = det er der ikke)
+probe_put:
+	ldx #0x90
+	.byte 0x2c		; springer ldx over
+probe_get:
+	ldx #0x91
+	stx reu_cmd
+	sta reu_addr+2
+	clc
+	adc #0x11
+	sta expect
+	ldx #0
+	stx reu_len+1
+	inx
+	stx reu_len
+	ldx #<swap_probe
+	stx reu_c64
+	ldx #>swap_probe
+	stx reu_c64+1
+	ldx #0xf0
+	stx reu_addr
+	ldx #0xff
+	stx reu_addr+1
+	lda reu_cmd
+	lsr			; C: hent
+	lda #0
+	bcs 1f
+	lda expect
+1:	sta swap_probe
+	jsr reu_transfer
+	lda swap_probe
+	cmp expect
+	rts
+
+saved:	.byte 0
+expect:	.byte 0
+swap_probe: .byte 0
+saves:
+	.byte P_KERN
+	.word KERN
+	.byte P_FRONT
+	.word __front_load
+	.byte P_LOAD
+	.word __load_load
+	.byte P_HIGH
+	.word __high_load
+	.byte P_FX
+	.word __fx_load
+	.byte P_START
+	.word __start_load
+	.byte 0xff
+; smaa bogstaver vises som store i tegnsaettet: her PETSCII direkte
+text:	.byte 13
+	.ascii "LEMMINGS 2 KRAEVER EN REU"
+	.byte 13
+	.ascii "PAA MINDST 8 MB."
+	.byte 13, 0
+
+; ---------- stykkerne ----------
+.section .text.swap,"ax",@progbits
+; adresse i C64'en, REU-side, laengde
+.macro entry c64, reu, len
+	.word \c64
+	.byte >(\reu)
+	.word \len
+.endm
+pieces:
+.equ P_KERN, 0
+	entry KERN, REU_KERN, __kern_size
+.equ P_FRONT, 5			; med menuernes variable
+	entry KERN, REU_FRONT, __front_size
+.equ P_LOAD, 10
+	entry 0x9000, REU_LOAD, __load_size
+.equ P_HIGH, 15
+	entry __high_at, REU_HIGH, __high_size
+.equ P_FX, 20
+	entry KERN, REU_FX, __fx_size
+.equ P_FXSTATE, 25
+	entry KERN, REU_FX, __fx_state
+.equ P_UNFX, 30			; kernen, hvor effekterne laa
+	entry KERN, REU_KERN, __fx_size
+.equ P_START, 35
+	entry 0xa000, REU_START, __start_size
+
+; X = stykket: saetter overfoerslen op
+piece:	lda pieces,x
+	sta reu_c64
+	lda pieces+1,x
+	sta reu_c64+1
+	lda pieces+2,x
+	sta reu_addr+1
+	lda pieces+3,x
+	sta reu_len
+	lda pieces+4,x
+	sta reu_len+1
+	lda #0
+	sta reu_addr
+	lda #BANK
+	sta reu_addr+2
+	rts
+
+; indlaeseren (load.c, uci.c) paa $9000 og $C480: hent den, foer den kaldes.
+; Overlayene og introens afspiller bruger de samme omraader.
+loader_in:
+	ldx #P_LOAD
+	jsr fetch
+	ldx #P_HIGH
+	bne fetch
+
+; startstykket (start.c og kernens banestart) i bitmap A, som ikke maa ses imens
+start_in:
+	ldx #P_START
+fetch:	lda #0x91
+	.byte 0x2c		; springer lda over
+stash:	lda #0x90
+	sta reu_cmd
+	jsr piece
+	jmp reu_transfer
 
 ; effekterne (fx.c) deler adresser med kernen: hent dem, koer dem, gem det, de
 ; husker, og hent kernen tilbage (kernen skriver aldrig i sin egen kode)
 fx_draw:
-	jsr fx_all
-	ldx #>REU_SWAP_FX
-	lda #0x91
-	jsr fx_dma
+	ldx #P_FX
+	jsr fetch
 	jsr fx_main
-	lda #<__fx_state
-	sta reu_len
-	lda #>__fx_state
-	sta reu_len+1
-	ldx #>REU_SWAP_FX
-	lda #0x90
-	jsr fx_dma
-	jsr fx_all
-	ldx #>REU_SWAP_KERN
-	lda #0x91
-	; A = kommandoen, X = REU-siden i bank $5e; reu_len er sat
-fx_dma:
-	stx reu_addr+1
-	pha
-	lda #0
-	sta reu_c64
-	sta reu_addr
-	lda #>KERN
-	sta reu_c64+1
-	lda #(REU_SWAP_FX >> 16)
-	sta reu_addr+2
-	pla
-	sta reu_cmd
-	jmp reu_transfer
-fx_all:
-	lda #<__fx_size
-	sta reu_len
-	lda #>__fx_size
-	sta reu_len+1
-	rts
+	ldx #P_FXSTATE
+	jsr stash
+	ldx #P_UNFX
+	bne fetch
 
 swap_front:
 	lda front_in
 	bne 1f
 	inc front_in
-	swap 0x91, KERN, REU_SWAP_FRONT, __front_size
-1:	rts
+	ldx #P_FRONT
+	bne fetch
 
+; menuerne har deres variable i deres eget stykke, saa det gemmes foerst
 swap_kernel:
 	lda front_in
 	beq 1f
 	dec front_in
-	swap 0x91, KERN, REU_SWAP_KERN, __kern_size
+	ldx #P_FRONT
+	jsr stash
+	ldx #P_KERN
+	beq fetch
 1:	rts
 
 .section .data.swap,"aw",@progbits
 front_in:	.byte 0		; prg'en begynder med kernen
-#ifdef AUTOTEST
-swap_probe:	.byte 0
-#endif

@@ -3,7 +3,8 @@
 #ifndef L2UCI_H
 #define L2UCI_H
 
-/* 1 hvis Command Interface er slaaet til (ID-registeret laeser $C9). */
+/* Koden ligger hos indlaeseren (load.h): kald loader_in() foerst.
+   1 hvis Command Interface er slaaet til (ID-registeret laeser $C9). */
 unsigned char uci_present(void);
 /* Sender en kommando. Returnerer statuskoden ("00,OK" = 0), 255 ved timeout.
    Svardata laegges i reply (hoejst max byte, nul-afsluttet). */

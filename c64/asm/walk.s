@@ -179,7 +179,7 @@ trapped:
 
 /* De faelles tilstande: tribe.s laegger dem i tabellen ved banestart,
  * stammens overlay oven i. Poster: tilstand, trin, indgang (0 = lad staa). */
-.section ".rodata.res_states", "a", @progbits
+.section ".rodata.start.states", "a", @progbits
 .globl res_states
 res_states:
     .byte 0x11

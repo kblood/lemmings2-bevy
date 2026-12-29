@@ -9,8 +9,7 @@ out=build/l2c64.prg
 flags=""
 if [ "$1" = test ]; then out=build/l2c64-test.prg; flags="-DAUTOTEST"; fi
 # "script": joysticket laeses fra en tabel i REU $7F800 (test/play.py)
-extra=""
-if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; extra="-Wl,--defsym=__stack_min=0x60"; fi
+if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; fi
 
 # M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
 # kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
@@ -19,27 +18,31 @@ for f in asm/core.s asm/walk.s asm/terrain.s asm/tribe.s asm/flight.s asm/reu.s 
     "$MOS/bin/mos-c64-clang" -c "$f" -Iasm -o "build/asm/$(basename "$f" .s).o"
 done
 
-# menuerne oversaettes for sig uden LTO, saa link.ld kan lægge dem oven i kernen
-"$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -c front.c -o build/asm/front.o
-# effekterne ligger i deres eget stykke (link.ld: .fxov)
+# Uden LTO, saa link.ld kan laegge dem i stykkerne, der skiftes ind (STAMMER.md, "RAM"):
+# menuerne (.frontov)
+for f in front menu; do
+    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -c $f.c -o build/asm/$f.o
+done
+# effekterne (.fxov)
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Wno-char-subscripts $flags -Iasm -c fx.c -o build/asm/fx.o
-# indlaeseren har sit eget omraade (link.ld: .loadov)
-for f in load; do
+# program- og banestart (.startov)
+"$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Wno-char-subscripts $flags -Iasm -c start.c -o build/asm/start.o
+"$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -c intro/load.c -o build/asm/start_intro.o
+# indlaeseren (.loadov, .highov)
+for f in load uci; do
     "$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Iasm -c $f.c -o build/asm/$f.o
 done
 for f in unpack kio; do
     "$MOS/bin/mos-c64-clang" -c $f.s -I. -o build/asm/$f.o
 done
-# front_total kaldes ved banestart og skal blive i programmet (link.ld)
-"$MOS/bin/llvm-objcopy" --rename-section .text.front_total=LOWCODE --rename-section .text.total_of=LOWCODE build/asm/front.o
 "$MOS/bin/mos-c64-clang" $flags -c swap.S -Iasm -o build/asm/swap.o
 
 # (--no-check-sections: indlaeseren og overlayene deler adresser)
 # stammernes overlays (build/ovl)
 MOS="$MOS" sh ovl.sh
 
-"$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,--no-check-sections $extra -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s kernal.s view.c intro/load.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) uci.c build/asm/front.o build/asm/fx.o build/asm/load.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
+"$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,--no-check-sections -Wl,-Map="${out%.prg}.map" \
+    -o "$out" main.c irq.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne
 # (koer pack.py bagefter), proeveudgaverne faar kun bygningsnummeret
 if [ -z "$1" ]; then

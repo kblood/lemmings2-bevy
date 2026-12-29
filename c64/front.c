@@ -7,8 +7,8 @@
    Skaerm A og B er de samme som spillets (view.c), saa et skift sker uden flimmer.
    Farveram er der kun eet af: hver skaerms ligger i REU'en og hentes ind, naar den vises.
    Fremgangen ligger i $8880 (link.ld: .bss.gap), for den skal overleve spillet.
-   Kortets buffere ($C500-$C7FF) deler plads med stammens overlay, som foerst
-   hentes ved banestart. */
+   De andre variable ligger sammen med koden og gemmes med den (swap.S: swap_kernel).
+   Kortets buffere ligger i $0400-$067F, som kernen foerst fylder ved banestart. */
 #include <stdint.h>
 #include <string.h>
 #include "reu.h"
@@ -52,9 +52,9 @@ extern volatile u16 curx;
 #define FULL 60
 
 /* ---------- buffere ---------- */
-#define DIST ((u8 (*)[16])0xC500)
-#define CELL ((u8 *)0xC600)     /* een celle i C64-farver */
-#define ROW ((u8 *)0xC640)
+#define DIST ((u8 (*)[16])0x0400)
+#define CELL ((u8 *)0x0500)     /* een celle i C64-farver */
+#define ROW ((u8 *)0x0540)      /* hoejst 320 byte; $0700 er udpakkerens (unpack.s) */
 
 struct progress {
     u8 saved[TRIBES * LEVELS];
@@ -153,6 +153,7 @@ static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
     cmd[0] = 4;
     cmd[1] = op;
     if (rgb) memcpy(cmd + 2, rgb, 48);
+    loader_in();                /* uci.c ligger dér */
     P8(0xD031) = 0;             /* uci.c taeller sin ventetid ved 1 MHz */
     status = uci_command(cmd, rgb ? 50 : 2, reply, reply ? 49 : 0);
     P8(0xD031) = speed_was;
@@ -161,7 +162,7 @@ static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
 
 /* Skaermen slukkes, til det naeste billede er sat: ellers ses det gamle i de nye farver.
    Slukningen virker foerst fra naeste billede, derfor ventes der to gange. */
-static void blank(void)
+void front_blank(void)
 {
     u8 i;
     P8(0xD011) = 0x2B;
@@ -174,7 +175,7 @@ static void blank(void)
 static void use_palette(u8 n)
 {
     if (!set_base || n == pal_now) return;
-    blank();
+    front_blank();
     palette_command(0x52, n == 255 ? machine : pals[n], 0);
     pal_now = n;
 }
@@ -184,6 +185,7 @@ static void palette_init(void)
     static u8 now[49];
     u8 i;
     u32 at;
+    loader_in();
     if (!uci_present() || palette_command(0x51, 0, now)) return;
     set_base = ENTRIES;
     at = entry(E_PALETTES);

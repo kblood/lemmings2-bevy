@@ -26,7 +26,7 @@ void unpack(const u8 *src);
 #define BUFFER ((u8 *)0x5800)
 #define BUFFER_PAGES 48         /* $5800-$87FF */
 #define SCRATCH 0x5D0000ul
-/* det, der sjaeldent bruges, ligger i indlaeserens anden del ($C800) */
+/* det, der sjaeldent bruges, ligger i indlaeserens anden del ($C480) */
 #define HIGH __attribute__((noinline, section(".text.high")))
 #define PARTITION 250
 
@@ -78,13 +78,20 @@ static void slow(void)
     P8(0xD031) = 0;
 }
 
+/* strcpy og strlen, uden for programmet */
+static u8 text(char *to, const char *from)
+{
+    u8 n = 0;
+    while ((to[n] = from[n])) ++n;
+    return n;
+}
+
 static u8 find(const char *file)
 {
     u8 i;
     for (i = 0; i < sizeof places / sizeof places[0]; ++i) {
-        strcpy(path, places[i]);
-        path_len = (u8)strlen(path);
-        strcpy(path + path_len, file);
+        path_len = text(path, places[i]);
+        text(path + path_len, file);
         if (!uci_open(path)) {
             uci_close();
             return 1;
@@ -121,7 +128,7 @@ static u8 pak_group(u16 group)
     u8 ok = 0, i;
     u32 at, reu, len;
     slow();
-    strcpy(path + path_len, "l2levels.pak");
+    text(path + path_len, "l2levels.pak");
     if (uci_open(path)) {
         P8(0xD031) = speed;
         return LOAD_MISSING;
@@ -193,7 +200,7 @@ static u8 fetch(void)
         return (u8)(!uci_raw(su, 8, name) && !uci_raw(ex, 4, 0));
     }
     kname = name + 4;
-    klen = (u8)strlen(name + 4);
+    for (klen = 0; kname[klen]; ++klen) ;
     kbuf = (u16)BUFFER;
     kpages = BUFFER_PAGES;
     return (u8)!kread();
@@ -216,11 +223,11 @@ HIGH static u8 partition(u16 folder)
     static const u8 add[3] = { 5, 0x20, PARTITION };
     static char at[64];
     char *p;
-    strcpy(at, "L2:");
+    text(at, "L2:");
     memcpy(at + 3, path, path_len);
-    strcpy(at + 3 + path_len, "l2data");
+    p = at + 3 + path_len;
+    p += text(p, "l2data");
     if (folder != 255) {
-        p = at + strlen(at);
         *p++ = '/';
         *hex(p, folder, 2) = 0;
     }
@@ -349,7 +356,7 @@ HIGH uint8_t load_save(void *to, uint16_t len)
     if (by == BY_NONE) return 0;
     if (by == BY_PAK) {
         slow();
-        strcpy(path + path_len, "lemmings2.sav");
+        text(path + path_len, "lemmings2.sav");
         if (!uci_open(path)) {
             ok = (u8)!uci_load_reu(FRONT_SAVE, len);
             uci_close();
@@ -359,7 +366,7 @@ HIGH uint8_t load_save(void *to, uint16_t len)
         return ok;
     }
     borrow();
-    strcpy(name + 4, "LEMMINGS2.SAV");
+    text(name + 4, "LEMMINGS2.SAV");
     if (by != BY_UCI || partition(255)) ok = fetch();
     if (ok) memcpy(to, BUFFER, len);    /* maalet ligger uden for bufferen */
     give_back();
@@ -372,7 +379,7 @@ HIGH uint8_t save_file(const void *from, uint16_t len)
     if (by == BY_NONE) return 1;    /* kun i REU'en */
     if (by == BY_PAK) {
         slow();
-        strcpy(path + path_len, "lemmings2.sav");
+        text(path + path_len, "lemmings2.sav");
         if (!uci_create(path)) {
             ok = (u8)!uci_save_reu(FRONT_SAVE, len);    /* front.c har gemt den der */
             uci_close();

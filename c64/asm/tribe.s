@@ -36,7 +36,8 @@
 .section ".zp.bss", "aw", @nobits
 lptr: .space 2
 
-.section ".text.kern", "ax", @progbits
+/* Banestart ligger i startstykket (link.ld: .startov). */
+.section ".text.start.tribe", "ax", @progbits
 
 /* Kaldes sidst i core_init. */
 .globl tribe_init
@@ -303,6 +304,7 @@ load_overlay:
     ldx OVL1+3
     jmp run_list
 
+.section ".text.kern", "ax", @progbits
 /* A/X = liste af rutiner, slut ved 0. */
 run_list:
     sta list_at
@@ -1126,12 +1128,14 @@ can_take:
     rts
 
 .section ".rodata.tribe", "a", @progbits
+bits: .byte 1,2,4,8,16,32,64,128
+near_of: .byte 0,2,4
+/* kun ved banestart */
+.section ".rodata.start.tribe", "a", @progbits
 level_magic: .ascii "L2RL"
 ovl_magic: .ascii "L2OV"
 part_at: .word OVL1, OVL2, OVL3
-bits: .byte 1,2,4,8,16,32,64,128
 no_limits: .word 0x8000, 0x8000, 0x7fff, 184
-near_of: .byte 0,2,4
 /* faelles indgange: tilstand, trin (0 = lad staa), indgang */
 .macro in id, rout
     .byte \id

@@ -40,6 +40,8 @@ void front_result(uint8_t level, uint8_t saved, uint8_t total, int gold_loss);
 void front_show(void);
 /* Eet billede med input. Returnerer banen, der skal spilles (0-119), eller -1. */
 int front_tick(uint16_t held, uint16_t pressed, uint8_t frames);
+/* Slukker skaermen; er der igen, naar naeste billede er tegnet. */
+void front_blank(void);
 /* Antal lemminger, banen starter med. */
 uint8_t front_total(uint8_t level);
 /* Banen findes ikke: tilbage til forhaandsvisningen. */

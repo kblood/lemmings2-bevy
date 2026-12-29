@@ -38,7 +38,7 @@ fxwave:	.zero 1
 .balign 256
 mring:	.space 1024
 
-.section .text.irq,"ax",@progbits
+.section .text.start.irq,"ax",@progbits
 irq_install:
 	sei
 	lda #$7f
@@ -83,6 +83,7 @@ irq_install:
 	cli
 	rts
 
+.section .text.irq,"ax",@progbits
 nmi:	rti
 
 irq_ram:

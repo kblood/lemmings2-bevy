@@ -1,16 +1,15 @@
 /* Lemmings 2 paa C64. Reglerne er de samme som paa pc (crates/l2-sim,
    haandoversat til 6502 i asm/); her er styring og takt under spillet, view.c
-   tegner spilskaermen, og front.c er menuerne. Kraever en REU. */
+   tegner spilskaermen, og front.c er menuerne. Det, der ikke bruges under spillet,
+   ligger i start.c (program- og banestart) og menu.c. Kraever en REU. */
 #include <stdint.h>
-#include <string.h>
-#include <stdio.h>
 #include "front.h"
-#include "load.h"
 #include "intro/intro.h"
 #include "core.h"
 #include "reu.h"
 #include "view.h"
 #include "fx.h"
+#include "start.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -25,13 +24,8 @@ extern volatile u8 sfx, mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_
 extern volatile u16 curx;
 extern u8 ktap[9];            /* tastaturet, se irq.s */
 extern u8 mring[1024];    /* i RAM under I/O: kun DMA med reu_transfer_ram */
-void irq_install(void);
 extern u8 core_state[];
-/* swap.s: kernen og menuerne deler samme RAM; skift, foer den anden kaldes */
-void swap_front(void);
-void swap_kernel(void);
-
-static void reu_set(u8 cmd, const u8 *c64, u32 addr, u16 len)
+static void reu_set(u8 cmd, const void *c64, u32 addr, u16 len)
 {
     reu_cmd = cmd;
     reu_c64 = (unsigned)c64;
@@ -41,39 +35,10 @@ static void reu_set(u8 cmd, const u8 *c64, u32 addr, u16 len)
     reu_len = len;
 }
 
-static void reu(u8 cmd, const u8 *c64, u32 addr, u16 len)
+void reu(u8 cmd, const void *c64, u32 addr, u16 len)
 {
     reu_set(cmd, c64, addr, len);
     reu_transfer();
-}
-#define STASH 0x90 /* C64 -> REU */
-#define FETCH 0x91 /* REU -> C64 */
-
-/* mindst 512 KB: bank 0 og bank 4 skal kunne holde hver sin vaerdi */
-static u8 reu_ok(void)
-{
-    static volatile u8 v;
-    u8 bank;
-    P8(0xDF02) = 0x55; if (P8(0xDF02) != 0x55) return 0;
-    P8(0xDF02) = 0xAA; if (P8(0xDF02) != 0xAA) return 0;
-    for (bank = 0; bank <= 4; bank += 4) {
-        v = bank + 0x11;
-        P16(0xDF02) = (u16)&v; P16(0xDF04) = 0xFFF0; P8(0xDF06) = bank; P16(0xDF07) = 1; P8(0xDF0A) = 0; P8(0xDF01) = STASH;
-    }
-    for (bank = 0; bank <= 4; bank += 4) {
-        v = 0;
-        P16(0xDF02) = (u16)&v; P16(0xDF04) = 0xFFF0; P8(0xDF06) = bank; P16(0xDF07) = 1; P8(0xDF0A) = 0; P8(0xDF01) = FETCH;
-        if (v != bank + 0x11) return 0;
-    }
-    return 1;
-}
-
-/* C64 Ultimate kan koere hurtigere end 1 MHz, naar "Turbo Control" staar
-   paa "C64U Turbo Registers". Paa andre maskiner sker der ingenting.
-   Under indlaesning koeres der 1 MHz: uci.c taeller sin ventetid. */
-static void turbo(u8 on)
-{
-    P8(0xD031) = on ? 15 : 0;
 }
 
 /* ---------- musik ---------- */
@@ -81,31 +46,11 @@ static void turbo(u8 on)
    melodierne paa +$10 og +$20000 med 16 byte pr. billede. Stammernes tolv
    (build/tunes.bin) har hver en plads a $18000 med "L2TU", u16 billeder og
    registrene fra +16. Pladserne krydser ingen 512 KB-graense. load.c henter
-   dem: titlen ved start, en stammes melodi foer dens foerste bane. */
-#define MUSIC 0x80000ul
-#define TRIBES 12
-#define TITLE TRIBES            /* 0..11 er stammerne */
-#define ENDING (TRIBES + 1)
-#define SILENT 255
-/* pladsernes REU-adresser / 256 */
-static const u16 tune_slot[TRIBES] = {
-    0xB000, 0xB180, 0xB300, 0xB480, 0xB600,
-    0xB800, 0xB980, 0xBB00, 0xBC80, 0xBE00,
-    0x5000, 0x5180,
-};
-static u16 title_len, ending_len, tune_len, tune_pos;
-static u32 tune_at;
-static u8 tune = SILENT;
-static u8 tune_head[8];
-
-static void music_load(void)
-{
-    load_group(G_MUSIC);
-    reu(FETCH, tune_head, MUSIC, 8);
-    if (memcmp(tune_head, "L2MU", 4)) return;
-    title_len = (u16)(tune_head[4] | (u16)tune_head[5] << 8);
-    ending_len = (u16)(tune_head[6] | (u16)tune_head[7] << 8);
-}
+   dem: titlen ved start, en stammes melodi foer dens foerste bane. menu.c og
+   start.c saetter tune_at og tune_len. */
+u16 tune_len, tune_pos;
+u32 tune_at;
+u8 tune = SILENT;
 
 static void music_fill(void)
 {
@@ -124,30 +69,10 @@ static void music_fill(void)
     }
 }
 
-static void music_select(u8 t)
+void music_start(u8 t)
 {
-    if (t == tune) return;
     tune = t;
     tune_pos = 0;
-    tune_len = 0;               /* SILENT, eller melodien mangler */
-    if (t == TITLE) {
-        tune_at = MUSIC + 0x10ul;
-        tune_len = title_len;
-    } else if (t == ENDING) {
-        static u8 fetched;
-        if (!fetched) {         /* menuerne ligger der: indlaeseren maa kaldes */
-            loader_in();
-            fetched = (u8)(load_group(G_ENDING) != LOAD_FAILED);
-        }
-        tune_at = MUSIC + 0x20000ul;
-        tune_len = ending_len;
-    } else if (t < TRIBES) {
-        tune_at = (u32)tune_slot[t] << 8;
-        reu(FETCH, tune_head, tune_at, 8);
-        if (!memcmp(tune_head, "L2TU", 4))
-            tune_len = (u16)(tune_head[4] | (u16)tune_head[5] << 8);
-        tune_at += 16;
-    }
     __asm__ volatile("sei");
     mtail = mhead;
     P8(0xD404) = 0; P8(0xD40B) = 0; P8(0xD412) = 0;
@@ -157,7 +82,7 @@ static void music_select(u8 t)
 
 /* ---------- takten ---------- */
 /* CIA2: timer A taeller et skaermbillede i 1 MHz-cyklusser (ogsaa med turbo),
-   timer B taeller billederne. */
+   timer B taeller billederne (sat af start.c). */
 static u16 frame_count(void)
 {
     u8 hi, lo;
@@ -166,17 +91,6 @@ static u16 frame_count(void)
         lo = P8(0xDD06);
     } while (hi != P8(0xDD07));
     return (u16)~(lo | (u16)hi << 8);
-}
-
-static void frame_timer(u8 pal)
-{
-    u16 cycles = pal ? 19656 : 17095;
-    P8(0xDD0E) = 0;
-    P8(0xDD0F) = 0;
-    P16(0xDD04) = cycles - 1;
-    P16(0xDD06) = 0xFFFF;
-    P8(0xDD0F) = 0x51;
-    P8(0xDD0E) = 0x11;
 }
 
 /* ---------- joystick port 2 og tastatur ---------- */
@@ -270,16 +184,16 @@ static u8 state, level;
 static u8 mouse_used;           /* musen scroller ved kanten */
 static u8 starting;             /* banen skal hentes og startes */
 static u8 showing;              /* spilskaermen er fremme */
-static u8 vic11, vic16;
+u8 vic11, vic16, per_pass, many;
 static unsigned long m1out[2];
 unsigned char g_minutes;        /* core_set_minutes laeser den */
-static u16 gold_loss;
+u16 gold_loss;
 #ifdef AUTOTEST
 static u16 passes;
 #endif
 
 static u8 speed, scroll_wait;
-static u8 skill, paused, fast, armed, pending, acc, per_pass, sel_sent, gives;
+static u8 skill, paused, fast, armed, pending, acc;
 /* Musen til stammernes kerne: viften valgt, knappen holdes, og et tryk, der
    endnu ikke er naaet til et trin. */
 static u8 fan_mode, pointer_held, pointer_hit, pointer_down;
@@ -301,7 +215,9 @@ static void plan_step(void)
 }
 #endif
 
-/* Status til REU $7E100, som test/autplay.sh laeser. */
+#if defined AUTOTEST || defined SCRIPT
+static u8 sel_sent, gives;
+/* Status til REU $7E100, som test/autplay.sh og play.py laeser. */
 static void report(void)
 {
     static u8 sb[9];
@@ -332,47 +248,37 @@ static void report(void)
 #endif
 }
 
+#define GAVE(s) (sel_sent = (s), ++gives)
+#else
+#define report() ((void)0)
+#define GAVE(s) ((void)0)
+#endif
+
 static void no_data(void)
 {
     swap_front();
     front_no_data();
 }
 
-static u8 many;                 /* startprogrammets antal lemminger (REU $7F052) */
-
-static void start_level(void)
+/* 0 = banen kan ikke startes: tilbage i menuerne */
+static u8 start_level(void)
 {
-    u8 b[2];
+    u8 total = 0;
     turbo(0);
 #ifdef AUTOTEST
-    if (core_fast != 1)         /* autoplay: banen ligger i REU'en */
+    if (core_fast != 1)         /* autoplay: banen ligger i REU'en, start.c i RAM */
 #endif
     {
-        swap_front();           /* indlaeseren bruger menuernes plads som buffer */
-        loader_in();
-        if (!load_level(level)) {
-            no_data();
-            state = S_FRONT;
-            return;
-        }
+        swap_front();
+        total = menu_load(level);
+        if (!total) return 0;
+        swap_kernel();
+        start_in();
     }
-    if (many) reu(STASH, &many, 0x7f052ul, 1);      /* banefilen har overskrevet det */
-    swap_kernel();
-    reu(FETCH, b, 0x7f000ul, 1);
-    g_minutes = b[0];
-    reu(FETCH, b, 0x7f050ul, 2);
-    gold_loss = (u16)(b[0] | (u16)b[1] << 8);
-    core_init(m1out);
-    if (core_missing == CORE_NO_OVERLAY) {  /* stammens kode mangler */
+    if (!start_core(level, total)) {
         no_data();
-        state = S_FRONT;
-        return;
+        return 0;
     }
-    core_set_minutes();
-    hash_on = 0;                /* hash bruges kun af paritetsproeverne */
-    /* proever kan bede om flere end stammens 60 (hoejst 100) */
-    reu(FETCH, b, 0x7f052ul, 1);
-    if (b[0] && b[0] <= 100) core_state[10] = b[0];
 #ifdef AUTOTEST
     passes = 0;
     reu(FETCH, plan, 0x7f100ul, sizeof plan);
@@ -380,6 +286,7 @@ static void start_level(void)
 #endif
     paused = fast = armed = pending = acc = 0;
     fan_mode = pointer_held = pointer_hit = pointer_down = 0;
+    return 1;
 }
 
 static void end_level(void)
@@ -456,8 +363,7 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         if (view_take(skill)) {
             core_give((u8)(g >> 3), skill);
             pending = 1;
-            sel_sent = skill;
-            ++gives;
+            GAVE(skill);
         }
     }
 #endif
@@ -481,8 +387,7 @@ static u8 control(u16 held, u16 pressed, u8 frames)
             core_give((u8)target, skill);
             pending = 1;            /* een evne pr. trin */
             sfx = 1;
-            sel_sent = skill;
-            ++gives;
+            GAVE(skill);
         } else pointer_hit = 1;     /* gynger, kanoner og kontakter */
     }
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
@@ -525,31 +430,11 @@ static void play(u16 held, u16 pressed, u8 frames)
 int main(void)
 {
     u16 last, previous = 0, stable = 0, joystick = 0;
-    u8 pal, front_on = 1;
-    u8 device = P8(0xBA);       /* drevet, prg'en kom fra */
-    static u8 chosen[2];
-    if (!reu_ok()) {
-        /* smaa bogstaver vises som store i tegnsaettet */
-        puts("lemmings 2 kraever en reu\npaa mindst 8 mb.");
-        for (;;) ;
-    }
-    pal = P8(0x02A6);               /* KERNAL: 0 = NTSC, 60 billeder i sekundet */
-    per_pass = pal ? 4 : 5;         /* 12,5 og 12 trin i sekundet */
-    __asm__ volatile("sei");
-    vic11 = P8(0xD011) & 0x7F;  /* bit 8 af raster-afbrydelsens linje */
-    vic16 = P8(0xD016);
-    P8(0x01) = 0x37;
-    P8(0xDD02) |= 3;
-    view_off(vic11, vic16);
-    P8(0xD011) = 0x0B;          /* sort skaerm mens der hentes */
-    curx = 144;                 /* paa PLAY, og ved siden af forhaandsvisningens pile, */
-    cury = 152;                 /* saa to tryk paa fire starter banen */
-    irq_install();
-    frame_timer(pal);
 #ifdef AUTOTEST
     /* test/autplay.sh: spil banen i REU'en uden billede, saa hurtigt det gaar */
     reu(FETCH, &core_fast, 0x7f040ul, 1);
     if (core_fast == 1) {
+        boot_first();
         P8(0xD011) &= 0xEF;
         state = S_PLAY;
         start_level();
@@ -562,30 +447,10 @@ int main(void)
     }
     core_fast = 0;
 #endif
-    swap_front();
-    loader_in();
-    data_init(device);          /* mappen med datafiler (load.c) */
-    /* startprogrammet kan skrive en valgt banes nummer i REU $7F053-54: saa
-       aabnes den, og introen springes over */
-    reu(FETCH, chosen, 0x7f053ul, 2);
-    if (chosen[0] == 0xB5) reu(FETCH, &many, 0x7f052ul, 1);
-    if (!front_init()) {
-        view_off(vic11, vic16);
-        puts("mangler datafilerne (mappen l2data).\nse c64/lagring.md.");
-        for (;;) ;
-    }
-#ifndef AUTOTEST
-    /* springes over med fire eller RETURN, ogsaa mens den hentes (intro/) */
-    loader_in();
-    if (chosen[0] != 0xB5 && load_intro(front_palettes()))
-        intro_run(front_palettes());
-#endif
-    loader_in();
-    music_load();               /* efter introen, som har sin egen lyd */
-    front_show();
-    front_open(-1);
-    if (chosen[0] == 0xB5 && chosen[1] < 120) front_open(chosen[1]);
-    turbo(1);
+    start_in();
+    if (boot_first()) intro_run(front_palettes());
+    start_in();                 /* introen har brugt bitmap A */
+    boot_menu();
     last = frame_count();
 #ifdef SCRIPT
     script_zero = last;
@@ -618,47 +483,32 @@ int main(void)
         }
         mouse_live = 1;
         if (state != S_PLAY) {
-            int n;
-            music_select(front_ending ? ENDING : TITLE);
-            if (!front_on) {
-                front_on = 1;
-                turbo(1);
-                swap_front();
-                front_show();
-            }
-            n = front_tick(held, pressed, frames);
+            int n = menu_tick(held, pressed, frames);
             if (n >= 0) {
                 level = (u8)n;
                 state = S_PLAY;
                 starting = 1;
-                front_on = 0;
             }
             continue;
         }
-        front_on = 0;
         if (starting) {
-            static u8 b;
             starting = 0;
-            music_select(SILENT);
+            tune_len = 0;
+            music_start(SILENT);
             spr_on = 0;
             P8(0xD015) = 0;
-            start_level();
-            if (state != S_PLAY) continue;
-            /* kampagnen: saa mange som blev reddet paa banen foer */
-            reu(FETCH, &b, 0x7f052ul, 1);
-            if (!b) core_state[10] = front_total(level);
-            showing = view_start();
-            if (!showing) {
-                no_data();
+            if (!start_level()) {
                 state = S_FRONT;
                 continue;
             }
+            showing = 1;
+            view_first();
             skill = view_skill(0);
             curx = 160;
             cury = 80;
             turbo(1);
             spr_on = 1;
-            music_select(level / 10);     /* banens stamme */
+            music_start(level / 10);      /* banens stamme (start.c) */
             last = frame_count();
 #ifdef SCRIPT
             script_zero = last;

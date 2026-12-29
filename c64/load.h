@@ -6,7 +6,7 @@
    - uden: KERNAL fra det drev, programmet kom fra (kio.s); i VICE en mappe
      paa pc'en som drev 8
 
-   Koden har sit eget omraade ($9000 og $C800, som overlayene og introen ogsaa
+   Koden har sit eget omraade ($9000 og $C480, som overlayene og introen ogsaa
    bruger): kald loader_in(), foer noget herfra kaldes. En fil hentes ind i
    $5800-$87FF (menuerne), som gemmes og laegges tilbage, saa der kan hentes
    naar som helst uden for et banetrin. */
@@ -27,7 +27,7 @@
 #define LOAD_MISSING 1          /* gruppen findes ikke (eller intet drev) */
 #define LOAD_FAILED 2           /* afbrudt midt i gruppen */
 
-/* swap.s: henter indlaeseren frem fra REU'en */
+/* swap.S: henter indlaeseren frem fra REU'en */
 void loader_in(void);
 extern uint8_t loaded_front[16];
 /* Finder datamappen. device = $BA ved start (drevet, prg'en kom fra).

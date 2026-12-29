@@ -36,7 +36,8 @@ tmp:    .space 1
 9:
 .endm
 
-.section ".text.kern", "ax", @progbits
+/* i programmet, for effekterne (fx.c) ligger paa kernens plads, naar de kalder den */
+.section ".text.bob", "ax", @progbits
 .globl bob_draw
 bob_draw:
     php

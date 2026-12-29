@@ -29,7 +29,8 @@
 .equ LEM_STATE, 6
 .equ LEM_FRAME, 8
 
-.section ".text.kern", "ax", @progbits
+/* Banestart: koeres fra startstykket (link.ld: .startov), ikke fra kernen. */
+.section ".text.start.core", "ax", @progbits
 
 .globl core_init
 core_init:
@@ -89,6 +90,13 @@ clear_status:
     rts
 
 .weak g_minutes
+.globl core_set_minutes
+core_set_minutes:
+    lda g_minutes
+    sta core_state + ST_MINUTES
+    rts
+
+.section ".text.kern", "ax", @progbits
 .globl core_give
 core_give:
     stx requested_skill
@@ -100,11 +108,6 @@ core_give:
 give_done:
     rts
 
-.globl core_set_minutes
-core_set_minutes:
-    lda g_minutes
-    sta core_state + ST_MINUTES
-    rts
 clear_out:
     lda #0
     ldy #7
