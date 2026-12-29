@@ -16,6 +16,7 @@
 #include "view.h"
 #include "fx.h"
 #include "pick.h"
+#include "start.h"
 
 #ifdef TEGN
 void tegn_mark(uint8_t n);      /* test/tegn.c: tidspunktet efter en del af billedet */
@@ -46,7 +47,7 @@ void bob_lems(void);        /* alle figurerne */
 void bob_target(u8 marks);
 void bob_fetch(u8 marks);   /* se rows() */
 /* irq.s: skaermen, der skal vises fra linje 251 ($D018; 0 = den er skiftet) */
-extern volatile u8 flip_to;
+extern volatile u8 flip_to, flip_pic;
 void flip(void);
 
 struct view_head view_head;     /* banens; hentes af start.c */
@@ -172,10 +173,31 @@ void view_panel(u8 ask)
     frame();
 }
 
-void view_origin(int *x, int *y)
+/* Et klik behandles foerst, naar hovedloekken naar til det, og gaelder det billede, der
+   blev vist, da det blev gjort. Derfor gemmes figurernes steder og udsnittet for de
+   seneste 16 billeder i REU'en. */
+#define SEEN_CAM 0x7f0
+struct view_seen view_seen;
+
+static void seen(u8 cmd, const void *at, u8 pic, u16 off, u16 len)
 {
-    *x = camx * 8;
-    *y = camy * 8;
+    reu(cmd, at, SEEN_AT(pic) + off, len);
+}
+
+static void keep(u8 pic)
+{
+    view_origin(LIVE);
+    seen(STASH, &view_seen, pic, SEEN_CAM, sizeof view_seen);
+    if (core_state[8]) seen(STASH, lems, pic, 0, (u16)core_state[8] * 16);
+}
+
+void view_origin(u8 pic)
+{
+    if (pic == LIVE) {
+        view_ox = camx * 8;
+        view_oy = camy * 8;
+        view_seen.count = core_state[8];
+    } else seen(FETCH, &view_seen, pic, SEEN_CAM, sizeof view_seen);
 }
 
 uint8_t view_skill(uint8_t slot)
@@ -238,6 +260,11 @@ u8 view_scroll(int8_t dx, int8_t dy)
     return 1;
 }
 
+u8 view_centre(u16 x, u16 y)
+{
+    return view_scroll((int8_t)((x >> 3) - camx - VIEW_COLS / 2), (int8_t)((y >> 3) - camy - VIEW_ROWS / 2));
+}
+
 u8 view_dirty(void)
 {
     return gfx_dirty;
@@ -255,7 +282,7 @@ static void rows(u16 to, u16 from, u16 stride, u16 len, u8 marks)
 
 void view_render(void)
 {
-    u8 hidden, marks;
+    u8 hidden, marks, r;
     u16 cell;
     while (flip_to) ;       /* det forrige billede venter stadig paa at blive vist */
     hidden = shown ^ 1;
@@ -290,7 +317,12 @@ void view_render(void)
     /* Skaermen skifter i afbrydelsen, saa her ventes der ikke paa straalen. Farve-RAM er
        faelles for de to: er udsnittet flyttet, skal farverne skifte samtidig; er der kun
        gravet eller bygget, er det hoejst et skaermbillede for tidligt i de celler. */
+    r = (u8)((view_pic + 1) & 15);
+    keep(r);
+    __asm__ volatile("sei");
+    flip_pic = r;           /* det, klik gaelder, naar billedet er fremme (irq.s) */
     flip_to = hidden ? 0x08 : 0x38;
+    __asm__ volatile("cli");
     flip();
     shown = hidden;
     if (colour_stale) {
@@ -303,22 +335,19 @@ void view_render(void)
 }
 
 /* ---------- sigtekornet og lemmingerne under det (pick.c) ---------- */
-void view_cursor(u16 x, u8 y, u8 over)
+void view_cursor(u8 over)
 {
-    u16 sx = x + 24 - 11;
     u8 i;
     for (i = 0; i < 2; ++i)
         P8(screen_at[i] + 0x3f8) = (u8)(((cursor_at[i] & 0x3fff) >> 6) + (over ? 1 : 0));
-    P8(0xD000) = (u8)sx;
-    P8(0xD010) = (u8)(sx >> 8) | spr_x8;
-    P8(0xD001) = (u8)(y + 50 - 10);
     P8(0xD015) = 0x0D;
 }
 
-u8 view_hover(u16 x, u8 y)
+u8 view_hover(u16 x, u8 y, u8 pic)
 {
+    view_origin(pic);
     if (y >= VIEW_ROWS * 8) return 0;
-    return pick_find((u16)(camx * 8) + x, (u16)(camy * 8) + y);
+    return pick_find((u16)view_ox + x, (u16)view_oy + y, pic, view_seen.count);
 }
 
 /* ---------- til og fra ---------- */

@@ -5,8 +5,11 @@
 #include <stdint.h>
 
 /* Lemmingerne under punktet; 0 = der er ingen. Pc'en goer det efter hvert trin,
-   foer et klik behandles. */
-uint8_t pick_find(uint16_t x, uint16_t y);
+   foer et klik behandles. pic er billedet, der blev vist, da der blev klikket (view.c
+   gemmer figurernes steder og deres antal, count, paa de seneste 16), eller LIVE. */
+#define LIVE 0xff
+#define SEEN_AT(pic) (0x5a0000ul + ((uint16_t)(pic) << 11))
+uint8_t pick_find(uint16_t x, uint16_t y, uint8_t pic, uint8_t count);
 
 /* Et klik samme sted: giver evnen med det samme (kaldes mellem to trin, ikke inde i
    et) til den foerste af dem, pick_find fandt, der kan faa den. left = hvor mange der

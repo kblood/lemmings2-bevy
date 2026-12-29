@@ -527,14 +527,14 @@ walker:
     ldx pass
     bne next
 some:
-    sta state
+    sta kind
     /* har figuren en effekt (fx.c)? */
     lda fx_want
     bne 2f
     ldy number
     lda fuses,y
     bne 1f
-    lda state
+    lda kind
     beq 2f
     lsr
     lsr
@@ -543,7 +543,7 @@ some:
     lda special,y
     beq 2f
     pha
-    lda state
+    lda kind
     and #7
     tax
     pla
@@ -583,7 +583,7 @@ some:
     sec
     sbc #11
     sta xx
-    ldx state
+    ldx kind
     cpx anim_state
     beq 4f
     jsr new_state
@@ -893,7 +893,7 @@ top:        .space 2
 pass:       .space 1
 number:     .space 1
 todo:       .space 1
-state:      .space 1
+kind:       .space 1
 anims:      .space 4            /* {foerste billede (ord), antal, foerste mod venstre} */
 anim_state: .space 1
 o0:         .space 1

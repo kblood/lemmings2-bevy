@@ -102,8 +102,8 @@ kun til aflæsning, hvor intet andet er nævnt.
 Kendt fra prøven:
 
 - Efter laser, flammekaster, twister o.l. kan en omgang i hovedløkken tage 4-5 s
-  ved 1 MHz. Tryk kommer frem, men sent; to tryk på samme tast i én omgang tælles
-  som ét, og et museklik rammer der, hvor markøren og figuren er, når det læses.
+  ved 1 MHz. Tryk virker først, når omgangen er færdig, men gælder det sted og den
+  figur, der blev set, og hvert tryk tæller ([LAGRING.md](LAGRING.md), "Styring").
 - "g" ligner "s" eller "o" i forhåndsvisningen og på resultatsiden ("Disser",
   "Lemminos"); ikke sammenlignet med pc.
 - Stammekortet er omkring 5 s om at blive tegnet ved 1 MHz.

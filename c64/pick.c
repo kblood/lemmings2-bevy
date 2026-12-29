@@ -24,7 +24,14 @@ u8 bob_near(void);
 /* pr. rang: 1 + den sidste figur i listen */
 static u8 hover[5];
 
-u8 pick_find(u16 x, u16 y)
+/* Et gammelt billede byttes ind i lems, mens der ledes: stederne er saa dem, spilleren saa,
+   og figurerne, som de er nu, laeses imens i REU'en. */
+static void other(u8 pic, u8 count)
+{
+    if (pic != LIVE && count) reu(SWAP, lems, SEEN_AT(pic), (u16)count * 16);
+}
+
+u8 pick_find(u16 x, u16 y, u8 pic, u8 count)
 {
     u8 any = 0;
     memset(hover, 0, sizeof hover);
@@ -32,9 +39,16 @@ u8 pick_find(u16 x, u16 y)
     near_y = y;
     near_l = lems - 16;
     near_i = 0xff;
+    other(pic, count);
     while (bob_near()) {
-        static u8 b;
+        static u8 b, now[16];
         const u8 i = near_i, *l = near_l;
+        if (i >= count) break;          /* sluppet ud siden */
+        if (pic != LIVE) {
+            reu(FETCH, now, SEEN_AT(pic) + (u16)i * 16, 16);
+            l = now;
+            if (l[13]) continue;
+        }
         /* skjult: i en teleporter, eller spraengt */
         if (tribe) {
             reu(FETCH, &b, R_STAT + (u16)i * 16, 1);
@@ -45,6 +59,7 @@ u8 pick_find(u16 x, u16 y)
         if (b > 4) b = 4;
         hover[b] = any = (u8)(i + 1);
     }
+    other(pic, count);
     return any;
 }
 

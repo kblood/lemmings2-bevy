@@ -43,6 +43,7 @@ extern uint8_t many;            /* startprogrammets antal lemminger (REU $7F052)
 extern uint16_t gold_loss;
 #define FETCH 0x91              /* REU -> C64 */
 #define STASH 0x90
+#define SWAP 0x92
 void reu(uint8_t cmd, const void *c64, uint32_t addr, uint16_t len);
 
 /* C64 Ultimate kan koere hurtigere end 1 MHz, naar "Turbo Control" staar

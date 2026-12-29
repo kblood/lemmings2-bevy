@@ -203,7 +203,8 @@ def main():
             total = v.read(sym["core_state"] + 10)[0]
             print("lemminger paa naeste bane:", total, "(45 blev reddet)" if total == 45 else "FEJL: skulle vaere 45")
             v.shot("6-naeste")
-            v.write((sym["mouse_click"], [0]), (sym["ktap"] + 1, [4]), (sym["ktap"] + 8, [0x80]))      # R
+            head = v.read(sym["ev_head"])[0]        # R: en handling i koeen (irq.s: AGAIN)
+            v.write((sym["ev_kind"] + head, [13]), (sym["ev_head"], [head + 1 & 15]))
             v.wait("genstart begynder", lambda: v.read(sym["core_active"])[0] <= 2)
             v.wait("genstartet", playing)
             v.shot("7-genstart")

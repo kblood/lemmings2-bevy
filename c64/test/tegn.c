@@ -31,12 +31,12 @@ static void tegn_camera(void)
 {
     const u8 *l = lems;
     u8 i;
-    int x, y, dx, dy;
+    int dx, dy;
     for (i = 0; i < core_state[8]; ++i, l += 16) {
         if (l[13]) continue;
-        view_origin(&x, &y);
-        dx = *(const int *)l - x - 160;
-        dy = *(const int *)(l + 2) - y - 80;
+        view_origin(LIVE);
+        dx = *(const int *)l - view_ox - 160;
+        dy = *(const int *)(l + 2) - view_oy - 80;
         view_scroll(dx > 40 ? 1 : dx < -40 ? -1 : 0, dy > 24 ? 1 : dy < -24 ? -1 : 0);
         return;
     }
@@ -48,9 +48,9 @@ static u8 tegn_pick(u16 x, u8 y)
     int lx, ly;
     u8 i, some = 0;
     const u8 *l = lems;
-    view_origin(&lx, &ly);
-    lx += x;
-    ly += y;
+    view_origin(LIVE);
+    lx = view_ox + (int)x;
+    ly = view_oy + y;
     for (i = 0; i < core_state[8]; ++i, l += 16) {
         int dx = lx - *(const int *)l, dy = ly - *(const int *)(l + 2);
         if (l[13] || dx < -5 || dx > 4 || dy < -11 || dy > 0) continue;
@@ -61,7 +61,7 @@ static u8 tegn_pick(u16 x, u8 y)
         } else if (l[6] == 0x18 && l[8] >= 0x10) continue;
         some = 1;
     }
-    return (u8)(some != (view_hover(x, y) != 0));
+    return (u8)(some != (view_hover(x, y, LIVE) != 0));
 }
 
 static void tegn_run(void)
@@ -98,7 +98,7 @@ static void tegn_run(void)
         tegn_mark(0);
         view_render();
         tegn_mark(6);
-        view_hover(curx, cury);
+        view_hover(curx, cury, LIVE);
         tegn_mark(7);
         tegn_at[10][0] = core_active;
         for (port = 0; port < 3; ++port)        /* et sted ved en figur ad gangen */

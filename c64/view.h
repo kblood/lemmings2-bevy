@@ -48,6 +48,8 @@ void view_first(void);
 void view_number(uint8_t col, uint8_t row, uint8_t n, uint8_t digits);
 /* Flytter udsnittet (celler). 1, hvis det flyttede sig. */
 uint8_t view_scroll(int8_t dx, int8_t dy);
+/* Saa punktet paa banen kommer til at staa midt i billedet. */
+uint8_t view_centre(uint16_t x, uint16_t y);
 /* Tegner udsnit og lemminger i det skjulte billede og skifter til det. */
 void view_render(void);
 /* Har gravning eller byggeri aendret banen siden sidste billede? */
@@ -57,17 +59,27 @@ void view_panel(uint8_t ask);
 /* Et tryk paa panelet (HIT_* eller en evnes plads). 0 = det kan ikke vaelges, og alt er,
    som det var. */
 uint8_t view_press(uint8_t button);
-/* Sigtekornet: (x, y) er skaermpunkter; over = det peger paa en lemming. */
-void view_cursor(uint16_t x, uint8_t y, uint8_t over);
-/* Lemmingerne under skaermpunktet; 0 = ingen. */
-uint8_t view_hover(uint16_t x, uint8_t y);
+/* Billedet, der vises (0-15); irq.s gemmer det med hvert tryk. */
+extern volatile uint8_t view_pic;
+/* Sigtekornet (irq.s flytter det): over = det peger paa en lemming. */
+void view_cursor(uint8_t over);
+/* Lemmingerne, der var under skaermpunktet paa billedet pic (LIVE, pick.h: nu); 0 = ingen. */
+uint8_t view_hover(uint16_t x, uint8_t y, uint8_t pic);
 /* Et klik dér, hvor view_hover saa sidst: giver den valgte evne (pick.h: PICK_*). */
 uint8_t view_click(void);
 /* Panelets knap under skaermpunktet. */
 int view_button(uint16_t x, uint8_t y);
 uint8_t view_skill(uint8_t slot);
-/* Skaermens oeverste venstre hjoerne i banens punkter. */
-void view_origin(int *x, int *y);
+/* Saetter view_seen: billedets oeverste venstre hjoerne i banens punkter, og hvor mange
+   figurer der da var sluppet ud. */
+void view_origin(uint8_t pic);
+struct view_seen {
+    int x, y;
+    uint8_t count;
+};
+extern struct view_seen view_seen;
+#define view_ox view_seen.x
+#define view_oy view_seen.y
 /* Traekker en evne fra pladsens lager. 0 = der er ikke flere. */
 uint8_t view_take(uint8_t slot);
 void view_off(uint8_t d011, uint8_t d016);

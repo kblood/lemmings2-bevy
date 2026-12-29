@@ -55,7 +55,7 @@ int main(void)
         kview_x = row.vx;
         kview_y = row.vy;
         turn(row.ticks);
-        seen[0] = pick_find(row.x, row.y) != 0;
+        seen[0] = pick_find(row.x, row.y, LIVE, core_state[8]) != 0;
         seen[1] = row.slot != 0xff && !core_status()[2] && pick_give(row.skill, row.left) == PICK_GIVEN;
         if (row.nuke && core_active) core_nuke();
         seen[3] = (unsigned char)core_status()[1];
