@@ -3,19 +3,85 @@
  * loeb mod en vaeg.
  *
  * Mister den vaeggen (0x7d) uden noget under sig, falder den med pc'ens gamle
- * jordpeger: stedet, hvor klatringen begyndte, gemt i xrec 13/14. */
+ * jordpeger: stedet, hvor den sidst gik, loeb eller faldt, gemt i xrec 13/14
+ * (leave_ptr), naar den faar en anden tilstand. */
 /* needs: lib/column lib/slide */
 .include "layout.inc"
 .include "tribe.inc"
 
 .equ ptr_x, xrec + 13
 .equ ptr_y, xrec + 14
+.equ ptr_odd, xrec + 15       /* loebet ud over en kant (lib/run) */
 
 .section ".ovl.states", "a", @progbits
     .byte 0x2a
     .word step2a, enter2a
     .byte 0x7d
     .word 0, enter7d
+    .byte 0x40
+    .word step40, 0
+
+.section ".ovl.init", "a", @progbits
+    .word ptr_init
+
+.weak leave_shot                /* lib/shot.s kalder selv leave_ptr */
+.section ".text.ptrinit", "ax", @progbits
+ptr_init:
+    lda #>leave_shot
+    bne 1f
+    lda #<leave_ptr
+    sta hook_leave
+    lda #>leave_ptr
+    sta hook_leave+1
+1:  rts
+
+/* .data: bliver i RAM. Bevarer Y. */
+.section ".data.leaveptr", "aw", @progbits
+.globl leave_ptr
+leave_ptr:
+    lda anim_index          /* den nye: faldet faar en frisk peger */
+    cmp #0x40
+    bne 2f
+    lda #0
+    sta ptr_odd
+2:  lda state
+    beq 1f
+    cmp #2
+    beq 1f
+    cmp #0x40
+    bne 9f
+    lda ptr_odd
+    bne 9f
+1:  lda #0
+    sta ptr_odd
+    ldx tick_index
+    clc
+    lda px
+    adc stale_dx,x
+    sta ptr_x
+    clc
+    lda py
+    adc stale_dy,x
+    sta ptr_y
+9:  rts
+/* En loeber, der sprang ud over en kant, faar en peger ind i programmet (step.rs
+ * run_step). Falder den med den, lander den paa det foerste punkt: ordet dér
+ * rammer paa alle baner med klippeklatrere. */
+step40:
+    lda ptr_odd
+    bne 1f
+    jmp fall_step
+1:  inc frame
+    lda frame
+    and #3
+    sta frame
+    inc fall
+    bne 2f
+    inc fall+1
+2:  inc py
+    bne 3f
+    inc py+1
+3:  jmp fall_land
 
 .section ".text", "ax", @progbits
 enter2a:
@@ -23,24 +89,8 @@ enter2a:
     beq 1f
     ldy #0x20
     jmp grant
-    /* jordpegeren: gaaende staar den et skridt tilbage, loebende her */
-1:  lda state
-    cmp #1
-    beq 5f
-    cmp #2
-    beq 5f
-    tax
-    bne 2f
-    sec
-    lda px
-    sbc dir
-    jmp 6f
-5:  lda px
-6:  sta ptr_x
-    lda py
-    sta ptr_y
     /* vaeg bagved: vend bare om og bliv */
-2:  lda #1
+1:  lda #1
     bit dir+1
     bmi 3f
     lda #(-1 & 0xff)
@@ -59,9 +109,17 @@ enter2a:
     adc dir
     sta stale_dx,x
 7:  jmp reverse
-4:  lda #0x2a
+4:  lda state
+    pha
+    lda #0x2a
     jsr load_anim
-    lda #0
+    pla
+    bne 5f
+    sec                 /* gaaende staar jordpegeren et skridt tilbage */
+    lda px
+    sbc dir
+    sta ptr_x
+5:  lda #0
     sta v28
     sta v28+1
     lda #(-10 & 0xff)
@@ -80,8 +138,12 @@ enter7d:
     jsr down
     dec left
     bne 1b
+    lda ptr_odd
+    pha
     lda #0x40
     jsr load_anim
+    pla
+    sta ptr_odd
     ldx tick_index
     sec
     lda ptr_x

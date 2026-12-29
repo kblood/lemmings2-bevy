@@ -214,6 +214,7 @@ drop_shot:
     sta shots+26,x
     rts
 
+.globl leave_shot
 .globl hold_shot
 hold_shot:
     pha
@@ -245,8 +246,12 @@ found:
     rts
 
 /* pc leave: det holdte skud slippes; ellers sigtet (lib/aim). Bevarer Y. */
-.weak leave_aim
+.weak leave_aim, leave_ptr
 leave_shot:
+    lda #>leave_ptr         /* skills/2a */
+    beq 3f
+    jsr leave_ptr
+3:
     lda stat
     and #8
     beq 1f

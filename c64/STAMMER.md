@@ -285,7 +285,7 @@ python3 c64/test/paritet.py circus:4 --script fil       # linjer: trin evne [lem
 python3 c64/test/paritet.py circus:4 --mus              # en mus, der selv flytter sig
 python3 c64/test/paritet.py 20 69 --seed 3 --passes 2500  # tilfældige tildelinger og mus
 c64/test/stammer.sh                                     # alle 110 (SKILLS, PASSES)
-c64/test/regler.sh                                      # de sjældne regler (32 forløb)
+c64/test/regler.sh                                      # de sjældne regler (34 forløb)
 ```
 
 `--seed N` vælger evner, figurer, tider, mus, vifte og tryk tilfældigt; samme tal

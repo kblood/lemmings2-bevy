@@ -28,11 +28,6 @@ enter09:
     rts
 /* pc start_glide: et skridt tilbage fra en kant foran, saa kast (2, -3) */
 glide86:
-    /* klippeklatreren husker pc'ens jordpeger (xrec 13/14) */
-    lda px
-    sta xrec+13
-    lda py
-    sta xrec+14
     lda #0x86
     jsr load_anim
     lda #0xff

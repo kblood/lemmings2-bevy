@@ -398,6 +398,7 @@ fall_probe:
     sta t_y+1
     jmp solid_at
 
+.globl fall_step, fall_land
 fall_step:
     inc frame
     lda frame
@@ -432,6 +433,7 @@ drop_pixel:
     jmp load_anim
 falling:
     jmp (hook_catch)    /* pc catch: en gynge inden for raekkevidde */
+fall_land:
 land:
     lda fall + 1
     bne fatal
@@ -524,6 +526,7 @@ water_hi: .space 1
 water_col: .space 1
 old_y: .space 2
 tries: .space 1
+.globl anim_index
 anim_index: .space 1
 anim_buf: .space 16
 /* pr. lemming: klatringens start og den gamle jordpegers forskydning */
