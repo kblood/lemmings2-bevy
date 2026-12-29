@@ -616,6 +616,9 @@ Ikke begyndt.
   igen; andet stål graver kernen aldrig i. Feltflagene står i anden halvdel af
   hver række i `REU_TILES` (`examples/common/skills.rs`): 0 ingen, 1 stål eller
   baggrund, 2 stål med huller. Classic har også `redraw.s` i sit overlay.
+  Pris for hele regelrunden, målt mod udgaven før den (`CYKLUS=1`, `--mus`, 1500
+  trin, snit af cyklusser): bane 1 +2 %, 7 +14 %, 12 +4 %, 58 +5 %, 101 +6 %
+  (største trin 604.000 → 855.000), 116 uændret.
 
 Flyttet: 04, 25, 2b, 28, 32, 31, 0e, og vinden i surferen (26) og twisteren
 (2e). `lib/wind.s` (kraften i et punkt og `wind_push`), `lib/drift.s` (maal,
