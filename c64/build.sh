@@ -21,6 +21,8 @@ done
 
 # menuerne oversaettes for sig uden LTO, saa link.ld kan lægge dem oven i kernen
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -c front.c -o build/asm/front.o
+# stammekortets tegning ligger hos menuerne: link.ld tager *front.o
+"$MOS/bin/mos-c64-clang" -c mapfront.s -o build/asm/mapfront.o
 # effekterne ligger i deres eget stykke (link.ld: .fxov)
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Wno-char-subscripts $flags -Iasm -c fx.c -o build/asm/fx.o
 # indlaeseren har sit eget omraade (link.ld: .loadov)
@@ -39,7 +41,7 @@ done
 MOS="$MOS" sh ovl.sh
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,--no-check-sections $extra -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s kernal.s view.c intro/load.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) uci.c build/asm/front.o build/asm/fx.o build/asm/load.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
+    -o "$out" main.c irq.s kernal.s view.c intro/load.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) uci.c build/asm/front.o build/asm/mapfront.o build/asm/fx.o build/asm/load.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne
 # (koer pack.py bagefter), proeveudgaverne faar kun bygningsnummeret
 if [ -z "$1" ]; then

@@ -355,6 +355,7 @@ static void start_level(void)
             state = S_FRONT;
             return;
         }
+        if (level >= 120) front_practice();     /* de valgte evner */
     }
     if (many) reu(STASH, &many, 0x7f052ul, 1);      /* banefilen har overskrevet det */
     swap_kernel();
@@ -387,7 +388,8 @@ static void end_level(void)
     u8 saved = (u8)core_status()[1];
     report();                   /* mens kernen er her */
     swap_front();
-    front_result(level, saved, core_state[10], (int)gold_loss);
+    if (level >= 120) front_open(-1);           /* oevebanerne taeller ikke med */
+    else front_result(level, saved, core_state[10], (int)gold_loss);
     state = S_FRONT;
 }
 
@@ -646,7 +648,7 @@ int main(void)
             if (state != S_PLAY) continue;
             /* kampagnen: saa mange som blev reddet paa banen foer */
             reu(FETCH, &b, 0x7f052ul, 1);
-            if (!b) core_state[10] = front_total(level);
+            if (!b && level < 120) core_state[10] = front_total(level);
             showing = view_start();
             if (!showing) {
                 no_data();
@@ -657,8 +659,8 @@ int main(void)
             curx = 160;
             cury = 80;
             turbo(1);
-            spr_on = 1;
-            music_select(level / 10);     /* banens stamme */
+            spr_on = 0x80;
+            music_select(tribe);        /* banens stamme */
             last = frame_count();
 #ifdef SCRIPT
             script_zero = last;

@@ -25,7 +25,6 @@ extern uint8_t front_ending;
    melodier $500000 og $B00000, se main.c) */
 #define FRONT_DATA  0x100000ul  /* build/front.bin (examples/c64-front.rs) */
 #define FRONT_SAVE  0x5F0000ul  /* fremgangen; lemmings2.sav i datamappen */
-#define FRONT_COLOR 0x5F1000ul  /* farveram til skaerm A og B, 1 KB hver */
 
 /* Henter fremgangen og goer menuerne klar (datamappen er fundet, data_init).
    0 = der er ingen skaermbilleder. */
@@ -38,11 +37,14 @@ void front_open(int level);
 void front_result(uint8_t level, uint8_t saved, uint8_t total, int gold_loss);
 /* Tilbage fra spillet til det billede, der var sat: tegn det. */
 void front_show(void);
-/* Eet billede med input. Returnerer banen, der skal spilles (0-119), eller -1. */
+/* Eet billede med input. Returnerer banen, der skal spilles (0-119, oevebanerne 120-123),
+   eller -1. */
 int front_tick(uint16_t held, uint16_t pressed, uint8_t frames);
 /* Antal lemminger, banen starter med. */
 uint8_t front_total(uint8_t level);
-/* Banen findes ikke: tilbage til forhaandsvisningen. */
+/* Oevebanen er hentet ind i REU'en: laeg de valgte evner i den. */
+void front_practice(void);
+/* Banen findes ikke: tilbage til forhaandsvisningen (fra en oevebane hovedmenuen). */
 void front_no_data(void);
 
 #endif
