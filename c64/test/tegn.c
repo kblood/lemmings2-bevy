@@ -127,5 +127,5 @@ static void tegn_run(void)
         picture += 0x2000;
     }
     reu(STASH, "OK", 0x5b0008ul, 2);
-    for (;;) P8(0xD020)++;
+    for (;;) ;                  /* her slutter VICE (run.sh) */
 }

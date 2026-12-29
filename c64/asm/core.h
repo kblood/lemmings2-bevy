@@ -18,6 +18,8 @@ void core_give(unsigned char lem_index, unsigned char skill);
 /* Som core_give, men straks: kun mellem to trin (pick.c). */
 void core_give_now(void);
 void core_plan(unsigned char lem_index, unsigned char slot);
+/* pc Sim::ok: 0, naar en figur afviste den sidste tilstand (pick.c). */
+extern unsigned char ent_ok;
 
 /* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
 unsigned long *core_status(void);

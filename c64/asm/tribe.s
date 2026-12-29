@@ -388,11 +388,31 @@ e_plain:
     jmp load_anim
 e_fall:
     jmp enter_fall
+/* pc'ens jordpeger bliver staaende her, mens figuren er i luften: xrec 13/14 */
+.globl keep_ptr, keep_at
+keep_ptr:
+    lda px
+keep_at:
+    sta xrec+13
+    lda py
+    sta xrec+14
+    rts
 e_climb:
     ldy #8
     ldx assigned
     bne grant
-    jmp load_anim
+    /* fra luften eller loeb: jordpegeren staar i xrec 13/14 (walk.s seek_top) */
+    jsr load_anim
+    ldx tick_index
+    lda xrec+14
+    sta climb_y,x
+    clc
+    lda xrec+13
+    adc dir
+    sec
+    sbc px
+    sta stale_dx,x
+    rts
 e_float:
     ldy #4
     ldx assigned

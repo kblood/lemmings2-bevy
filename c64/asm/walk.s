@@ -632,7 +632,10 @@ other_ground:
     beq accept
     cmp #0x11
     beq accept
+/* ent_ok = 0: figuren sagde nej, saa evnen bruges ikke (pick.c) */
 rejected:
+    lda #0
+    sta ent_ok
     rts
 accept:
     jmp load_anim
@@ -675,12 +678,16 @@ seek_top:
     dec tries
     bne seek_top
     /* Intet under: faldet bruger den gamle jordpeger (enter.rs, 0x7d).
-     * stale_dx != 0 flytter faldets proever derhen. */
+     * stale_dx != 0 flytter faldets proever derhen: et skridt tilbage, og
+     * efter et hop yderligere det, e_climb (tribe.s) satte. */
+    ldx tick_index
+    lda stale_dx,x
+    pha
     lda #0x40
     jsr load_anim
     ldx tick_index
+    pla
     sec
-    lda #0
     sbc dir
     sta stale_dx,x
     sec
@@ -1056,7 +1063,7 @@ overlap:
     bne overlap
     cpy #20
     bcs overlap
-    rts
+    jmp rejected
 mark:
     ldx blocker_count
     lda t_x

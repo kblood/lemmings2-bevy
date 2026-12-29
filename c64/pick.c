@@ -14,7 +14,6 @@ typedef uint16_t u16;
 
 extern u8 core_state[];
 extern u8 fuses[];
-extern u8 ent_ok;               /* pc Sim::ok: tog den sidste tilstand imod figuren? */
 
 /* asm/bob.s: den naeste figur i feltet near_x + 0-9, near_y + 0-11 */
 extern u8 near_i;
