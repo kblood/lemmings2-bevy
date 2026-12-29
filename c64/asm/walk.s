@@ -238,7 +238,7 @@ step_walk:
     jsr advance_frame
     jsr beside
     /* Cache a known solid foot pixel with air directly above it.
-     * Each terrain write invalidates its column in erase_pixel. */
+     * Each terrain write invalidates its column in erase_word. */
     ldx px
     lda py+1
     bne walk_probe

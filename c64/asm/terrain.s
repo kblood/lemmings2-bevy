@@ -172,7 +172,6 @@ dig_page: .space MAX_LEMS
 dig_y: .space MAX_LEMS
 dig_ypage: .space MAX_LEMS
 rows_left: .space 1
-pixels_left: .space 1
 plane: .space 1
 .section ".text.kern", "ax", @progbits
 .globl queue_dig
@@ -312,17 +311,14 @@ dig_row:
     sta t_x
     lda dig_page,x
     sta t_x+1
-    lda #9
+    lda #0x80           /* 9 punkter */
+    ldx #0xff
     ldy paint
     beq width
-    lda #6
+    lda #0x00           /* 6 punkter */
+    ldx #0xfc
 width:
-    sta pixels_left
-dig_pixel:
-    jsr erase_pixel
-    jsr next_pixel
-    dec pixels_left
-    bne dig_pixel
+    jsr erase_bits
     jsr next_row
     dec rows_left
     bne dig_row
@@ -339,30 +335,69 @@ next_row:
     bne 1f
     inc t_y+1
 1:  rts
-next_pixel:
-    inc t_x
-    bne advanced
-    inc t_x+1
-advanced:
-    rts
-
-erase_pixel:
+/* A/X = lav/hoej byte af en raekke paa 16 punkter fra (t_x, t_y), bit 15
+ * laengst til venstre. Punkterne fordeles paa de to ord, de ligger i, og
+ * hvert ord skrives i een omgang. t_x bevares. */
+erase_bits:
+    stx row_mask
+    sta row_mask+1
     /* udenfor banen (ogsaa negative tal): map_h = rows*8, map_w = cols*16 */
     lda t_y
     cmp map_h
     lda t_y+1
     sbc map_h+1
     bcs clipped
+    lda #0
+    sta row_mask+2
+    sta row_mask+3
+    lda t_x
+    pha
+    and #15
+    beq 2f
+    tax
+1:  lsr row_mask
+    ror row_mask+1
+    ror row_mask+2
+    ror row_mask+3
+    dex
+    bne 1b
+2:  lda t_x+1
+    pha
+    lda t_x
+    and #0xf0
+    sta t_x
+    lda row_mask+1
+    ldx row_mask
+    jsr erase_word
+    clc
+    lda t_x
+    adc #16
+    sta t_x
+    bcc 3f
+    inc t_x+1
+3:  lda row_mask+3
+    ldx row_mask+2
+    jsr erase_word
+    pla
+    sta t_x+1
+    pla
+    sta t_x
+clipped:
+    rts
+
+/* A/X = lav/hoej maske for ordet ved t_x (delelig med 16). */
+erase_word:
+    sta word_mask
+    stx word_mask+1
+    ora word_mask+1
+    beq clipped
     lda t_x
     cmp map_w
     lda t_x+1
     sbc map_w+1
-    bcc inside
-clipped:
-    rts
-inside:
-    /* Rust gendanner stål efter sletning. Bevar det direkte her,
-     * også når kun kanten af masken rammer stål. */
+    bcs clipped
+    /* Rust gendanner stål efter sletning. Bevar det direkte her;
+     * et ord ligger i een celle. */
     lda paint
     bne writable
     lda t_y
@@ -370,11 +405,28 @@ inside:
     jsr steel_row
     bne clipped
 writable:
-    jsr gfx_pixel
-    ldx t_x
+    lda word_mask+1
+    jsr gfx_byte8
+    lda t_x
+    ora #8
+    sta t_x
+    lda word_mask
+    jsr gfx_byte8
+    lda t_x
+    and #0xf0
+    sta t_x
+    tax
+    ldy #16
     lda #0
-    sta flat_y,x
-    jsr solid_at
+1:  sta flat_y,x
+    inx
+    dey
+    bne 1b
+    jsr solid_at        /* t_at */
+    lda word_mask
+    sta t_mask
+    lda word_mask+1
+    sta t_mask+1
     lda #0xff
     sta so_cache_at
     sta so_cache_at+1
@@ -437,7 +489,22 @@ next_plane:
 /* Samme pixel i skaermbilledet (view.c viser det): et multicolour-punkt
  * er to pixels bredt. Gravet bliver baggrund (00), bygget bliver %11 med
  * brofarven i farve-RAM. Kaldes kun for t_y < 192. */
-gfx_pixel:
+gfx_none:
+    rts
+gfx_byte8:              /* A = 8 punkter fra t_x (delelig med 8) */
+    tax
+    beq gfx_none
+    /* et multicolour-punkt er to punkter: bred hvert bit ud til parret */
+    sta gfx_bits
+    and #0xaa
+    lsr
+    ora gfx_bits
+    sta gfx_bits
+    txa
+    and #0x55
+    asl
+    ora gfx_bits
+    sta gfx_bits
     lda #1
     sta gfx_dirty
     /* cellelinjen (t_y >> 3, hoejst 83) */
@@ -483,11 +550,7 @@ gfx_pixel:
     lda #0x91
     sta reu_cmd
     jsr reu_transfer
-    lda t_x
-    lsr
-    and #3
-    tax
-    lda gfx_pair,x
+    lda gfx_bits
     ldy paint
     bne gfx_set
     eor #0xff
@@ -585,8 +648,6 @@ gfx_shift2:
     sta reu_c64+1
     jsr reu_transfer
     rts
-gfx_pair:
-    .byte 0xc0, 0x30, 0x0c, 0x03
 .section ".bss", "aw", @nobits
 .globl gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
 gfx_brick: .space 1
@@ -596,6 +657,9 @@ gfx_lem_colour: .space 1
 gfx_cell: .space 8
 gfx_off: .space 2
 gfx_byte: .space 1
+gfx_bits: .space 1
+row_mask: .space 4
+word_mask: .space 2
 .section ".text.kern", "ax", @progbits
 
 /* Trinnet fylder seks pixel med farve 7 og fast grund. */
@@ -649,7 +713,9 @@ queue_mask:
 pour_pixel:
     lda #2
     sta paint
-    jmp erase_pixel
+    lda #0
+    ldx #0x80
+    jmp erase_bits
 
 /* Et stempel fra stammekoden (PC: queue(x, y, -maske, billede, ERASE)):
  * A = maske (1-12), Y = billede, t_x/t_y = punktet. */
@@ -727,18 +793,10 @@ positive_dx:
     adc #0
 set_page:
     sta t_x+1
-    lda #16
-    sta pixels_left
-mask_pixel:
-    ldx mask_index
-    asl mask_buf+3,x
-    rol mask_buf+4,x
-    bcc transparent
-    jsr erase_pixel
-transparent:
-    jsr next_pixel
-    dec pixels_left
-    bne mask_pixel
+    ldy mask_index
+    lda mask_buf+3,y
+    ldx mask_buf+4,y
+    jsr erase_bits
     inc mask_index
     inc mask_index
     jsr next_row
@@ -809,17 +867,17 @@ wide_row:
     lda mask_buf+3
     sta rows_left
 wide_word:
-    lda #16
-    sta pixels_left
-wide_pixel:
-    ldx mask_index
-    asl mask_buf+4,x
-    rol mask_buf+5,x
+    ldy mask_index
+    lda mask_buf+4,y
+    ldx mask_buf+5,y
+    jsr erase_bits
+    clc
+    lda t_x
+    adc #16
+    sta t_x
     bcc 2f
-    jsr erase_pixel
-2:  jsr next_pixel
-    dec pixels_left
-    bne wide_pixel
+    inc t_x+1
+2:
     inc mask_index
     inc mask_index
     dec rows_left
