@@ -326,6 +326,10 @@ python3 c64/test/spil.py --jobs 4 21 22          # gennem menuerne, klik, result
 python3 c64/test/lang.py --runder 30 --jobs 2    # på må og få: baneskift, genstart, gem og hent
 ```
 
+En evne, der sender figuren i luften, skal kalde `keep_ptr` (`tribe.s`) ved indgangen: den
+gemmer pc'ens jordpeger i `xrec` 13/14, og en klatrer, der kom fra luften, bruger den, når
+han falder ned igen (bane 31 og 106 faldt ellers gennem jorden).
+
 Et nyt worktree mangler den ignorerede mappe `c64/build` (spildata; må aldrig i
 git). Kopiér den fra hovedudtjekningen (uden at skrive i den), og lav så
 banebillederne forfra: `cargo run --release -p l2-sim --example c64-reu -- 120`

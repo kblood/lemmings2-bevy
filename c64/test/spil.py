@@ -374,11 +374,14 @@ class Spil(Vice):
         self.begun = self.seconds
         stock = sum(self.head()[20:28])
         done, name = [], {}
+        self.refused = 0
         for number, (at, skill, planned) in enumerate(plan):
             self.run_to(at)
             for _ in range(4):
                 if not self.playing():
-                    raise Fejl(f"banen sluttede foer trin {at}")
+                    # alle gik tabt undervejs; dommen er, om pc'en siger det samme
+                    log(f"       banen sluttede foer trin {at}")
+                    return done
                 wanted = name.get(planned, planned)
                 given = self.give(wanted, skill, number & 1)
                 log(f"         trin {self.passes()} (plan {at}): {skill:#04x} til {wanted}: {'givet' if given else 'ikke muligt'}, lemming {(self.lemmings() + [None] * 100)[wanted]}", True)
@@ -398,8 +401,9 @@ class Spil(Vice):
         self.refused = len(done) - (stock - sum(self.head()[20:28])) if self.playing() else 0
         self.pause(0)
         # hurtigt frem, til banen er slut
-        self.point(304, 190, 6)
-        self.click()
+        if self.playing():
+            self.point(304, 190, 6)
+            self.click()
         return done
 
     def nuke(self):
