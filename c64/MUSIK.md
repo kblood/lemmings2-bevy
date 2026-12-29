@@ -56,9 +56,10 @@ steder, så intet klikker eller bliver hængende.
 `test/musik.py` logger hver skrivning til SID'en (`-sounddev dump`, uden vindue og lyd) og følger
 stemme 1 og 2 billede for billede i `music.bin` og `tunes.bin`, også gennem springet. Målt 29/12:
 titlen, beach, circus og medieval gik hele vejen rundt uden ét forkert billede, og springet kom
-ét billede efter det forrige. Sports er spillet fra datamappen. Slutmelodiens spring er kun prøvet i
-værktøjet, ikke i VICE (samme kode; dens hentning blev prøvet 28/12 med en udgave bygget med både
-`-DSCRIPT` og `-DAUTOTEST` og `--guld`: den kom på kortet, og ikke når en bane kun havde sølv).
+ét billede efter det forrige. Sports er spillet fra datamappen. Slutmelodien gik rundt på
+titlens plads (`music.bin` med halvdelene byttet om; samme kode). Dens hentning blev prøvet 28/12
+med en udgave bygget med både `-DSCRIPT` og `-DAUTOTEST` og `--guld`: den kom på kortet, og ikke når
+en bane kun havde sølv.
 Pakkens indhold er sammenlignet med de steder, `load.c` læser; den er ikke prøvet på maskinen.
 
 ## Udgangspunktet

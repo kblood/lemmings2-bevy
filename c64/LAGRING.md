@@ -121,8 +121,8 @@ VICE 3.9 med virtuelle drev, PAL 1 MHz (tid på den efterlignede maskine):
 | hvad | tid |
 |---|---|
 | en bane (ca. 125 KB pakket) | 9,3-10,6 s |
-| stammens melodi (første gang) | 4,2-4,5 s |
-| titelmelodien ved start | 4,5 s |
+| stammens melodi (første gang) | 6,7 s (sports, 170 s lang) |
+| titelmelodien ved start | 4,8 s |
 | menuernes skærme, første gang | 0,3-1,3 s pr. stykke; kortet ca. 8 s i alt |
 | introen, hentet af spillet | 115 s (heraf billederne 111 s) |
 | introen, lagt i REU'en af startprogrammet | 0 s |
