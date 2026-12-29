@@ -297,23 +297,34 @@ next_record:
     inc __rc5
 next_done:
     rts
-store_record:
+/* Byte 7 (tilstandens hoeje byte) er altid 0 og springes over. */
+.macro record op
     ldy #15
-    .rept 16
-    lda current, y
-    sta (__rc4), y
+    .irp at, 15, 14, 13, 12, 11, 10, 9, 8
+    \op \at
     dey
     .endr
+    dey
+    .irp at, 6, 5, 4, 3, 2, 1
+    \op \at
+    dey
+    .endr
+    \op 0
+.endm
+.macro put at
+    lda current+\at
+    sta (__rc4), y
+.endm
+.macro get at
+    lda (__rc4), y
+    sta current+\at
+.endm
+store_record:
+    record put
     rts
-
 .globl load_record
 load_record:
-    ldy #15
-    .rept 16
-    lda (__rc4), y
-    sta current, y
-    dey
-    .endr
+    record get
     rts
 
 /* solve.rs assigns a slot before release and movement. */
