@@ -37,7 +37,7 @@ REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7800, 0
 # den skal bruges (lib/seg.s). Filerne tages i denne raekkefoelge (det, der koerer
 # sjaeldnest, foerst), saa de oevrige, stoerste foerst.
 # common/anim koerer kun en gang pr. billede, saa den er billigst at hente
-PAGE_FIRST = ("common/anim", "lib/aim", "lib/rope", "lib/bomb", "lib/throws", "lib/strike", "skills/25-superlem", "lib/shot")
+PAGE_FIRST = ("lib/aim", "lib/rope", "lib/bomb", "lib/throws", "lib/strike", "skills/25-superlem", "lib/shot")
 PAGE_LAST = ("common/swing", "common/redraw", "common/objects")
 # stykke i af en bane ligger paa SEG_AT + i * SEG_SLOT i banebilledet (REU_SEG)
 SEG_AT, SEG_SLOT, SEG_MAX = 0x28000, 0x1000, 8

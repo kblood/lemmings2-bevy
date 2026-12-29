@@ -1,7 +1,7 @@
 /* Spilskaermen. Banens billede, panelet og lemmingernes billeder er regnet
    om paa pc'en (crates/l2-sim/examples/c64-gfx.rs) og ligger i REU'en.
    Hvert billede hentes udsnittet med DMA ind i den skjulte skaerm,
-   lemmingerne tegnes oven i (asm/bob.s), og saa skiftes der. Gravning
+   lemmingerne tegnes oven i (asm/bob.s), og saa skiftes der (irq.s). Gravning
    retter banens billede i REU'en (asm/terrain.s).
 
    Skaerm A: bank 2, skaerm $8C00, bitmap $A000 (RAM under BASIC).
@@ -34,14 +34,21 @@ extern u8 core_state[];
 extern u8 fuses[];
 
 /* asm/bob.s */
-extern u8 bob_frame[64], bob_x, bob_y, bob_page;
-void bob_draw(void);
+extern u8 bob_page, bob_rows[2 * VIEW_ROWS], fx_want;
+extern u16 rows_to, rows_from, rows_stride, rows_len;
+void bob_lems(void);        /* alle figurerne */
+void bob_target(u8 marks);
+extern u8 near_i;
+extern const u8 *near_l;
+extern int near_x, near_y;
+u8 bob_near(void);
+void bob_fetch(u8 marks);   /* se rows() */
+/* irq.s: skaermen, der skal vises fra linje 251 ($D018; 0 = den er skiftet) */
+extern volatile u8 flip_to;
+void flip(void);
 
 struct view_head view_head;     /* banens; hentes af start.c */
 #define head view_head
-/* billedtabellens post for den sidst tegnede tilstand: {foerste (u16), antal,
-   foerste vendt mod venstre} */
-static u8 anim[4], anim_state;
 /* udsnittet i celler; i kernens RAM, for overlayet laeser det (common/anim.s)
  * og fx.c ogsaa */
 extern int view_cam_x, view_cam_y;
@@ -49,10 +56,9 @@ void call_view(void);
 #define camx view_cam_x
 #define camy view_cam_y
 static u8 shown;            /* 0 = A vises, 1 = B */
-static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
+static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet; 2: det er flyttet */
 static u8 fresh;            /* panellinjen skal skrives helt */
 static u8 was[7];
-static u8 fx_want;          /* en figur i forrige billede har en effekt */
 
 static void fetch(u16 to, u32 from, u16 len)
 {
@@ -210,7 +216,7 @@ u8 view_scroll(int8_t dx, int8_t dy)
     if (x == camx && y == camy) return 0;
     camx = x;
     camy = y;
-    colour_stale = 1;
+    colour_stale = 2;
     return 1;
 }
 
@@ -219,73 +225,37 @@ u8 view_dirty(void)
     return gfx_dirty;
 }
 
-/* Lemmingerne i det skjulte billede. De arbejdende til sidst, saa de ses
-   oven i flokken. */
-static void lemmings(void)
+/* Udsnittets raekker, som er maerket i bob_rows + marks, fra banens billede i REU'en. */
+static void rows(u16 to, u16 from, u16 stride, u16 len, u8 marks)
 {
-    /* en bit pr. tilstand: 04 0c 0f 17 18 1e 20 24 26 28 2b 5d 87 */
-    static const u8 special[18] = { 0x10, 0x90, 0x80, 0x41, 0x51, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00 };
-    static u32 held;
-    u8 pass, i, total = core_state[8];
-    int left = camx * 8 + 12, top = camy * 8 + 18;
-    held = 0xfffffffful;
-    for (pass = 0; pass < 2; ++pass) {
-        const u8 *l = lems;
-        for (i = 0; i < total; ++i, l += 16) {
-            u8 state = l[6], facing;
-            u16 frame;
-            u32 at;
-            int x, y;
-            if (l[13] || (state != 0) != pass) continue;
-            /* har figuren en effekt (fx.c)? */
-            if (fuses[i] || special[state >> 3] & (1 << (state & 7))) fx_want = 1;
-            /* en Classic-eksplosion: kun stumperne (fx.c) */
-            if (!tribe && state == 0x18 && l[8] >= 0x10) continue;
-            x = ((int)*(const u16 *)l - left) >> 1;
-            y = (int)*(const u16 *)(l + 2) - top;
-            if (x <= -12 || x >= 160 || y <= -21 || y >= VIEW_ROWS * 8) continue;
-            if (tribe) {                /* skjult i en teleporter e.l. (stat bit 2) */
-                static u8 stat;
-                fetch((u16)&stat, 0x5400cul + (u16)i * 16, 1);
-                if (stat & 4) continue;
-            }
-            if (state != anim_state) {
-                anim_state = state;
-                fetch((u16)anim, R_ANIMS + (u16)state * 4, 4);
-            }
-            if (!anim[2]) continue;
-            facing = (u8)(l[5] & 0x80);
-            if (!state) frame = ((*(const u16 *)l - 2) & 15) + (facing ? 16 : 0);
-            else {
-                frame = *(const u16 *)(l + 8) + (facing ? anim[3] : 0);
-                if (frame >= anim[2]) frame = anim[2] - 1;
-            }
-            at = R_SPRITES + (u32)((anim[0] | (u16)anim[1] << 8) + frame) * 64;
-            if (at != held) {
-                held = at;
-                fetch((u16)bob_frame, at, 64);
-            }
-            bob_x = (u8)x;
-            bob_y = (u8)y;
-            bob_draw();
-        }
-    }
+    rows_to = to;
+    rows_from = from;
+    rows_stride = stride;
+    rows_len = len;
+    bob_fetch(marks);
 }
 
 void view_render(void)
 {
-    u8 hidden = shown ^ 1, r;
-    u16 cell = (u16)camy * head.cols + camx, c = cell;
+    u8 hidden, marks;
+    u16 cell;
+    while (flip_to) ;       /* det forrige billede venter stadig paa at blive vist */
+    hidden = shown ^ 1;
+    marks = hidden ? VIEW_ROWS : 0;
+    cell = (u16)camy * head.cols + camx;
     if (gfx_dirty) {
         gfx_dirty = 0;
-        colour_stale = 1;
+        colour_stale |= 1;
     }
-    for (r = 0; r < VIEW_ROWS; ++r, c += head.cols) {
-        fetch(bitmap_at[hidden] + (u16)r * 320, R_BITMAP + (u32)c * 8, 320);
-        fetch(screen_at[hidden] + (u16)r * 40, R_SCREEN + c, VIEW_COLS);
-    }
+    /* ellers skal kun de raekker hentes igen, der blev tegnet i sidst */
+    if (colour_stale) memset(bob_rows, 1, sizeof bob_rows);
+    P8(1) = 0x35;           /* bitmapperne ligger under BASIC og KERNAL */
+    rows(bitmap_at[hidden], (u16)R_BITMAP + cell * 8, (u16)head.cols * 8, 320, marks);
+    rows(screen_at[hidden], (u16)R_SCREEN + cell, head.cols, VIEW_COLS, marks);
+    memset(bob_rows + marks, 0, VIEW_ROWS);
     tegn_mark(1);
     bob_page = (u8)(bitmap_at[hidden] >> 8);
+    bob_target(marks);
     call_view();            /* objekterne (common/anim.s) */
     tegn_mark(2);
 #ifndef AUTOTEST    /* autoplay har ikke gemt kernen i REU'en */
@@ -297,23 +267,21 @@ void view_render(void)
     }
 #endif
     tegn_mark(3);
-    lemmings();
+    bob_lems();
     tegn_mark(4);
-    while (P8(0xD012) != 251) ;
-    tegn_mark(5);
-    if (hidden) {
-        P8(0xDD00) = P8(0xDD00) & 0xfc;         /* bank 3 */
-        P8(0xD018) = 0x08;
-    } else {
-        P8(0xDD00) = (P8(0xDD00) & 0xfc) | 1;   /* bank 2 */
-        P8(0xD018) = 0x38;
-    }
+    /* Skaermen skifter i afbrydelsen, saa her ventes der ikke paa straalen. Farve-RAM er
+       faelles for de to: er udsnittet flyttet, skal farverne skifte samtidig; er der kun
+       gravet eller bygget, er det hoejst et skaermbillede for tidligt i de celler. */
+    flip_to = hidden ? 0x08 : 0x38;
+    flip();
     shown = hidden;
     if (colour_stale) {
+        if (colour_stale > 1) while (flip_to) ;
+        tegn_mark(5);
         colour_stale = 0;
-        for (r = 0, c = cell; r < VIEW_ROWS; ++r, c += head.cols)
-            fetch(COLOUR + (u16)r * 40, R_COLOUR + c, VIEW_COLS);
-    }
+        rows(COLOUR, (u16)R_COLOUR + cell, head.cols, VIEW_COLS, marks ^ VIEW_ROWS);
+    } else tegn_mark(5);
+    P8(1) = 0x36;
 }
 
 /* ---------- sigtekornet og lemmingen under det ---------- */
@@ -353,18 +321,17 @@ static u8 takes(u8 i, const u8 *l, u8 skill)
 
 int view_pick(u16 x, u8 y, u8 skill, u8 *can)
 {
-    int lx = camx * 8 + (int)x, ly = camy * 8 + y, best = -1;
-    u8 i, best_rank = 0;
-    const u8 *l = lems;
+    int best = -1;
+    u8 best_rank = 0;
     *can = 0;
     if (y >= VIEW_ROWS * 8) return -1;
-    for (i = 0; i < core_state[8]; ++i, l += 16) {
-        int dx, dy;
+    near_x = camx * 8 + (int)x - 6;     /* hoejst 6 til siderne, 13 under og 2 over */
+    near_y = camy * 8 + y - 2;
+    near_l = lems - 16;
+    near_i = 0xff;
+    while (bob_near()) {
+        const u8 i = near_i, *l = near_l;
         u8 ok, rank;
-        if (l[13]) continue;
-        dx = lx - (int)*(const u16 *)l;
-        dy = ly - (int)*(const u16 *)(l + 2);
-        if (dx < -6 || dx > 6 || dy < -13 || dy > 2) continue;
         /* helst en der kan, og blandt dem en gaaende */
         ok = takes(i, l, skill);
         rank = (u8)(1 + (ok ? 2 : 0) + (l[6] ? 0 : 1));
@@ -382,18 +349,19 @@ int view_pick(u16 x, u8 y, u8 skill, u8 *can)
    vaek herefter. */
 void view_first(void)
 {
-    anim_state = 0xff;
-    colour_stale = 1;
+    colour_stale = 2;
     fresh = 1;
     was[5] = SAY_NOTHING;
     shown = 1;
     view_render();
+    while (flip_to) ;
     P8(0xD016) = 0xD8;
     P8(0xD011) = 0x3B;
 }
 
 void view_off(u8 d011, u8 d016)
 {
+    flip_to = 0;
     P8(0xD015) = 0;
     P8(0xDD00) |= 3; /* bank 0 */
     P8(0xD018) = 0x15;

@@ -3,72 +3,72 @@
  * ud paa forhaand (REU_ANIMHEAD og frem, se anims() dér). view.c kalder
  * hook_view, naar udsnittet er hentet ind i den skjulte skaerm og foer
  * figurerne: celler skrives direkte i bitmap og skaerm-RAM (farve-RAM er fast
- * for animerede celler), og bevaegelige sprites tegnes med bob_draw.
+ * for animerede celler), og bevaegelige sprites tegnes med bob_put.
  *
  * Billedet for en del, der loeber af sig selv, er trinnene modulo antallet af
  * billeder; ellers staar det i objektposten (REU $40000), som objects.s,
- * cannon.s og swing.s retter. Classic har intet andet overlay end denne fil
+ * cannon.s og swing.s retter. Classic har intet andet overlay end kaldene hertil
  * og taeller selv de linkede, loebende deles billedord (hook_draw). */
 .include "layout.inc"
 .include "tribe.inc"
 
-/* Tabellen (anim.rs): pr. celle tegnsoejle, raekke, art, antal billeder, plads
- * (raekke * 40 + soejle), postens billedord og billedlisten; pr.
- * sprite 0, $ff, $80|art, 0 og spritens post. Billedlisten har felternes adresse
- * (16 bit) pr. billede. */
+/* Cellerne staar i REU'en i striber (start.c: strips): poster a 10 byte med
+ * tegnsoejle, raekke, art, antal billeder, tegn i bredden, -, postens billedord
+ * og foerste billedes side (16 bit); pr. sprite 0, $ff, $80|art, 0 og spritens
+ * post. Et billede fylder en side: 8 byte bitmap pr. tegn fra 0, skaerm fra 208. */
+.equ REU_STRIPS, 0x540000    /* "L2ST", antal; posterne fra +16 */
+.equ SCREEN_AT, 208
 /* c64-gfx: "L2AN", antal (ord), posternes adresse, felternes adresse (3 byte) */
 .equ REU_ANIMHEAD, 0x30c00
 /* image.rs: antal, saa {billedordets plads fra OBJECTS (ord), antal billeder} */
 .equ REU_ANIMTICKS, 0x30e00
 .equ TICKS_MAX, 8
-.equ R_SPRITES, 0x5c400
 .equ MODE_FREE, 0       /* t mod n */
 .equ MODE_MOVED, 1      /* postens billede; 0 er banebilledet */
 .equ MODE_RECORD, 2     /* postens billede */
 .equ MODE_HATCH, 3      /* aabner fra trin 30 */
 .equ MODE_BOB, 0x80
-.equ CHUNK, 16          /* poster, der hentes paa en gang */
+.equ CHUNK, 14          /* poster, der hentes paa en gang */
 .equ TE, 10             /* byte pr. post i tabellen */
 
-.section ".ovl.init", "a", @progbits
-    .word anim_init
-.section ".ovl.tick", "a", @progbits
-    .word anim_tick
+/* common/anim.s kalder anim_init ved banestart og anim_tick i hvert trin. */
+.globl anim_init, anim_tick
 
-.section ".data.anim", "aw", @progbits
-atime: .byte 0               /* trin siden start, hoejst 255 */
+/* det, der huskes fra trin til trin; anim_init saetter det */
+.section ".bss.screen0", "aw", @nobits
+atime: .space 1               /* trin siden start, hoejst 255 */
 /* cnt[n] = billedet for en loebende del med n billeder, n = 1..32: pc'en
  * animerer en gang, foer foerste trin (Sim::new), saa den staar paa 1 */
-cnt: .byte 0, 0
-    .space 31, 1
+cnt: .space 33
 /* "L2AN", antal, felternes bank, tabellens adresse (3), listernes bank */
-ahead: .space 10, 0
-ticks: .space 1 + 3 * TICKS_MAX, 0
-posbuf: .space TE * CHUNK, 0
-ent: .space 10, 0
-rec: .space 8, 0
-two: .space 2, 0
-pptr: .space 3, 0            /* naeste stykke af tabellen */
-left: .byte 0
-last_at: .byte 0
-pos: .byte 0
-lastrec: .word 0             /* den sidst hentede post og dens billedord */
-lastfrm: .word 0
-view_at: .word 0             /* udsnittets hjoerne: raekke * 40 + soejle */
-bmpage: .byte 0              /* skjult bitmap og skaerm: hoeje byte */
-scpage: .byte 0
-frm: .byte 0
-diff: .word 0
-dest: .word 0
-len: .byte 0
-skip: .byte 0
-bx: .word 0
-by: .word 0
-px: .word 0
-py: .word 0
-bidx: .word 0
-tx: .byte 0
-ty: .byte 0
+ahead: .space 10
+strips: .space 1              /* antal poster */
+ticks: .space 1 + 3 * TICKS_MAX
+two: .space 2
+left: .space 1
+/* resten bruges kun, mens der tegnes ($01 = $35): under KERNAL, efter bitmap B (link.ld) */
+.section ".bss.highbuf", "aw", @nobits
+posbuf: .space TE * CHUNK
+ent: .space 10
+rec: .space 8
+pptr: .space 2            /* naeste stykke af tabellen */
+last_at: .space 1
+pos: .space 1
+lastrec: .space 2             /* den sidst hentede post og dens billedord */
+lastfrm: .space 2
+scpage: .space 1              /* skjult skaerm: hoej byte */
+frm: .space 1
+diff: .space 2
+dest: .space 2
+len: .space 1
+skip: .space 1                /* tegn af striben til venstre for udsnittet */
+bx: .space 2
+by: .space 2
+px: .space 2
+py: .space 2
+bidx: .space 2
+tx: .space 1
+ty: .space 1
 
 /* reu_c64 = \to, reu_len = \n */
 .macro want to, n
@@ -100,6 +100,15 @@ dma:
     rts
 
 anim_init:
+    lda #0
+    sta atime
+    sta strips
+    ldx #32
+    lda #1
+4:  sta cnt,x
+    dex
+    bne 4b
+    stx cnt+1
     want ticks, (1 + 3 * TICKS_MAX)
     lda #<REU_ANIMTICKS
     ldx #>REU_ANIMTICKS
@@ -140,12 +149,10 @@ get:
     sta reu_cmd
     jmp reu_transfer
 
-.section ".data.anim.magic", "a", @progbits
+.section ".rodata.anim", "a", @progbits
 magic: .ascii "L2AN"
 
 /* ---------- et trin ---------- */
-/* i .data: koerer hvert trin og maa ikke hentes fra REU'en (lib/seg.s) */
-.section ".data.anim.tick", "awx", @progbits
 anim_tick:
     inc atime
     bne 1f
@@ -192,45 +199,34 @@ anim_tick:
 /* ---------- et billede ---------- */
 .section ".text.anim", "ax", @progbits
 anim_render:
-    ldx #2
-1:  lda ahead+6,x
-    sta pptr,x
-    dex
-    bpl 1b
-    lda ahead+4
-    sta left
+    lda strips               /* antallet hentes foerste gang (start.c har lavet dem) */
+    bne 1f
+    want strips, 1
+    lda #<(REU_STRIPS + 4)
+    sta reu_addr
+    lda #>(REU_STRIPS + 4)
+    sta reu_addr+1
+    lda #(REU_STRIPS >> 16)
+    sta reu_addr+2
+    jsr get
+    lda strips
+    bne 1f
+    rts
+1:  sta left
+    lda #<(REU_STRIPS + 16)
+    sta pptr
+    lda #>(REU_STRIPS + 16)
+    sta pptr+1
     lda #0xff
     sta lastrec+1
-    /* view_at = camy * 40 + camx */
-    lda view_cam_y
-    asl
-    asl
-    adc view_cam_y           /* camy * 5 (camy < 52) */
-    sta view_at
-    lda #0
-    asl view_at
-    rol
-    asl view_at
-    rol
-    asl view_at
-    rol
-    sta view_at+1
-    clc
-    lda view_at
-    adc view_cam_x
-    sta view_at
-    lda view_at+1
-    adc #0
-    sta view_at+1
     /* bitmap $a0/$e0, skaerm $8c/$c0 */
-    lda bob_page
-    sta bmpage
     ldx #0x8c
+    lda bob_page
     cmp #0xa0
-    beq chunk
+    beq 2f
     ldx #0xc0
+2:  stx scpage
 chunk:
-    stx scpage
     lda left
     bne 1f
     rts
@@ -255,7 +251,7 @@ chunk:
     sta 0xDF04
     lda pptr+1
     sta 0xDF05
-    lda pptr+2
+    lda #(REU_STRIPS >> 16)
     sta 0xDF06
     cto posbuf
     lda last_at
@@ -267,8 +263,6 @@ chunk:
     sta pptr
     bcc 3f
     inc pptr+1
-    bne 3f
-    inc pptr+2
 3:  ldx #0
 each:
     lda posbuf+1,x           /* raekken; $ff = sprite */
@@ -277,15 +271,38 @@ each:
     sbc view_cam_y
     cmp #20
     bcs pass
-    lda posbuf,x             /* tegnsoejlen - udsnittet: -1..39 kan ses */
+    tay                      /* raekken i udsnittet */
+    lda posbuf,x             /* tegnsoejlen - udsnittet */
     sec
     sbc view_cam_x
-    clc
-    adc #1
-    cmp #41
+    bcc 1f
+    cmp #40
     bcs pass
-    stx pos
-    sta skip                 /* soejlen + 1 */
+    sta dest
+    adc posbuf+4,x           /* C = 0 */
+    sbc #39                  /* tegn uden for til hoejre */
+    bcc 11f
+    sta skip
+    lda posbuf+4,x
+    sbc skip                 /* C = 1 */
+    jmp 12f
+11: lda posbuf+4,x
+12: sta len
+    lda #0
+    sta skip
+    beq 2f
+1:  eor #0xff                /* til venstre for udsnittet */
+    adc #1                   /* C = 0 */
+    sta skip
+    lda posbuf+4,x
+    sec
+    sbc skip
+    beq pass
+    bcc pass
+    sta len
+    lda #0
+    sta dest
+2:  stx pos
     jsr cell
     jmp 2f
 sprite:
@@ -298,112 +315,90 @@ pass:
     adc #TE
     tax
     cpx last_at
-    bne each
-    ldx scpage
-    jmp chunk
+    beq 1f
+    jmp each
+1:  jmp chunk
 
-/* ---------- en celle: 16 gange 8 punkter, to tegn ---------- */
-/* X = posten i posbuf, skip = soejlen i udsnittet + 1 */
+/* ---------- en stribe ---------- */
+/* X = posten i posbuf, Y = raekken, dest = soejlen i udsnittet, len = tegn, der
+ * ses, skip = tegn foer dem */
 cell:
+    sty dest+1
     lda posbuf+2,x
     bne 1f
     ldy posbuf+3,x           /* loeber af sig selv */
     lda cnt,y
-    sta frm
     jmp 2f
 1:  jsr frame
-    bcs 2f
+    bcs 11f
     rts
-2:  ldx pos
-    sec                      /* diff = posten - udsnittet */
-    lda posbuf+4,x
-    sbc view_at
-    sta diff
-    lda posbuf+5,x
-    sbc view_at+1
-    sta diff+1
-    lda frm
-    asl
+11: lda dest+1               /* viser banebilledet den senere, skal raekken hentes */
     clc
+    adc bob_half
+    tay
+    lda #1
+    sta bob_rows,y
+    lda frm
+2:  clc                      /* billedets side */
     adc posbuf+8,x
     tay
     lda posbuf+9,x
     adc #0
     php
     sei
-    sty 0xDF04
-    sta 0xDF05
-    lda ahead+9
     sta 0xDF06
-    cto two
-    lda #2
-    jsr dma
-    lda #16                  /* hele cellen, eller en halvdel ved kanten */
-    ldx #0
-    ldy skip
-    beq right
-    cpy #40
-    bne 3f
-    lda #8
-    bne 3f
-right:                       /* soejle -1: hoejre halvdel i soejle 0 */
-    inc diff
-    bne 4f
-    inc diff+1
-4:  lda #8
-    tax
-3:  sta len
-    stx skip
-    lda diff+1               /* bitmap: side + diff * 8 */
-    sta dest+1
-    lda diff
+    sty 0xDF05
+    lda skip
     asl
-    rol dest+1
     asl
-    rol dest+1
     asl
-    rol dest+1
-    sta 0xDF02
-    lda dest+1
-    clc
-    adc bmpage
-    sta 0xDF03
-    clc
-    lda two
-    adc skip
     sta 0xDF04
-    lda two+1
+    ldy dest+1               /* bitmap: raekke * 320 + soejle * 8 */
+    lda dest
+    asl
+    asl
+    asl                      /* C: over 255 */
+    bcs 3f
+    adc bob_rowlo,y
+    sta diff
+    lda bob_rowhi,y
     adc #0
-    sta 0xDF05
-    lda ahead+5
-    sta 0xDF06
+    bcc 4f
+3:  clc
+    adc bob_rowlo,y
+    sta diff
+    lda bob_rowhi,y
+    adc #1
+4:  sta diff+1
+    lda diff
+    sta 0xDF02
+    lda diff+1
+    clc
+    adc bob_page
+    sta 0xDF03
     lda len
+    asl
+    asl
+    asl
     jsr dma
-    lda diff                 /* skaerm-RAM: side + diff */
+    lda skip                 /* skaerm-RAM: en ottendedel saa langt inde */
+    clc
+    adc #SCREEN_AT
+    sta 0xDF04
+    lda diff
+    lsr diff+1
+    ror
+    lsr diff+1
+    ror
+    lsr diff+1
+    ror
     sta 0xDF02
     lda diff+1
     clc
     adc scpage
     sta 0xDF03
     lda len
-    cmp #16                  /* hele cellen: REU-adressen staar rigtigt */
-    beq 5f
-    lda skip                 /* 0 eller 8 -> 16 eller 17 */
-    lsr
-    lsr
-    lsr
-    adc #16
-    adc two
-    sta 0xDF04
-    lda two+1
-    adc #0
-    sta 0xDF05
-    lda ahead+5
-    sta 0xDF06
-    lda #1
-    bne 6f
-5:  lda #2
-6:  jsr dma
+    jsr dma
     plp
     rts
 
@@ -643,26 +638,8 @@ tile_draw:
     sta bob_x
     lda py
     sta bob_y
-    /* REU: R_SPRITES + blok * 64 */
-    lda bidx+1
-    sta dest
     lda bidx
-    sta reu_addr+1
-    lda #0
-    lsr dest
-    ror reu_addr+1
-    ror
-    lsr dest
-    ror reu_addr+1
-    ror
-    sta reu_addr
-    clc
-    lda reu_addr+1
-    adc #>R_SPRITES
-    sta reu_addr+1
-    lda dest
-    adc #(R_SPRITES >> 16)
-    sta reu_addr+2
-    want bob_frame, 64
-    jsr get
-    jmp bob_draw
+    sta bob_ix
+    lda bidx+1
+    sta bob_ix+1
+    jmp bob_put
