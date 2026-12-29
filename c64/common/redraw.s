@@ -46,6 +46,20 @@ top: .byte 0
 daddr: .space 3, 0
 mbuf: .space 16, 0
 
+/* bliver i RAM, naar resten hentes (ovl.py): en bane uden dele er faerdig her */
+.section ".text.res", "ax", @progbits
+redraw_tick:
+    jsr call_prev
+    lda head+1
+    beq 1f
+    jmp redraw_go
+1:  sta redraw_dirty
+    lda #0xff
+    sta hollow
+    rts
+call_prev:
+    jmp (prev)
+
 .section ".text", "ax", @progbits
 redraw_init:
     lda #0
@@ -116,11 +130,7 @@ obj_dma:
     sta reu_cmd
     jmp reu_transfer
 
-call_prev:
-    jmp (prev)
-
-redraw_tick:
-    jsr call_prev
+redraw_go:
     lda #0
     sta moved
     ldx #3

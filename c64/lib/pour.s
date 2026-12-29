@@ -16,7 +16,7 @@
 .section ".ovl.init", "a", @progbits
     .word pour_init
 .section ".ovl.tick", "a", @progbits
-    .word pour_tick
+    .word pour_check
 
 .section ".data", "aw", @progbits
 src_n:    .space 4            /* antal draaber */
@@ -48,11 +48,19 @@ hi:     .space 1
 lo:     .space 1
 buf:    .space CHUNK*8      /* x, y, retning og tre ubrugte pr. draabe */
 rules:  .space 192
-.globl pour_hook
+
+/* hvert trin: er der kilder? (bliver i RAM, naar resten hentes; ovl.py) */
+.section ".text.res", "ax", @progbits
+pour_check:
+    lda src_n
+    ora src_n+1
+    ora src_n+2
+    ora src_n+3
+    beq 1f
+    jmp pour_tick
+1:  rts
 
 .section ".text", "ax", @progbits
-pour_rts:
-    rts
 
 /* banens graenser (venstre, top, hoejre, bund) fra banehovedet */
 pour_init:
@@ -289,8 +297,7 @@ pour_tick:
     lda cur_s
     cmp #4
     bne 1b
-    .byte 0x4c             /* jmp; en (vektor) paa $xxFF laeser forkert */
-pour_hook: .word pour_rts    /* haelder-objektet (tribes/.../pourer.s) */
+    rts
 
 /* A = kommandoen: CHUNK draaber fra kildens nr. cur_i */
 chunk_dma:

@@ -4,7 +4,7 @@
 .include "tribe.inc"
 .include "lib/shot.inc"
 
-.section ".text.line", "ax", @progbits
+.section ".text.g.skud.line", "ax", @progbits
 /* linjen (LX, LY) -> (LTX, LTY) */
 .globl line_init
 line_init:
@@ -152,7 +152,7 @@ sweep:
 
 /* Spidsen (tabel t_tab) flyttes; C=1: den sidder fast. Resultatet i
  * (LFX, LFY): granaten det frie punkt, ellers billedets hjoerne (pc strike). */
-.section ".text.strike", "ax", @progbits
+.section ".text.g.skud.strike", "ax", @progbits
 .globl strike
 strike:
     MOV AR_X, S_X

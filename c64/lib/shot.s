@@ -35,7 +35,6 @@
 /* ---------- data ---------- */
 .section ".data", "aw", @progbits
 .globl shots, sv, limits, shot_run, hook_ropes
-.balign 2
 hook_ropes: .word shot_rts
 /* art -> trin (arternes filer saetter deres) */
 shot_run: .word shot_rts, shot_rts, shot_rts, shot_rts, shot_rts, shot_rts
@@ -50,7 +49,7 @@ n_plant: .byte 0
 plants: .space 5*NPLANT, 0        /* x, y, billede */
 
 /* ---------- ord i sv ---------- */
-.section ".text.shops", "ax", @progbits
+.section ".text.res.shops", "ax", @progbits
 .globl shot_rts
 shot_rts:
     rts
@@ -143,7 +142,19 @@ put_t:
     sta t_y+1
     rts
 
-.section ".text.shinit", "ax", @progbits
+/* Hvert trin: intet at goere, hvis alle poster er fri og intet skal tegnes
+ * (rebene slippes, foer deres post er tom). */
+shot_tick:
+    lda n_plant
+    .irp k, 0, 32, 64, 96, 128, 160
+    ora shots+S_MOV+\k
+    ora shots+S_SHOWN+\k
+    .endr
+    beq 1f
+    jmp shots_go
+1:  rts
+
+.section ".text.g.skud.shinit", "ax", @progbits
 shot_init:
     lda #<shots
     sta fx_shots
@@ -168,7 +179,7 @@ shot_init:
     jmp reu_transfer
 
 /* ---------- posterne ---------- */
-.section ".text.shslot", "ax", @progbits
+.section ".text.g.skud.shslot", "ax", @progbits
 /* A = post -> X = dens plads i shots */
 slot_x:
     asl
@@ -327,7 +338,7 @@ quadrant: .byte 0, 8, 0x18, 0x10   /* (x<0) + 2*(y<0) */
 .globl t_tab, ang
 t_tab: .word 0
 
-.section ".text.shang", "ax", @progbits
+.section ".text.g.skud.shang", "ax", @progbits
 /* A/X = en fart (lav/hoej): A = 0-8, C=1: negativ */
 quant:
     stx q_neg
@@ -473,7 +484,7 @@ around:
 .globl seg
 seg: .byte 0
 
-.section ".text.shthrow", "ax", @progbits
+.section ".text.g.skud.shthrow", "ax", @progbits
 /* farten (TH_VX, TH_VY) = (A, X), fortegnsbytes */
 .globl throw_speed
 throw_speed:
@@ -561,7 +572,7 @@ throw_tip:
 keep_x: .byte 0
 
 /* ---------- flugten ---------- */
-.section ".text.shfall", "ax", @progbits
+.section ".text.g.skud.shfall", "ax", @progbits
 /* posten falder et trin; seg = bremsens taeller (pc fall_shot) */
 .globl fall_shot
 fall_shot:
@@ -649,7 +660,7 @@ shift3_t0:
 2:  lda sv+T0
     rts
 
-.section ".text.shbounds", "ax", @progbits
+.section ".text.g.skud.shbounds", "ax", @progbits
 .globl check_bounds
 check_bounds:
     ldx #4              /* hoejre + 8 <= x */
@@ -700,7 +711,7 @@ limit:
     ldx #T0
     jmp adds
 
-.section ".text.shrun", "ax", @progbits
+.section ".text.g.skud.shrun", "ax", @progbits
 /* C=1: stadig undervejs og paa banen (pc alive) */
 .globl alive
 alive:
@@ -754,17 +765,19 @@ fly_turn:
 1:  rts
 
 /* ---------- trinnet ---------- */
-.section ".text.shtick", "ax", @progbits
-shot_tick:
+.section ".text.g.skud.shtick", "ax", @progbits
+shots_go:
     lda #0
     sta tick_at
 1:  lda tick_at
-    jsr load_shot
-    lda sv+S_MOV
+    jsr slot_x
+    lda shots+S_MOV,x
     bne 2f
-    sta sv+S_SHOWN
-    beq 4f
+    sta shots+S_SHOWN,x
+    beq next_slot
 2:  sta fx_live         /* fx.c skal tegne */
+    lda tick_at
+    jsr load_shot
     lda sv+S_SHOWN
     cmp #5
     beq 3f
@@ -782,6 +795,7 @@ shot_tick:
     sta call_at+1
     jsr call_it
 4:  jsr store_shot
+next_slot:
     inc tick_at
     lda tick_at
     cmp #NSHOTS
@@ -797,7 +811,7 @@ call_it:
 call_at: .word 0
 
 /* ---------- det, der saetter sig i jorden ---------- */
-.section ".text.shplant", "ax", @progbits
+.section ".text.g.skud.shplant", "ax", @progbits
 /* A = billede: tegnes ved (LFX, LFY), naar trinnets stempler skylles
  * (pc plant: queue(.., DRAW)) */
 .globl plant
