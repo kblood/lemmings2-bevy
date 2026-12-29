@@ -366,6 +366,8 @@ cargo run --release -p l2-sim --example spil-loes -- c64/build/spil 60 21 22   #
 python3 c64/test/loesninger.py 21 22             # samme løsninger, trin for trin mod kernen
 python3 c64/test/spil.py --jobs 4 21 22          # gennem menuerne, klik, resultat, medalje, gemt fil
 python3 c64/test/lang.py --runder 30 --jobs 2    # på må og få: baneskift, genstart, gem og hent
+python3 c64/test/afvist.py                       # et klik, kernen afviser, koster ingen evne
+python3 c64/test/styring.py 11                   # sigte, taster, kant og pause, målt ved 1 MHz
 ```
 
 En evne, der sender figuren i luften, skal kalde `keep_ptr` (`tribe.s`) ved indgangen: den
@@ -447,16 +449,16 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 14407 | **3768**, heraf 256 til stak |
-| kernen, `$5000`–`$7649` | `.kern` | 8365 | **1437**, til den når effekternes variable |
+| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 15363 | **2812**, heraf 256 til stak |
+| kernen, `$5000`–`$7649` | `.kern` | 8569 | **1233**, til den når effekternes variable |
 | effekterne, `$5D9E`–`$77FF` | `.fxov`, `.fxvars` | 6060 + 694 | 3486 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 10511 | 3825 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 5138 | 1262 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 10306 | 4030 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 4871 | 1529 |
 | indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 1017 | 24 + 7 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
-| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 1024 | 3072 |
-| `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | `.afterA`, `.afterB` | 192 + 186 | 0 |
+| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 1024 | 2944 (de sidste 128 er rammens sprites) |
+| `$BFC0`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | `.afterA`, `.afterB` | 64 + 186 | 0 (`$BF40` er rammens sprites) |
 
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
 
@@ -595,6 +597,9 @@ snit og (største), uden ventetid:
 **Ventetiden** på strålen (før ca. 10.000 pr. billede) er væk: skærmen skifter i afbrydelsen ved linje
 251 (`flip` i `irq.s`), og tegningen venter kun, hvis det forrige billede ikke er vist endnu, eller når
 udsnittet er flyttet, for farve-RAM er fælles for de to skærme.
+
+Vent aldrig på, at `$D012` netop er 251: afbrydelsen står på den linje og tager flere, så løkken kan
+køre for evigt. Vent på kanten i stedet (`outside` i `front.c`).
 
 Sådan er det blevet hurtigere:
 
