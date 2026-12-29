@@ -6,6 +6,8 @@ use std::f32::consts::TAU;
 
 const LONG: usize = 6144;
 const SIZE: usize = 16384;
+/// Den højeste tone, SID'ens frekvensregister kan give på PAL.
+const HIGHEST: f64 = 3848.0;
 
 /// Amplituden ved hver frekvens (k / SIZE svingninger pr. sample).
 pub fn spectrum(s: &[f32], size: usize) -> Vec<f32> {
@@ -84,8 +86,26 @@ fn chord(s: &[f32], per: f64) -> Vec<f64> {
     let more: f32 = peaks.iter().filter(|p| notes.iter().any(|&n| fits(p.0, n))).map(|p| p.1 * p.1).sum::<f32>() / all;
     let root = |n: f64| peaks.iter().filter(|p| (p.0 - n / per).abs() < slack + 0.01 / per).map(|p| p.1).fold(0.0, f32::max);
     let hollow = root(1.0) < 0.2 && root(2.0) < 0.2;
-    if !(2..=3).contains(&notes.len()) || notes[notes.len() - 1] > 2.1 * notes[0] || more < 0.9 || !(hollow || more > one + 0.1) { return vec![]; }
+    // under omkring 120 Hz er det en stortromme, der falder, og ikke en akkord
+    if !(2..=3).contains(&notes.len()) || notes[0] < 0.0073 || notes[notes.len() - 1] > 2.1 * notes[0] || more < 0.9 || !(hollow || more > one + 0.1) { return vec![]; }
     notes
+}
+
+/// Én tones frekvens, rettet efter spektret (`f`: selvkorrelationens bud, som
+/// et skarpt anslag kan trække op mod en tone skævt, eller, når der er susen
+/// med, en oktav ned).
+fn tuned(s: &[f32], f: f64) -> f64 {
+    let a = spectrum(s, SIZE);
+    // den kraftigste top inden for 7 % af `at`
+    let peak = |at: f64| {
+        let k = |f: f64| ((f * SIZE as f64) as usize).clamp(1, a.len() - 1);
+        (k(at * 0.93)..=k(at * 1.07)).max_by(|&x, &y| a[x].total_cmp(&a[y])).map(|k| (fine(&a, k) / SIZE as f64, a[k])).unwrap()
+    };
+    let top = a[1..].iter().cloned().fold(0.0, f32::max);
+    let (one, two) = (peak(f), peak(2.0 * f));
+    if one.1 > 0.9 * top { return if (one.0 / f - 1.0).abs() > 0.01 { one.0 } else { f }; }
+    if two.1 > 0.9 * top && one.1 < 0.05 * top && peak(3.0 * f).1 < 0.15 * top { return two.0; }
+    f
 }
 
 /// Den af SID'ens bølgeformer, der ligner én svingning mest.
@@ -129,9 +149,13 @@ impl Instrument {
         let body = if round > 64 { data[from..].repeat(8192 / round + 1) } else { data.clone() };
         let (per, unclear) = pitch(&body);
         // en akkord ses på hele samplet: gentagelsens sømme giver falske toner
-        let mut notes = if (0.05..0.6).contains(&unclear) { chord(&data, pitch(&data).0) } else { vec![] };
-        if notes.is_empty() && unclear < 0.33 && per * 5.0 < data.len() as f64 { notes = vec![1.0 / per]; }
-        let wave = notes.first().map_or(Wave::Noise, |f| shape(&body, 1.0 / f));
+        let mut notes = if (0.0..0.6).contains(&unclear) { chord(&data, pitch(&data).0) } else { vec![] };
+        let mut wave = notes.first().map_or(Wave::Noise, |f| shape(&body, 1.0 / f));
+        if notes.is_empty() && unclear < 0.33 && per * 5.0 < data.len() as f64 {
+            let f = tuned(&body, 1.0 / per);
+            wave = shape(&body, if f * per > 1.5 { 1.0 / f } else { per });
+            notes = vec![f];
+        }
         Instrument { notes, wave, unclear, data, from }
     }
 
@@ -153,7 +177,9 @@ impl Instrument {
     /// Tonehøjde og bølgeform i det `picture`te billede efter anslaget.
     pub fn tone(&self, at: usize, rate: f64, picture: usize) -> (f64, Wave) {
         if !self.notes.is_empty() {
-            return (rate * self.notes[picture % self.notes.len()], self.wave);
+            let mut hz = rate * self.notes[picture % self.notes.len()];
+            while hz > HIGHEST { hz /= 2.0; }
+            return (hz, self.wave);
         }
         let p = self.piece(at, ((rate * 0.05) as usize).clamp(256, 1024));
         if p.len() < 32 { return ((rate / 16.0).min(3900.0), Wave::Noise); }
@@ -172,5 +198,33 @@ impl Instrument {
         // hvid støj ved R samples/s har tyngdepunkt R/4, og SID'en trækker 16 tal pr. svingning
         let middle = a.iter().enumerate().map(|(k, v)| hz(k as f64) * *v as f64).sum::<f64>() / a.iter().sum::<f32>().max(1e-9) as f64;
         ((middle / 4.0).clamp(60.0, 3900.0), Wave::Noise)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Toner (svingninger pr. sample, styrke), der klinger ud over `fade` samples.
+    fn sound(len: usize, fade: f32, tones: &[(f32, f32)]) -> Vec<f32> {
+        (0..len).map(|i| tones.iter().map(|(f, a)| a * (TAU * f * i as f32).sin()).sum::<f32>() * (-(i as f32) / fade).exp()).collect()
+    }
+
+    #[test]
+    fn a_sharp_attack_does_not_move_the_tone() {
+        let mut s = sound(2562, 1500.0, &[(0.0246, 0.4)]);
+        for (s, a) in s.iter_mut().zip(sound(300, 100.0, &[(0.0553, 0.6), (0.0797, 0.6)])) { *s += a; }
+        let v = Instrument::new(s, 2562);
+        assert!(v.notes.len() == 1 && (v.notes[0] / 0.0246 - 1.0).abs() < 0.01, "{:?}", v.notes);
+    }
+
+    #[test]
+    fn a_chord_is_its_notes_and_a_kick_is_none() {
+        let v = Instrument::new(sound(6000, 9000.0, &[(0.0159, 0.3), (0.0212, 0.3), (0.0267, 0.3)]), 6000);
+        assert_eq!(v.notes.len(), 3, "{:?}", v.notes);
+        let mut turn = 0.0;
+        let kick: Vec<f32> = (0..4000).map(|i| { turn += 0.0045 + 0.004 * (-i as f32 / 600.0).exp(); (TAU * turn).sin() * (-i as f32 / 900.0).exp() }).collect();
+        let v = Instrument::new(kick, 4000);
+        assert!(v.notes.len() < 2, "{:?}", v.notes);
     }
 }
