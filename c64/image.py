@@ -3,13 +3,14 @@
 
   0         den valgte bane (build/reu<N>.reu), maerket med sit nummer
   $080000   titel- og slutmelodien (build/music.bin)
+  $0C0000   oevebanernes figurbilleder (build/oeve.bin)
   $100000   skaermbillederne (build/front.bin)
   $500000   stammernes melodier 11 og 12 (build/tunes.bin)
   $5F0000   fremgangen (build/lemmings2.sav, hvis den findes)
   $B00000   stammernes melodier 1-5, og $B80000: 6-10
   $C00000   introen med de faste farver (build/intro.bin), kun med --intro
 
-  image.py BANE(0-119) UD [--intro]      lav billedet (--intro: spil introen foerst og
+  image.py BANE(0-123) UD [--intro]      lav billedet (--intro: spil introen foerst og
                                          aabn hovedmenuen)
   image.py --start UD [--bane N] [--intro]
       det lille billede til spillet med datamappen (vice.sh, som startprogrammet):
@@ -40,6 +41,8 @@ def image(level, chosen=True, intro=False):
 
     put(0, build / f"reu{level}.reu")
     put(MUSIC, build / "music.bin")
+    if level >= pack.LEVELS:
+        put(pack.OEVE, build / "oeve.bin")
     put(FRONT, build / "front.bin")
     tunes = build / "tunes.bin"
     if not tunes.exists():

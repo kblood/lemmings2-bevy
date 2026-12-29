@@ -4,6 +4,8 @@
 .include "layout.inc"
 .include "tribe.inc"
 
+.section ".ovl.init", "a", @progbits
+    .word hold_clock
 .section ".ovl.tick", "a", @progbits
     .word hold_clock
 

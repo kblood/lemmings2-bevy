@@ -42,6 +42,11 @@ void unpack(const u8 *src);
 #define PAK_INTRO 0x4040000ul
 #define PAK_TUNES 0x4840000ul
 #define TUNE_SLOT 0x18000ul
+/* oevebanerne er kommet til sidst, saa det andet ligger, hvor det altid har ligget */
+#define PAK_OEVE 0x4960000ul
+#define PAK_PRACTICE 0x4a00000ul
+#define OEVE_REU 0xC0000ul
+#define OEVE_BYTES 0x40000ul
 
 static u8 by;
 static u8 speed;                /* $D031, som den var */
@@ -126,12 +131,15 @@ static u8 pak_group(u16 group)
         P8(0xD031) = speed;
         return LOAD_MISSING;
     }
-    if (group < LEVELS) {
+    if (group < LEVELS + 4) {
         at = group * LEVEL_BYTES; reu = 0; len = LEVEL_BYTES;
+        if (group >= LEVELS) at += PAK_PRACTICE - PAK_MUSIC;
     } else if (group == G_MUSIC) {
         at = PAK_MUSIC; reu = 0x80000ul; len = 0x20000ul;
     } else if (group == G_ENDING) {
         at = PAK_MUSIC + 0x20000ul; reu = 0xA0000ul; len = 0x20000ul;
+    } else if (group == G_OEVE) {
+        at = PAK_OEVE; reu = OEVE_REU; len = OEVE_BYTES;
     } else if (group < G_FRONT) {
         i = (u8)(group - G_TUNE);
         at = PAK_TUNES + i * TUNE_SLOT;
@@ -296,7 +304,12 @@ uint8_t load_level(uint8_t level)
     static u8 b[4];
     u8 r = load_group(level);
     if (r == LOAD_FAILED) return 0;
-    load_tune((u8)(level / 10));
+    if (level >= LEVELS) {
+        static const u8 tribes[4] = { 10, 6, 4, 8 };
+        load_tune(tribes[level - LEVELS]);
+        /* bit 15: figurbillederne er hentet */
+        if (!(loaded_tunes & 0x8000) && load_group(G_OEVE) != LOAD_FAILED) loaded_tunes |= 0x8000;
+    } else load_tune((u8)(level / 10));
     if (r == LOAD_OK) return 1;
     /* uden filer: det, der ligger i REU'en (proeverne, image.py), medmindre
        den er maerket som en anden bane */
