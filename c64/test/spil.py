@@ -406,9 +406,11 @@ class Spil(Vice):
         """To klik paa NUKE inden for to sekunder; derfor uden warp."""
         self.point(304, 170, 4)
         self.warp(False)
-        for _ in range(2):
-            self.click()
-        self.wait_frames(5)
+        for _ in range(6):
+            # et enkelt xdotool: at starte det to gange kan tage mere end de to sekunder
+            self.x("mousedown", 1, "sleep", 0.1, "mouseup", 1, "sleep", 0.2, "mousedown", 1, "sleep", 0.1, "mouseup", 1)
+            if self.until(lambda: not self.playing(), 50, 1.5):
+                break
         self.warp(True)
 
     def finish(self, last, over, seconds=400):
