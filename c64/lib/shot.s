@@ -744,6 +744,7 @@ fly_turn:
 
 /* ---------- trinnet ---------- */
 .section ".text.shtick", "ax", @progbits
+.weak s_how
 shot_tick:
     lda #0
     sta tick_at
@@ -753,7 +754,14 @@ shot_tick:
     bne 2f
     sta sv+S_SHOWN
     beq 4f
-2:  sta fx_live         /* fx.c skal tegne */
+2:  ldx #>s_how             /* superlemmens stadie er dens posts bevaegelse */
+    beq 5f
+    ldx sv+S_TYPE
+    cpx #5
+    bne 5f
+    lda s_how
+    sta sv+S_MOV
+5:  sta fx_live         /* fx.c skal tegne */
     lda sv+S_SHOWN
     cmp #5
     beq 3f

@@ -289,12 +289,18 @@ launch:
     lda #0x91
     sta reu_cmd
     jsr reu_transfer
-    lda reach
-    lsr
-    lsr
-    clc
-    adc #<0x401c
+    /* (langt over eller under er tallet negativt, og pc'en slaar op i $7fxx) */
     ldx #>0x401c
+    lda reach
+    bpl 3f
+    ldx #>(0x401c + 0x3f00)
+3:  lsr
+    lsr
+    cpx #>0x401c
+    beq 3f
+    ora #0xc0
+3:  clc
+    adc #<0x401c
     bcc 4f
     inx
 4:  ldy #1
