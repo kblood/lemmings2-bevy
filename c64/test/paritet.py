@@ -47,7 +47,10 @@ def build():
     # samme kilder som sidst: samme prg (build.sh skriver build/ovl/map igen)
     parts = [p for d in ("asm", "common", "lib", "skills", "tribes", "ovl") for p in (C64 / d).rglob("*") if p.is_file()]
     parts += [C64 / p for p in ("ovl.py", "link.ld", "test/paritet.c")]
-    digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(parts))).hexdigest()
+    digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(parts)))
+    # det, ovl.py selv laeser af miljoeet, giver en anden prg af de samme kilder
+    digest.update(f"{MOS} {os.environ.get('OVL_PAGE_ALL')}".encode())
+    digest = digest.hexdigest()
     stamp = BUILD / "kilder"
     ovl = C64 / "build/ovl/map"
     if stamp.exists() and ovl.exists() and (BUILD / "paritet.prg.elf").exists() \
@@ -177,15 +180,15 @@ def run(level, passes, script_file):
         lines_t.append(f"  viftens styrke afviger foerst i trin {wind}: pc {theirs[wind]} c64 {out[0x90000 + wind]}")
     said, bad = sound_diff(out, d, passes)
     if os.environ.get("LYDE"):
-        lines_t.append(said)
+        lines.append(said)
     if bad:
         lines_t.append(f"  lydene afviger i {len(bad)} trin: " + "; ".join(bad[:8]))
     if os.environ.get("CYKLUS"):
         # en koersel til uden hash: den regner spillet ikke
         timed = vice(d, image, passes, script, 0xFFFF, nohash=True)
         spent = sorted(struct.unpack_from(f"<{passes}I", timed, 0xC0000))
-        lines_t.append(f"  cyklusser pr. trin: snit {sum(spent) // passes}, median {spent[passes // 2]}, stoerste {spent[-1]}")
-    if first is None and (ground or bad or wind is not None):
+        lines.append(f"  cyklusser pr. trin: snit {sum(spent) // passes}, median {spent[passes // 2]}, stoerste {spent[-1]}")
+    if first is None and lines_t:
         return False, "\n".join([f"{head}: sporet stemmer i {passes} trin"] + lines_t + lines)
     if first is None:
         _, _, saved, over = pc[-1].split()[1:]
