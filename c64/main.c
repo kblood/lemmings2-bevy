@@ -70,10 +70,15 @@ static u8 reu_ok(void)
 
 /* C64 Ultimate kan koere hurtigere end 1 MHz, naar "Turbo Control" staar
    paa "C64U Turbo Registers". Paa andre maskiner sker der ingenting.
-   Under indlaesning koeres der 1 MHz: uci.c taeller sin ventetid. */
+   Under indlaesning koeres der 1 MHz: uci.c taeller sin ventetid.
+   MiSTer ("Turbo mode: C128") og Ultimate 64 ("TurboEnable Bit") har C128'erens
+   bit 0 i $D030. Efter et 0 laeses dér $FE; en almindelig C64 giver $FF, og en
+   rigtig C128 $FC: dér ville 2 MHz oedelaegge billedet, saa den roeres ikke. */
 static void turbo(u8 on)
 {
     P8(0xD031) = on ? 15 : 0;
+    P8(0xD030) = 0;
+    if (on && P8(0xD030) == 0xFE) P8(0xD030) = 1;
 }
 
 /* ---------- musik ---------- */

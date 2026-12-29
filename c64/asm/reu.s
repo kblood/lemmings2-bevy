@@ -72,6 +72,7 @@ reu_transfer_ram:
     sta 0x01
     lda 0xFF00
     sta 0xFF00
+    nop                 /* MiSTer med turbo: DMA'en begynder op til 3 cyklusser senere */
     stx 0x01
     plp
     rts
