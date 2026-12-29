@@ -207,6 +207,8 @@ chain:	lda #<head
 	sta entry
 	bcc 1f
 	inc entry+1
+	bne 1f
+	inc entry+2
 1:	lda head+6
 	ldx head+7
 	jsr fetch

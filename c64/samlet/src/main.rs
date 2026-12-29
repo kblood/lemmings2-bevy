@@ -3,7 +3,7 @@
 //! programmet, en tom diskette til fremgangen og en `.mgl`, der starter det hele.
 //!
 //!     cargo run --release -- [UD] [--data ../build]     (UD: ../build/mister)
-//!     cargo run --release -- --tjek    prøv udpakkeren i billedet på alle baner
+//!     cargo run --release -- --tjek    kun prøven af udpakkeren på alle baner
 //!
 //! Alt tages fra `build/l2data` (pack.py), `l2c64.prg` og `expand.bin`
 //! (build.sh). Musik, skærmbilleder og intro ligger udpakket på deres pladser;
@@ -27,8 +27,13 @@ const FIRST: usize = STORE + 0xe00;
 /// Programmets egne pladser i REU'en (LAGRING.md): prøvernes tabel på $5B0000,
 /// buffer, udskiftet kode, fremgang og farveram.
 const OWN: std::ops::Range<usize> = 0x5b_0000..0x60_0000;
-/// Introens egne farver kræver paletskift, som disse maskiner ikke har.
-const OWN_COLOURS: usize = 0x302;
+/// Billedsættene til egne farver (introen og andre film: gruppe $300 og op, +2)
+/// kræver paletskift, som disse maskiner ikke har.
+fn own_colours(group: usize) -> bool {
+    group >= 0x300 && group & 7 == 2
+}
+/// Stammernes baner.
+const LEVELS: usize = 120;
 /// Nummeret på det første fælles billede.
 const SHARED: usize = 128;
 
@@ -94,7 +99,7 @@ fn unpack_file(f: &[u8], out: &mut [u8]) -> Option<(usize, usize)> {
 }
 
 /// Det, flest af stammens baner har på hvert sted.
-fn common(levels: &[Vec<u8>]) -> Vec<u8> {
+fn common(levels: &[&[u8]]) -> Vec<u8> {
     (0..LEVEL)
         .map(|i| {
             let mut best = (0, 0);
@@ -189,7 +194,7 @@ fn build(data: &Path) -> Result<Vec<u8>> {
     let mut used = vec![0..LEVEL, OWN, STORE..FIRST];
     // (gruppe, sted, data): deler plads med noget, der allerede ligger der
     let mut shared: Vec<(usize, usize, Vec<u8>)> = Vec::new();
-    for group in (0x100..0x1000).filter(|&g| g != OWN_COLOURS) {
+    for group in (0x100..0x1000).filter(|&g| !own_colours(g)) {
         let mut alone = vec![0u8; SIZE];
         let Some(r) = unpack_group(&folder, group, &mut alone)? else { continue };
         if [0..LEVEL, OWN, STORE..FIRST].iter().any(|u| u.start < r.end && u.end > r.start) {
@@ -220,24 +225,23 @@ fn build(data: &Path) -> Result<Vec<u8>> {
             levels.push((n, l));
         }
     }
-    let tribes: Vec<Vec<(usize, Vec<u8>)>> = {
-        let mut t: Vec<Vec<(usize, Vec<u8>)>> = Vec::new();
-        for l in levels {
-            match t.last_mut() {
-                Some(last) if last[0].0 / 10 == l.0 / 10 => last.push(l),
-                _ => t.push(vec![l]),
-            }
-        }
-        t
-    };
+    // øvebanerne (efter de 120) hører til hver sin stamme
+    let practice = levels.split_off(levels.iter().position(|l| l.0 >= LEVELS).unwrap_or(levels.len()));
+    let tribes: Vec<&[(usize, Vec<u8>)]> = levels.chunk_by(|a, b| a.0 / 10 == b.0 / 10).collect();
     // hver stamme: det fælles billede, så banerne; alt pakkes ud igen og sammenlignes
-    let bases = parallel(&tribes, |t| common(&t.iter().map(|l| l.1.clone()).collect::<Vec<_>>()));
+    let bases = parallel(&tribes, |t| common(&t.iter().map(|l| &l.1[..]).collect::<Vec<_>>()));
     // det fælles billede lægges oven i det, der tilfældigvis ligger der: intet må springes over
     let anything: Vec<Vec<u8>> = bases.iter().map(|b| b.iter().map(|x| !x).collect()).collect();
     let mut jobs: Vec<Job> = Vec::new();
     for (i, t) in tribes.iter().enumerate() {
         jobs.push((SHARED + 1 + i, 0, &bases[i], &anything[i]));
         jobs.extend(t.iter().map(|l| (l.0, SHARED + 1 + i, &l.1[..], &bases[i][..])));
+    }
+    for (n, l) in &practice {
+        let different = |b: &Vec<u8>| b.iter().zip(l).filter(|(x, y)| x != y).count();
+        if let Some(i) = (0..bases.len()).min_by_key(|&i| different(&bases[i])) {
+            jobs.push((*n, SHARED + 1 + i, l, &bases[i]));
+        }
     }
     let nothing: Vec<Vec<u8>> = shared.iter().map(|g| g.2.iter().map(|x| !x).collect()).collect();
     let mut all: Vec<(&[u8], &[u8])> = jobs.iter().map(|j| (j.2, j.3)).collect();
@@ -246,7 +250,7 @@ fn build(data: &Path) -> Result<Vec<u8>> {
     image[STORE..STORE + 4].copy_from_slice(b"L2PK");
     image[CODE..CODE + code.len()].copy_from_slice(&code);
     // hurtigst muligt at pakke ud inden for pladsen
-    for (time, cache) in [(14, true), (14, false), (8, false), (3, false)] {
+    for (time, cache) in [(14, true), (8, true), (5, true), (14, false), (8, false), (3, false)] {
         let packed = parallel(&all, |&(data, base)| {
             let pieces = pak::pack(data, base, time);
             let mut out = base.to_vec();
@@ -332,7 +336,7 @@ fn check(data: &Path, out: &Path) -> Result<()> {
     let folder = data.join("l2data");
     let mut m = check::Machine::new(image);
     let (mut count, mut slowest, mut sum) = (0, 0, 0);
-    for n in (0..SHARED).chain((0..SHARED).rev().step_by(7)).chain((0x100..0x1000).filter(|&g| g != OWN_COLOURS)) {
+    for n in (0..SHARED).chain((0..SHARED).rev().step_by(7)).chain((0x100..0x1000).filter(|&g| !own_colours(g))) {
         let mut want = if n < SHARED { vec![0u8; LEVEL] } else { vec![0u8; SIZE] };
         let range = unpack_group(&folder, n, &mut want)?;
         if n >= SHARED && range.is_none() {
@@ -392,7 +396,8 @@ fn run() -> Result<()> {
     } else {
         write(&save, &disk::empty("LEMMINGS 2", "L2"))?;
     }
-    write(&out.join("_Computer/Lemmings 2.mgl"), MGL.as_bytes())
+    write(&out.join("_Computer/Lemmings 2.mgl"), MGL.as_bytes())?;
+    check(&data, &out)
 }
 
 fn main() {
