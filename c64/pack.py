@@ -19,6 +19,7 @@ og del, hex) og ligger i undermappen GG (gruppen / 8). Hver fil er:
       %10llllll lo hi  kopier l+4 byte fra (hi,lo) byte bagud
       %110lllll ll lo hi   det samme, laengden er (lllll ll)+4
       %111lllll ll bb  (lllll ll)+1 gange byten bb
+    2 byte    "L2": uden dem er filen ikke hel (load.c: whole)
 
 En fil fylder hoejst 12 KB, skriver aldrig over en 512 KB-graense i REU'en og
 kopierer kun fra sit eget.
@@ -59,7 +60,7 @@ def pack_part(data, start, stop):
     lit = bytearray()
     table = {}
     i = start
-    room = LIMIT - 4 - 1        # hoved og slutbyte
+    room = LIMIT - 4 - 3        # hoved, slutbyte og "L2"
 
     def flush():
         while lit:
@@ -114,7 +115,7 @@ def pack_part(data, start, stop):
             chain.append(p)
         i += n
     flush()
-    out.append(0)
+    out += b"\0L2"
     return out, i
 
 
@@ -165,7 +166,7 @@ def unpack(files, reu):
                 for k in range(n):
                     reu[d + k] = reu[d - off + k]
                 d += n
-        assert i == len(f) and len(f) - 2 <= LIMIT and first // BANK == (d - 1) // BANK, name
+        assert f[i:] == b"L2" and len(f) - 2 <= LIMIT and first // BANK == (d - 1) // BANK, name
 
 
 def read(name, hint):
@@ -184,6 +185,7 @@ def jobs():
             sys.exit(f"reu{n}.reu: ingen grafik, koer c64-gfx")
         image[0x7F040] = 0                  # spilleren spiller selv: ingen autoplay
         image[0x7F100:0x7F164] = bytes(100)  # og ingen loesningsplan
+        image[0x7F056:0x7F058] = bytes([0xB6, n])   # load.c ser efter, at det er den rigtige bane
         yield n, 0, bytes(image)
     music = read("music.bin", "MUSIK.md")
     # titelmelodien ved start, slutmelodien (anden halvdel) foerst naar den skal bruges
@@ -237,7 +239,14 @@ def write_pak(groups):
                 at = PAK_INTRO + (int.from_bytes(intro[8 + i * 8:11 + i * 8], "little") if i else 0)
             pak.seek(at)
             pak.write(data)
-        return pak.seek(0, 2)
+        # en afbrudt kopi opdages ved start (start.c: pak_whole): laengden staar i den
+        # foerste bane, og derefter kommer "L2OK"
+        end = (pak.seek(0, 2) + 255) & ~255
+        pak.seek(end)
+        pak.write(b"L2OK".ljust(256, b"\0"))
+        pak.seek(0x7F058)
+        pak.write(end.to_bytes(4, "little"))
+        return end + 256
 
 
 def main():
