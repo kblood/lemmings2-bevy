@@ -122,3 +122,18 @@ Tiderne er mit eget arbejde (skøn) uden ventetid på prøver på maskinen.
 | 5 | Sprite-lag | springes over | – |
 
 Trin 1-4 skal alle prøves på den rigtige maskine, og det kræver brugerens lov.
+
+## Banernes farver (C64'ens faste 16)
+
+Nærmeste C64-farve pr. punkt gjorde mørke nuancer til sort og mørkeblå bunde til blå eller grå
+(Shadow: sort terræn på blå bund). Derfor har Cavelem, Egyptian, Highland, Outdoor, Polar,
+Shadow, Space og Sports nu en tabel i `crates/l2-sim/examples/common/c64_farver.rs`: hver af
+stammens 16 farver får en valgt C64-farve, bunden er sort (Sports: blå), og de to punkter, der
+bliver til ét, blandes ikke. Classic, Beach, Circus og Medieval regnes om som før.
+Lemmingernes dragt er lyseblå i alle stammer, og panelets ikoner har ikke længere lilla dragter.
+Farverne er valgt efter prøvebilleder på pc'en og i VICE, ikke prøvet på en rigtig maskine.
+
+`c64-gfx -- --png <mappe>` skriver både `gfx<bane>.png` (C64) og `pc<bane>.png` (pc'ens farver).
+
+Statuslinjen viser hele evnenavnet (højst 13 tegn): navnene ligger 14 byte hver efter
+banehovedet (REU `$30020`), og `view.c` henter kun det valgte.

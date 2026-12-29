@@ -24,6 +24,7 @@ typedef uint32_t u32;
 #define VIEW_COLS 40
 #define VIEW_ROWS 20
 #define TEXT_COLS 32        /* panellinjen; knapperne staar til hoejre */
+#define NAME_COLS 13        /* det laengste evnenavn: FLAME THROWER */
 
 #define R_HEADER 0x30000ul
 #define R_PANEL_BITMAP 0x30400ul
@@ -53,8 +54,9 @@ static struct {
     u8 cols, rows, bg, brick, mc1, colour, mc2, spare;
     u8 skills[8], counts[8];
     u8 xmin, xmax, ymin, ymax;      /* scrollgraenser i celler */
-    char names[8][10];
 } head;
+/* evnenavnene ligger efter hovedet i REU'en, 14 byte hver (c64-gfx.rs) */
+#define R_NAMES (R_HEADER + 32)
 /* billedtabellens post for den sidst tegnede tilstand: {foerste (u16), antal,
    foerste vendt mod venstre} */
 static u8 anim[4], anim_state;
@@ -121,6 +123,15 @@ static void number(u8 col, u8 row, u8 n, u8 digits)
     }
 }
 
+/* antal lemminger: to cifre, tre fra 100 */
+static void count(u8 col, u8 n)
+{
+    if (n < 100) {
+        glyph(col, 20, ' ');
+        number((u8)(col + 1), 20, n, 2);
+    } else number(col, 20, n, 3);
+}
+
 static u8 slot_of(u8 skill)
 {
     u8 i;
@@ -147,16 +158,18 @@ void view_panel(u8 selected, u8 say)
     if (fresh) {
         for (i = 0; i < TEXT_COLS; ++i) glyph(i, 20, ' ');
         if (say == SAY_PAUSE) word(14, 20, "PAUSE", 5);
-        else if (say == SAY_NUKE) word(11, 20, "TRYK IGEN: GIV OP", 17);
+        else if (say == SAY_NUKE) word(14, 20, "TRYK IGEN: GIV OP", 17);
         else if (say == SAY_FAN) word(14, 20, "VIFTE", 5);
         else {
-            word(11, 20, "UDE", 3);
-            word(19, 20, "IND", 3);
+            word(14, 20, "UDE", 3);
+            word(21, 20, "IND", 3);
         }
         if (say != SAY_NUKE) glyph(29, 20, ':');
     }
     if (fresh || slot != was[0]) {
-        for (i = 0; i < 10; ++i) glyph(i, 20, slot < 8 ? head.names[slot][i] : ' ');
+        static char name[NAME_COLS];
+        if (slot < 8) fetch((u16)name, R_NAMES + (u16)slot * 14, NAME_COLS);
+        for (i = 0; i < NAME_COLS; ++i) glyph(i, 20, slot < 8 ? name[i] : ' ');
         for (i = 0; i < 32; ++i) {
             u8 bar = (slot < 8 && (i >> 2) == slot) ? 0xff : 0;
             P8(bitmap_at[0] + 20 * 320 + (u16)i * 8 + 7) = bar;
@@ -167,8 +180,8 @@ void view_panel(u8 selected, u8 say)
     fresh = 0;
     if (say == SAY_NUKE) return;
     if (say == SAY_NOTHING) {
-        number(15, 20, now[1], 3);
-        number(23, 20, now[2], 3);
+        count(17, now[1]);
+        count(24, now[2]);
     }
     glyph(28, 20, (char)('0' + now[3] % 10));
     number(30, 20, now[4], 2);
