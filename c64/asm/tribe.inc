@@ -67,6 +67,7 @@
 /* mouse_keys */
 .equ MOUSE_LEFT, 1           /* venstre knap holdes */
 .equ MOUSE_FAN, 2            /* viften er valgt paa panelet */
+.equ MOUSE_TAKEN, 4          /* trykket ramte en figur og naar ikke videre */
 
 /* Masker (queue_stamp), numre som i pc'ens dig(..) */
 .equ MASK_SCOOPER, 1

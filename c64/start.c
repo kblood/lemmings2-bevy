@@ -192,6 +192,7 @@ static u8 view_start(void)
     /* rammen paa panelet: sprite 2 (stregerne) og 3, i dobbelt stoerrelse */
     P8(0xD029) = start[2];
     P8(0xD02A) = start[3];
+    P8(0xD005) = 0; P8(0xD007) = 0;     /* skjult, til view_panel saetter den */
     for (i = 0; i < 2; ++i) {
         P8(screen_at[i] + 0x3fa) = 0xFD;
         P8(screen_at[i] + 0x3fb) = 0xFE;
