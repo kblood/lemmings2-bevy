@@ -60,7 +60,7 @@ tribe_init:
     dex
     dex
     bpl 8b
-    ldx #6
+    ldx #8
 7:  lda #<no_hook
     sta hook_pre,x
     lda #>no_hook
@@ -198,7 +198,7 @@ tables:
     jsr apply_list
     lda tribe
     bne 4f
-    rts
+    jmp load_overlay         /* Classic: kun common/anim.s */
 4:  lda #<tribe_states
     ldx #>tribe_states
     jsr apply_list
@@ -259,8 +259,11 @@ load_overlay:
     lda ovl_header+4
     cmp tribe
     beq 3f
-2:  lda #MISSING_OVERLAY
+2:  lda tribe                /* Classic klarer sig uden */
+    beq 9f
+    lda #MISSING_OVERLAY
     jmp missing
+9:  rts
 /* de tre dele ligger efter hinanden i REU'en, laengderne fra hovedets byte 10 */
 3:  lda #<(REU_OVERLAY+16)
     sta reu_addr
@@ -817,6 +820,10 @@ call_pre:
     jmp (hook_pre)
 call_draw:
     jmp (hook_draw)
+/* view.c: efter udsnittet, foer figurerne (common/anim.s) */
+.globl call_view, call_draw
+call_view:
+    jmp (hook_view)
 .globl call_leave
 call_leave:
     jmp (hook_leave)
@@ -1221,6 +1228,12 @@ hook_draw: .space 2
 hook_catch: .space 2
 /* hook_leave: en ny tilstand (walk.s load_anim; pc leave) */
 hook_leave: .space 2
+hook_view: .space 2          /* skal staa lige efter hook_leave (nulstilles sammen) */
+.globl hook_view
+/* view.c: udsnittets sted i celler (8 x 8 punkter) */
+.globl view_cam_x, view_cam_y
+view_cam_x: .space 2
+view_cam_y: .space 2
 .globl enter_hi
 enter_hi: .space NSTATES
 

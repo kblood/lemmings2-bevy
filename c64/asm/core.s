@@ -447,6 +447,7 @@ skip_record:
 /* Som paa pc'en: stemplerne, saa tildelingen (efter alle figurers trin, saa
  * fx en ny blocker ikke vender dem, der staar senere i listen), saa hashen. */
 ticks_done:
+    jsr call_draw               /* Classic: objekternes billedtaellere */
     jsr flush_digs
     jsr give_classic
     lda hash_on

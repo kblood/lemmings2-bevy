@@ -9,14 +9,13 @@ trin for trin, og samme faste jord.
 - Kernen spiller alle banemål (22×84 til 82×24, 1–4 indgange).
 - Classic: `sh c64/build.sh test` 10/10 vundet, `test/m3.sh all` 8/8,
   `test/plan.sh` 10/10, `test/blandet.sh` 10/10 (3000 trin, samme figurer og
-  jord; på bane 7 står ét animationsord i en objektpost stille på C64).
+  jord; det faste animationsord på bane 7 er rettet, se "Objekterne på
+  skærmen", men kun bane 1, 6 og 7 er kørt om siden).
 - `test/stammer.sh` (110 baner, 800 trin, alle evner på skift): 110/110 både
   uden og med `PARITET_MUS=1`.
 
 ## Mangler i spillet
 
-- Objekter (udgange, klapper, fælder) står stille; gynger og kanoner flytter
-  sig i reglerne, men ikke på skærmen.
 - Effekterne tegnes (se "Effekter"), men ikke alle er set på skærmen, og
   intet er prøvet på rigtig maskine.
 - Evnenavne afkortes til 10 tegn ("FLAME THRO").
@@ -123,10 +122,8 @@ Ikke flyttet:
    vind og alt andet, der følger musen. Kernen og paritetsprøven har musen (se
    "Musen"), men ingen kode bruger den endnu.
 4. **Objektanimationens ændring af jorden** (`redraw`, kun i billedudsnittet).
-5. **Spillet selv:** objekterne står stille på skærmen, `HIDDEN` skjuler ikke
-   figuren, menuen vælger kun Classic, og spillet sætter ikke `kmouse_*` eller har
-   en vifteknap. `./build.sh script` åbner alle baner til
-   `test/play.py`. Ingen af stammernes evner eller fælder er set i selve spillet.
+5. **Spillet selv:** `./build.sh script` åbner alle baner til `test/play.py`.
+   Ingen af stammernes evner er afprøvet i selve spillet.
 
 ## Opbygning
 
@@ -296,6 +293,40 @@ git). Kopiér den fra hovedudtjekningen (uden at skrive i den), og lav så
 banebillederne forfra: `cargo run --release -p l2-sim --example c64-reu -- 120`
 og `cargo run --release -p l2-sim --example c64-gfx`. `plan.sh` skriver `reu0-9`
 om uden grafik: kør `c64-gfx` og `build.sh` bagefter.
+
+## Objekterne på skærmen
+
+`common/anim.s` tegner udgange, klapper, fælder, vand, ild, gyngeled,
+kanonløb og katapulter. `view.c` kalder den (`call_view`, krogen `hook_view`),
+når udsnittet er hentet ind i den skjulte skærm og før figurerne. Den kommer med
+i alle stammebaners overlay, og **Classic har fået sit eget overlay** med kun
+den (1,3 KB). Mangler overlayet på en Classic-bane, står objekterne bare stille.
+
+`c64-gfx` (`examples/common/anim.rs`) regner alt ud på forhånd og lægger det
+øverst i lemmingbillederne på REU (hoved på `0x30c00`, højst ca. 15 KB):
+
+- **Celler** (næsten alt): hvert billede er 16 byte bitmap og 2 byte skærm-RAM
+  pr. celle på 16×8 punkter. Farve-RAM vælges én gang pr. tegn ud fra alle
+  billeder og står også i banebilledet, så den aldrig skal skrives igen. Faste
+  sprites bliver liggende oven på.
+- **Sprites, der animeres på stedet** (teleporter, kontakt): tegnet ind i banen
+  pr. billede, som celler.
+- **Sprites, der flytter sig** (gyngeled, kanoner, katapulter): tegnes med
+  `bob_draw` i lemmingernes tre farver (ikke pc'ens).
+
+Billedet står i objektposten (REU `$40000`) eller, for dele, der løber af sig
+selv uden at være linket, som trin modulo antallet af billeder. Pc'en animerer
+én gang før første trin, så tællerne begynder på 1. Klappen åbner fra trin 30.
+I Classic tæller overlayet selv de linkede, løbende deles billedord (listen på
+`0x30e00`, `image.rs`); det var det faste ord på bane 6 og 7.
+
+Pris pr. tegnet billede, målt i VICE med en CIA-timer i startudsnittet:
+Classic bane 1 ca. 6.000 cyklusser, syv stammebaner 26.000–44.000 (et trin er
+ca. 78.800). Ved 1 MHz sakker de baner mere end før.
+
+Ikke med: lunteflammen over en ventende kanon (pc'ens bob `$14`). Vender en
+stillestående del tilbage til billede 0 oven på gravet jord, viser C64'en det
+gravede, hvor pc'en har tegnet feltet.
 
 ## RAM
 

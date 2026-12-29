@@ -3,6 +3,9 @@
 //! REU-kortet. Med `--png <mappe>` skrives ogsaa et proevebillede.
 use l2_data::{gfx::CLEAR, level::Level, program::Program, source::find_folder};
 use l2_sim::{Assets, Input, Sim, terrain::PLANE};
+
+#[path = "common/anim.rs"]
+mod anim;
 use std::sync::Arc;
 
 // Pc'ens tegning af panelet, uden vinduesbiblioteket.
@@ -228,15 +231,12 @@ fn main() {
             let (at, bit) = (y * s.cols + x / 16, 15 - x % 16);
             *v = (0..4).fold(0, |v, p| v | (s.planes.read((p * PLANE + at) as u32) >> bit & 1) << p) as u8;
         }
-        // Luger, udgange og andre faste ting. Sprites staar i banens koordinater.
+        // Luger, udgange og andre faste ting. Sprites staar i banens
+        // koordinater; dem, der flytter sig, tegner C64'en selv (anim.rs).
+        let under = img.clone();
         for sp in s.sprites.iter().filter(|sp| sp.bank == l2_sim::Bank::Style) {
-            let Some(f) = s.a.style.sprites.frame(sp.anim as usize, sp.frame.max(0) as usize) else { continue };
-            let (left, top) = (sp.x as i32 + f.dx as i32, sp.y as i32 + f.dy as i32);
-            for (i, &v) in f.image.px.iter().enumerate() {
-                let (x, y) = (left + (i % f.image.w) as i32, top + (i / f.image.w) as i32);
-                if v != CLEAR && (0..w as i32).contains(&x) && (0..h as i32).contains(&y) {
-                    img[y as usize * w + x as usize] = v;
-                }
+            if !anim::moves(&s, sp) {
+                anim::blit(&s, &mut img, sp.anim as usize, sp.frame as usize, sp.x, sp.y);
             }
         }
         let colours = s.a.style.colours;
@@ -256,6 +256,7 @@ fn main() {
             mc = convert(&px, w, h, Some(bg), Some(lemming.map(usize::from))).0;
         }
         assert!(mc.bitmap.len() <= SCREEN - BITMAP);
+        let anims = anim::build(&s, &under, &img, &mut mc, bg, lemming.map(usize::from), SPRITES_END);
 
         // Panelet: de nederste 40 linjer af pc'ens skaerm; linjen med tekst
         // skriver C64'en selv.
@@ -304,8 +305,12 @@ fn main() {
             reu[at..at + data.len()].copy_from_slice(data);
         }
 
+        // Objekternes billeder ligger oeverst i lemmingernes omraade.
+        reu[anim::HEAD..anim::HEAD + 10].copy_from_slice(&anims.head);
         // Lemmingerne: et vindue paa 24x21 med hjoernet i (x-12, y-18).
         reu[ANIM_TABLE..SPRITES_END].fill(0);
+        let sprites_end = anims.at;
+        reu[anims.at..anims.at + anims.data.len()].copy_from_slice(&anims.data);
         let mut next = 0;
         let mut put = |reu: &mut [u8], state: usize, frames: Vec<[u8; 64]>, left: usize| {
             let at = ANIM_TABLE + state * 4;
@@ -314,7 +319,7 @@ fn main() {
             reu[at + 3] = left as u8;
             for f in frames {
                 let to = SPRITES + next * 64;
-                assert!(to + 64 <= SPRITES_END);
+                assert!(to + 64 <= sprites_end);
                 reu[to..to + 64].copy_from_slice(&f);
                 next += 1;
             }
@@ -345,7 +350,7 @@ fn main() {
             let frames: Vec<_> = anim.frames.iter()
                 .map(|f| sprite(&window(f.w, &f.px, hx + 12, hy + 18)))
                 .collect();
-            if frames.len() * 64 > SPRITES_END - SPRITES - next_frames {
+            if frames.len() * 64 > sprites_end - SPRITES - next_frames {
                 // de andre kommer banens kode ikke i
                 if own.contains(&state) {
                     println!("bane {n}: ikke plads til tilstand {state:#x}");

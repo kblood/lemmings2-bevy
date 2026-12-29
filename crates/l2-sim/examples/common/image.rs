@@ -80,6 +80,7 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     shots(prog, s, &mut reu);
     pour_rules(s, &mut reu);
     part_frames(s, &mut reu);
+    anim_ticks(s, &mut reu);
     swing_tables(s, &mut reu);
     terrain_anim(s, &mut reu);
     header(s, &mut reu);
@@ -349,6 +350,28 @@ fn part_frames(s: &Sim, reu: &mut [u8]) {
         }
         r += s.m.u(r + 2) as u32;
     }
+}
+
+/// De linkede, loebende deles billedord (c64/common/anim.s): Classic har ikke
+/// objects.s til at taelle dem. Antal, saa plads fra OBJECTS og antal billeder.
+fn anim_ticks(s: &Sim, reu: &mut [u8]) {
+    const REU_ANIMTICKS: usize = 0x30e00;
+    let linked: std::collections::BTreeSet<u32> = (0..64).map(|i| s.m.l(LINKS + i * 6)).filter(|&r| r != 0).collect();
+    let mut n = 0;
+    for &r in &linked {
+        for i in 0..s.m.w(r) as u32 {
+            let p = r + 0x16 + i * 8;
+            let g = s.m.u(p + 4);
+            if g == 0x8000 || g & 0x1000 == 0 || n == 8 {
+                continue;
+            }
+            let at = REU_ANIMTICKS + 1 + n * 3;
+            reu[at..at + 2].copy_from_slice(&((p + 6 - OBJECTS) as u16).to_le_bytes());
+            reu[at + 2] = reu[REU_PARTFRAMES + ((p - OBJECTS) / 2) as usize];
+            n += 1;
+        }
+    }
+    reu[REU_ANIMTICKS] = n as u8;
 }
 
 /// Haeldningens regeltabeller (filler, sand, lim: $fe44, $ff44, $10044), hver 64

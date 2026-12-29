@@ -53,7 +53,9 @@ static u8 buf[256];
 static u8 xr[16];
 static int left, top;
 static int gx, gy;          /* det, der tegnes: stedet i banen */
-extern int camx, camy;      /* view.c */
+extern int view_cam_x, view_cam_y;  /* asm/tribe.s, saettes af view.c */
+#define camx view_cam_x
+#define camy view_cam_y
 
 #define NOINLINE __attribute__((noinline))
 

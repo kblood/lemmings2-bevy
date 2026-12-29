@@ -36,7 +36,8 @@ REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7C00, 0
 # Kan alt ikke vaere i RAM paa en gang, hentes nogle filers kode fra REU'en, naar
 # den skal bruges (lib/seg.s). Filerne tages i denne raekkefoelge (det, der koerer
 # sjaeldnest, foerst), saa de oevrige, stoerste foerst.
-PAGE_FIRST = ("lib/aim", "lib/rope", "lib/bomb", "lib/throws", "lib/strike", "skills/25-superlem", "lib/shot")
+# common/anim koerer kun en gang pr. billede, saa den er billigst at hente
+PAGE_FIRST = ("common/anim", "lib/aim", "lib/rope", "lib/bomb", "lib/throws", "lib/strike", "skills/25-superlem", "lib/shot")
 PAGE_LAST = ("common/swing", "common/redraw", "common/objects")
 # stykke i af en bane ligger paa SEG_AT + i * SEG_SLOT i banebilledet (REU_SEG)
 SEG_AT, SEG_SLOT, SEG_MAX = 0x28000, 0x1000, 8
@@ -363,7 +364,10 @@ def build():
     arts_of = {}
     for level, tribe, skills, arts in level_skills():
         arts_of[level] = arts
-        if tribe != TRIBES[0]:
+        if tribe == TRIBES[0]:
+            # Classics regler er i kernen; overlayet er kun objekternes tegning
+            overlays.setdefault((tribe, (), ("common/anim",)), ("classic", ["common/anim"], []))[2].append(level)
+        else:
             files = level_files(tribe, skills, arts, have)
             key = (tribe, tuple(sorted(set(skills) & have.keys())), tuple(files))
             overlays.setdefault(key, (f"b{level:03}", files, []))[2].append(level)
@@ -408,7 +412,7 @@ def insert(prg, images):
     keys = {}
     moved = skill_files().keys()
     for level, tribe, skills, arts in level_skills():
-        keys[level] = TRIBES.index(tribe), frozenset(set(skills) & moved), frozenset(arts)
+        keys[level] = (TRIBES.index(tribe), frozenset(set(skills) & moved), frozenset(arts)) if tribe != TRIBES[0] else 0
     for line in (OVL / "map").read_text().splitlines():
         name, _, _, _, levels, count = line.split()[:6]
         parts = [elf.get(f".{r}_{name}", b"") for r, _, _ in REGIONS]
@@ -430,12 +434,12 @@ def insert(prg, images):
             record = f.read(0x70)
             tribe = record[0x66] if record[0x60:0x64] == b"L2RL" else 0
             slot = b""
-            if tribe:
+            if tribe or record[0x60:0x64] == b"L2RL":
                 # billedet har ikke banens nummer: det kendes paa stamme, evner og objektlinks
                 f.seek(0x41000)
                 links = f.read(64 * 6)
                 arts = frozenset(links[i + 4] for i in range(0, len(links), 6) if any(links[i : i + 4]))
-                key = tribe, frozenset(set(record[6:14]) & moved), arts
+                key = (tribe, frozenset(set(record[6:14]) & moved), arts) if tribe else 0
                 if key not in overlays:
                     sys.exit(f"{image}: intet overlay til banens evner; slet {LEVELS} og byg forfra")
                 (one, two, three), pieces = overlays[key]

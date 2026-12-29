@@ -58,7 +58,12 @@ static struct {
 /* billedtabellens post for den sidst tegnede tilstand: {foerste (u16), antal,
    foerste vendt mod venstre} */
 static u8 anim[4], anim_state;
-int camx, camy;          /* ogsaa til fx.c */
+/* udsnittet i celler; i kernens RAM, for overlayet laeser det (common/anim.s)
+ * og fx.c ogsaa */
+extern int view_cam_x, view_cam_y;
+void call_view(void);
+#define camx view_cam_x
+#define camy view_cam_y
 static u8 shown;            /* 0 = A vises, 1 = B */
 static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
 static u8 fresh;            /* panellinjen skal skrives helt */
@@ -285,6 +290,7 @@ void view_render(void)
         fetch(screen_at[hidden] + (u16)r * 40, R_SCREEN + c, VIEW_COLS);
     }
     bob_page = (u8)(bitmap_at[hidden] >> 8);
+    call_view();            /* objekterne (common/anim.s) */
 #ifndef AUTOTEST    /* autoplay har ikke gemt kernen i REU'en */
     /* Effekterne hentes kun, naar der er noget: en figur med en (set i
        forrige billede), en haendelse, eller fx.c's eller lib'ernes besked. */
