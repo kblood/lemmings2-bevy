@@ -74,6 +74,17 @@ pub fn file_list() -> Vec<String> {
     v
 }
 
+/// What only the scenes before and after the game read. The game goes on without them.
+pub fn scene_list() -> Vec<String> {
+    let data = [
+        "ArkCloud", "CloudMasks", "CloudPicAnim", "CloudVBR", "HOVEL", "Hovelbobs", "Lightningbobs", "NIGHTVIL_LT", "NIGHTVIL_RT",
+        "STARANIM", "TwoAnim", "VillageCloud", "dayvillage", "dayvillageBCD", "dayvillagebobs", "fires", "font", "hovelBCD",
+        "lems+bee+catbobs", "scene5BCD", "scene6BCD", "scene9BCD", "set1-9", "set2", "set2-6", "set2-9", "set3-5", "set4", "set5",
+        "set6", "set8", "talisman_parts", "titlebobs",
+    ];
+    ["l2intro", "psygnosis", "endseq.dat"].map(String::from).into_iter().chain(data.iter().map(|f| format!("Data/{f}"))).collect()
+}
+
 #[cfg(feature = "std")]
 /// The folder of the user's copy: `L2_DATA`, else the places this project uses. Tests skip without it.
 #[cfg(feature = "std")]

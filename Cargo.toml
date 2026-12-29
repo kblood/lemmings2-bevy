@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/l2-data", "crates/l2-sim", "crates/l2-app"]
+members = ["crates/l2-data", "crates/l2-sim", "crates/l2-amiga", "crates/l2-app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 l2-data = { path = "crates/l2-data", default-features = false }
 l2-sim = { path = "crates/l2-sim" }
+l2-amiga = { path = "crates/l2-amiga" }
 
 # The simulation tests replay long traces: keep them fast in the normal test profile.
 [profile.dev]
