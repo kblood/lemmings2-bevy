@@ -10,7 +10,7 @@
  * var i gang (depth > 0), hentes det foerige stykke igen bagefter: en kalder
  * laengere oppe kan ligge dér. Ellers bliver stykket liggende, saa naeste kald
  * til samme stykke ikke koster noget. A, X, Y og flagene gaar
- * uaendret begge veje. ovl.py laver tabellen seg_window, seg_count og seg_len.
+ * uaendret begge veje. ovl.py laver tabellerne seg_window, seg_len og seg_at.
  * Filen maa aldrig selv ligge i vinduet. */
 .include "layout.inc"
 .include "tribe.inc"
@@ -110,15 +110,9 @@ seg_load:
     lda #0
     sta 0xdf04
     sta 0xdf0a
-    lda seg_now              /* REU_SEG + stykke * $1000 */
-    asl
-    asl
-    asl
-    asl
-    clc
-    adc #>(REU_SEG & 0xffff)
+    lda seg_at,x             /* stykkets sted i banebilledet / 256 */
     sta 0xdf05
-    lda #(REU_SEG >> 16)
+    lda seg_at+1,x
     sta 0xdf06
     lda #0x91
     sta 0xdf01

@@ -43,6 +43,12 @@ PAGE_LAST = ("common/swing", "common/redraw", "common/objects")
 SEG_AT, SEG_SLOT, SEG_MAX = 0x28000, 0x1000, 8
 # store vinduer foerst i 3. del, ellers 2. del (1. del maa ikke dele adresser: NOCROSSREFS)
 WINDOWS = (2, 1)
+# Oevebanerne (121-124): spilleren vaelger selv otte af de 50 evner, saa overlayet har
+# dem alle. Naesten alt ligger i kodestykker (banebilledet fra OEVE_AT, taet pakket);
+# saa mange af OEVE_RAM, som der er plads til, bliver i RAM, de foerste helst.
+OEVE, OEVE_AT, OEVE_END = 120, 0x60000, 0x6E000
+OEVE_RAM = ("oeve/clock", "common/objects", "lib/run", "lib/air", "lib/move", "common/ice", "lib/wind", "lib/pour",
+            "lib/digstep", "lib/water", "lib/click", "lib/column", "lib/drift", "lib/slide", "lib/ride")
 FIXED = (".ovl.head", ".ovl.states", ".ovl.init", ".ovl.tick", ".ovl.input")
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos")) / "bin"
 
@@ -181,6 +187,22 @@ CALLS = {0x20, 0x4C}
 ADDR16, ADDR16_LO, ADDR16_HI = 3, 4, 5
 
 
+def practice(name):
+    return name[1:].isdigit() and int(name[1:]) > OEVE
+
+
+def seg_places(name, sizes):
+    """Hvor stykkerne ligger i banens REU-billede: fast afstand, paa oevebanerne taet."""
+    if not practice(name):
+        return [SEG_AT + n * SEG_SLOT for n in range(len(sizes))]
+    places, at = [], OEVE_AT
+    for size in sizes:
+        places.append(at)
+        at += size + 255 & ~255
+    assert at <= OEVE_END, f"{name}: kodestykkerne fylder {at - OEVE_AT} byte"
+    return places
+
+
 def paged_objects(name, files, built, paged):
     """Objekterne til et overlay, hvor koden i filerne `paged` deles om et vindue:
     alt udefra, der peger paa deres kode, peges paa en trampolin. Returnerer
@@ -250,8 +272,10 @@ def paged_objects(name, files, built, paged):
     for t, n in thunks.items():
         lines += [f".globl __t{n}", f"__t{n}:", "    jsr seg_call", f"    .byte {piece[t[0], t[1]]}", f"    .word __s{n}"]
     pieces = [[elfs[f].names[i] for (g, i) in piece if g == f] for f in paged]
+    sizes = [sum(elfs[f].sh[i][5] for (g, i) in piece if g == f) for f in paged]
     lines += ['.section ".data.segtab", "aw", @progbits', ".globl seg_window, seg_len",
-              f"seg_window: .word __segwin_{name}", "seg_len: .word " + ", ".join(f"__segsize_{name}_{i}" for i in range(len(paged)))]
+              f"seg_window: .word __segwin_{name}", "seg_len: .word " + ", ".join(f"__segsize_{name}_{i}" for i in range(len(paged))),
+              ".globl seg_at", "seg_at: .word " + ", ".join(f"{at >> 8:#x}" for at in seg_places(name, sizes))]
     s = OVL / f"{name}.thunks.s"
     s.write_text("\n".join(lines) + "\n")
     o = OVL / f"{name}.thunks.o"
@@ -321,6 +345,15 @@ def fit(name, level, files, built):
             return (*link(name, level, files, built, []), [])
     except Full:
         pass
+    if practice(name):
+        error = None
+        for keep in range(len(OEVE_RAM), -1, -1):
+            paged = [f for f in files if f not in OEVE_RAM[:keep]]
+            try:
+                return (*link(name, level, files, built, paged), paged)
+            except Full as e:
+                error = e
+        sys.exit(str(error))
     size = {f: sum(len(d) for _, flags, d in sections(built[f]) if flags & 2) for f in files}
     order = [f for f in PAGE_FIRST if f in files]
     order += sorted((f for f in files if f not in order), key=lambda f: (f in PAGE_LAST, -size[f], f))
@@ -368,7 +401,7 @@ def build():
             # Classics regler er i kernen; overlayet er kun objekternes tegning
             overlays.setdefault((tribe, (), ("common/anim",)), ("classic", ["common/anim"], []))[2].append(level)
         else:
-            files = level_files(tribe, skills, arts, have)
+            files = level_files(tribe, skills, arts, have) + ["oeve/clock"] * (level > OEVE)
             key = (tribe, tuple(sorted(set(skills) & have.keys())), tuple(files))
             overlays.setdefault(key, (f"b{level:03}", files, []))[2].append(level)
     built = {}
@@ -418,13 +451,15 @@ def insert(prg, images):
         parts = [elf.get(f".{r}_{name}", b"") for r, _, _ in REGIONS]
         pieces = [elf[f".seg_{name}_{n}"] for n in range(int(count))]
         for level in levels.split(","):
-            overlays[keys[int(level)]] = parts, pieces
+            if int(level) > OEVE:
+                keys[int(level)] = keys[int(level)][0], "oeve"
+            overlays[keys[int(level)]] = parts, pieces, seg_places(name, [len(p) for p in pieces])
     symbols = tool("llvm-nm", f"{prg}.elf".replace(f"{C64}/", "")).splitlines()
     at = next(int(line.split()[0], 16) for line in symbols if line.endswith(" ovl_id"))
     data = bytearray(prg.read_bytes())
     at += 2 - (data[0] | data[1] << 8)
     data[at : at + 4] = bytes(4)
-    ident = zlib.crc32(bytes(data) + b"".join(b"".join(p + q) for p, q in overlays.values())).to_bytes(4, "little")
+    ident = zlib.crc32(bytes(data) + b"".join(b"".join(p + q) for p, q, _ in overlays.values())).to_bytes(4, "little")
     data[at : at + 4] = ident
     prg.write_bytes(data)
 
@@ -440,12 +475,13 @@ def insert(prg, images):
                 links = f.read(64 * 6)
                 arts = frozenset(links[i + 4] for i in range(0, len(links), 6) if any(links[i : i + 4]))
                 key = (tribe, frozenset(set(record[6:14]) & moved), arts) if tribe else 0
+                if tribe and record[0x6B]:      # en oevebane (image.rs header)
+                    key = tribe, "oeve"
                 if key not in overlays:
                     sys.exit(f"{image}: intet overlay til banens evner; slet {LEVELS} og byg forfra")
-                (one, two, three), pieces = overlays[key]
-                for n, piece in enumerate(pieces):
-                    assert len(piece) <= SEG_SLOT
-                    f.seek(SEG_AT + n * SEG_SLOT)
+                (one, two, three), pieces, places = overlays[key]
+                for piece, place in zip(pieces, places):
+                    f.seek(place)
                     f.write(piece)
                 head = b"L2OV" + bytes([tribe, 0]) + ident + b"".join(len(p).to_bytes(2, "little") for p in (one, two, three))
                 slot = head.ljust(16, b"\0") + one + two + three

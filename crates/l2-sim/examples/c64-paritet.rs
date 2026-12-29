@@ -1,6 +1,6 @@
 //! Pc-siden af c64/test/paritet.py: skriver banebilledet, en liste af
 //! tildelinger og pc'ens spor pr. trin.
-//! `c64-paritet BANE TRIN MAPPE [LISTE]` (bane 0-119). LISTE: linjer med
+//! `c64-paritet BANE TRIN MAPPE [LISTE]` (bane 0-119, oevebanerne 120-123). LISTE: linjer med
 //! `trin evne [lemming]` (evne i hex); uden den gives banens evner paa skift,
 //! eller kun dem i PARITET_SKILLS ("08,0f") af dem.
 //! Musen styres med linjer `trin mus x y [taster]`: stedet i banens punkter og
@@ -41,9 +41,19 @@ fn main() {
     let out = std::path::Path::new(&args[2]);
     let src = find_folder().expect("set L2_DATA to the game directory");
     let prog = Arc::new(Program::load(&src).unwrap());
-    let level = Arc::new(Level::load(&prog, n).unwrap());
+    let mut level = Level::load(&prog, n).unwrap();
+    // En oevebane (120-123): evnerne er de hoejst otte i PARITET_SKILLS, og tiden staar stille.
+    let practice = n >= 120;
+    if practice {
+        let wanted = std::env::var("PARITET_SKILLS").unwrap_or_else(|_| "01,02,03,04,05,06,07,08".into());
+        let mut ids = wanted.split(',').map(|s| u16::from_str_radix(s.trim(), 16).unwrap());
+        level.skills = std::array::from_fn(|_| ids.next().unwrap_or(0));
+        level.counts = level.skills.map(|s| if s == 0 { 0 } else { 99 });
+    }
+    let level = Arc::new(level);
     let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
     let mut s = Sim::new(assets, level.clone(), 60);
+    s.no_clock = practice;
     let reu = image::build(&prog, &s);
     std::fs::write(out.join("level.reu"), reu).unwrap();
 

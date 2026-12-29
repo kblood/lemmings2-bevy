@@ -201,7 +201,9 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
     let mut at = REU_TERR + 0x210;
     for (art, off, frames, cells) in parts {
         let len = 8 + cells.len() * (3 + frames as usize);
-        assert!(at + len <= 0x7d000 && cells.len() < 256, "jordens animation fylder for meget");
+        // Oevebanernes sidste effektfelter ligger fra 0x7c000 (c64fx.rs).
+        let end = if s.no_clock { 0x7c000 } else { 0x7d000 };
+        assert!(at + len <= end && cells.len() < 256, "jordens animation fylder for meget");
         reu[at..at + 2].copy_from_slice(&(len as u16).to_le_bytes());
         reu[at + 2..at + 4].copy_from_slice(&off.to_le_bytes());
         reu[at + 4..at + 8].copy_from_slice(&[art, frames, cells.len() as u8, 0]);
@@ -271,7 +273,8 @@ fn record(s: &Sim, reu: &mut [u8]) {
             }
         }
     }
-    let (x, y) = door.unwrap();
+    // Oevebanerne har ingen udgang (kun Classic bruger stedet).
+    let (x, y) = door.unwrap_or_else(|| if s.no_clock { (0, 0) } else { panic!("ingen udgang") });
     reu[0x7f001..0x7f003].copy_from_slice(&x.to_le_bytes());
     reu[0x7f003] = y as u8;
     reu[0x7f004] = 0x50 + s.a.index as u8;
@@ -302,7 +305,7 @@ pub fn header(s: &Sim, reu: &mut [u8]) {
         s.seconds as u8,
         entrances as u8,
         s.total as u8,
-        0,
+        s.no_clock as u8, // en oevebane (ovl.py)
     ]);
     for (i, v) in [lo.0 + 16, lo.1 + 16, hi.0 + 335, hi.1 + 184].into_iter().enumerate() {
         h[12 + i * 2..14 + i * 2].copy_from_slice(&v.to_le_bytes());

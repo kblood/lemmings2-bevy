@@ -3,7 +3,7 @@
  * REU: $5C000 u16 trin, u16 tildelinger, u16 dumptrin, u16 "faerdig";
  * ($5C006 = 1 ind: ingen hash, saa cyklusserne er spillets);
  * $5D000 tildelinger {u16 trin, u8 lemming, u8 evne};
- * $60000 spor a 8 byte; $70000 lemmingposter i dumptrinnet og trinnet foer;
+ * $94000 spor a 8 byte (oevebanerne har kode paa $60000); $70000 lemmingposter i dumptrinnet og trinnet foer;
  * $90000 viftens styrke pr. trin;
  * $C0000 cyklusser pr. trin (u32);
  * $A0000 musen og billedets sted pr. trin a 16 byte {x, y, taster, -, vx, vy}. */
@@ -86,7 +86,7 @@ int main(void)
             row[6] = (unsigned char)s[2];
             row[7] = core_missing;
         }
-        dma(0x90, row, 0x60000ul + (unsigned long)i * 8, sizeof row);
+        dma(0x90, row, 0x94000ul + (unsigned long)i * 8, sizeof row);
         if (i == head[2] || i + 1 == head[2])
             dma(0x90, lems, 0x70000ul + (i == head[2] ? 1600 : 0), 1600);
     }
