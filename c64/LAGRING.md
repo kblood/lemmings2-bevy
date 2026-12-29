@@ -37,12 +37,14 @@ to udgaver af de samme data:
 |---|---|---|
 | `build/l2data/` | 1859 filer, 21 MB, pakket | VICE; C64 Ultimate uden pakken |
 | `build/l2levels.pak` | én fil, 77 MB, upakket, faste pladser | C64 Ultimate |
+| `build/mister/` | REU-billede på 16 MB med det hele, laves af `samlet/` | MiSTer ([PLATFORME.md](PLATFORME.md)) |
 
 | vej | hvornår | hvordan |
 |---|---|---|
 | pakken | Command Interface og `l2levels.pak` findes | DOS-målet: søg, og hent direkte ind i REU'en |
 | mappen på USB/SD | Command Interface, ingen pakke | Software IEC-målet `$05`: `LOAD_SU` + `LOAD_EX`, pakkes ud til REU'en |
-| mappen som drev 8 | intet Command Interface (VICE) | KERNAL (egen hurtigere løkke, `kio.s`), pakkes ud til REU'en |
+| det samlede billede | intet Command Interface (eller ingen filer), og `L2PK` på REU `$600000` | intet at hente; `expand.s`, som ligger i billedet, pakker banen ud |
+| mappen som drev 8 | ingen af delene (VICE) | KERNAL (egen hurtigere løkke, `kio.s`), pakkes ud til REU'en |
 
 Med Command Interface bruges KERNAL aldrig: på C64U er almindelig `LOAD` ca. 670 byte/s. Spillet
 leder efter `l2levels.pak`, derefter `l2data/`, i `lemmings2/` og `C64/lemmings2/` på SD og USB og
@@ -81,6 +83,9 @@ SAVE/LOAD: ved siden af pakken, eller i datamappen. Software IEC skriver med `@2
 
 Til pakken åbnes filen med `0x0A` (skriv + opret altid). `0x0E`, som stod her før, har også "opret
 ny" og kan ikke skrive oven i en fil, der findes.
+
+Med det samlede billede ligger filen på disketten i drev 8 og skrives med KERNAL. `kio.s` slår
+turboen (`$D030`, `$D031`) fra, mens drevet bruges.
 
 ### Byg og læg på maskinen
 
@@ -209,6 +214,9 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
 `front.c` deler derfor overførsler ved grænserne.
 
+Med det samlede billede er desuden `0x600000` og resten af det ledige optaget af de pakkede baner;
+`0x5B0000`-`0x600000` holdes fri (prøvernes joysticktabel og programmets egne pladser).
+
 Ikke med: øvebanerne, kortets bevægelse (stykkerne flyver ikke ind, og landskabet står stille),
 animationen på resultatet og de danske bogstaver Æ, Ø og Å.
 
@@ -263,10 +271,14 @@ flytter. Der er ingen turbo, så spillet sakker bagud, når mange lemminger er u
 `startapp/` er det samme som et lille program med knapper til introen, hovedmenuen og hver bane
 (`cargo build --release` i mappen; til Windows `--target x86_64-pc-windows-gnu`). Ved siden af
 programmet lægges `l2c64.prg`, datamappen `l2data/`, `roms/C64/` (kernal, basic og chargen) og
-eventuelt `vice/` (med `x64sc`). `--intro`, `--menu` og `--start N` starter uden vindue. Introen
+eventuelt `vice/` (med `x64sc`, evt. i `bin/`). `--intro`, `--menu` og `--start N` (121-124 er
+øvebanerne, når datamappen har dem) starter uden vindue; `--ntsc` kan stå efter. Introen
 pakker programmet ud i REU'en på forhånd og sætter REU `$7F055` = `$49`. En valgt bane skrives i
 `$7F053` (`$B5`, nummer; 255 = hovedmenuen), og så springes introen over. Fremgangen gemmes i
-`l2data/lemmings2.sav`. Windows-udgaven er kun bygget, ikke prøvet.
+`l2data/lemmings2.sav`, og programmet holder en kopi i `%APPDATA%\lemmings2-c64` eller
+`~/.local/share/lemmings2-c64`: den nyeste af de to bruges, så fremgangen overlever, at datamappen
+skiftes ud. Et spil ad gangen (`l2data/l2c64.lock`). Prøvet under wine med Windows-udgaven
+af SDL2VICE, i en mappe med mellemrum og danske bogstaver; ikke på en rigtig Windows.
 
 ### Prøver med styring
 
