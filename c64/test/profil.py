@@ -8,7 +8,8 @@
 
 Koerer paritet.py's program i test/emu.c (en lille 6510 med REU). Cyklusserne er
 uden skaermens tyverier, altsaa ca. 5 % lavere end VICE's, og VICE er stadig
-dommeren: koer paritet.py til sidst. Kolonnerne: rutinens egne
+dommeren: koer paritet.py til sidst. Den stopper ogsaa, hvis en figurs trin roerer
+xrec uden xrec_need (STAMMER.md, "Hastighed"). Kolonnerne: rutinens egne
 cyklusser pr. trin, med alt den kalder, og antal kald. Kode, der kun naas med jmp,
 taeller med i rutinen foer; MAERKER=1 viser alle maerker for sig."""
 import os
@@ -82,11 +83,12 @@ def emulate(d, image, passes, script, dump, nohash=False):
     mouse = (d / "mouse.bin").read_bytes()
     image[0xA0000:0xA0000 + len(mouse)] = mouse
     reu = d / "run.reu"
-    core_pass = next(a for a, _, n in symbols() if n == "core_pass")
+    at = {n: a for a, _, n in symbols()}
+    env = dict(os.environ, EMU_PASS=hex(at["core_pass"]), EMU_XREC=" ".join(hex(at[n]) for n in ("xrec", "xrec_in", "tribe_ticks", "ticks_end")))
 
     def once(*extra):
         reu.write_bytes(image)
-        r = subprocess.run([EMU, BUILD / "paritet.prg", reu, *extra], capture_output=True, text=True, env=dict(os.environ, EMU_PASS=hex(core_pass)))
+        r = subprocess.run([EMU, BUILD / "paritet.prg", reu, *extra], capture_output=True, text=True, env=env)
         if r.returncode:
             sys.exit(f"{d}: {r.stderr}")
         return reu.read_bytes()

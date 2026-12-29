@@ -8,7 +8,9 @@
  *
  * profil: tre tabeller a 65536 u64: cyklusser pr. adresse, kald pr. adresse og
  * cyklusser i hvert kald med alt, det kalder;
- * fra/til: kun trin (kald af core_pass, adressen i $EMU_PASS) i det interval. */
+ * fra/til: kun trin (kald af core_pass, adressen i $EMU_PASS) i det interval.
+ * $EMU_XREC = "xrec xrec_in tribe_ticks ticks_end" (hex): stop, hvis en figurs trin
+ * roerer xrec, uden at den er hentet, eller skriver i den, naar den ikke gemmes. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +22,16 @@ static uint64_t cyc, cost[65536], calls[65536], deep[65536], since[256], start_a
 static uint16_t frame[256];
 static uint8_t A, X, Y, S = 0xff, P = 0x24, r[11];
 static uint16_t PC;
+
+static unsigned xrec, xrec_in, ticks, ticks_end;
+static int in_ticks;
+static void guard(uint16_t a, int write)
+{
+    if (in_ticks && (uint16_t)(a - xrec) < 16 && (!m[xrec_in] || (write && m[xrec_in] != 1))) {
+        fprintf(stderr, "xrec+%d %s fra %04x, men xrec_in er %d\n", a - xrec, write ? "skrives" : "laeses", PC, m[xrec_in]);
+        exit(5);
+    }
+}
 
 static int io_on(void) { return (m[1] & 4) && (m[1] & 3); }
 
@@ -59,6 +71,7 @@ static uint8_t rd(uint16_t a)
         }
         return io[a & 0xfff];
     }
+    guard(a, 0);
     return m[a];
 }
 
@@ -74,6 +87,7 @@ static void wr(uint16_t a, uint8_t v)
         io[a & 0xfff] = v;
         return;
     }
+    guard(a, 1);
     m[a] = v;
     if (a == 0xff00 && held) { dma(held); held = 0; }
 }
@@ -124,11 +138,14 @@ int main(int n, char **v)
     uint64_t limit = getenv("EMU_LIMIT") ? strtoull(getenv("EMU_LIMIT"), 0, 10) : 20000000000ull;
     uint64_t trace_from = getenv("EMU_TRACE") ? strtoull(getenv("EMU_TRACE"), 0, 10) : ~0ull;
     int on = !core_pass;
+    if (getenv("EMU_XREC") && sscanf(getenv("EMU_XREC"), "%x %x %x %x", &xrec, &xrec_in, &ticks, &ticks_end) != 4) return 2;
     while (cyc < limit) {
         uint16_t pc = PC, a = 0, t;
         uint8_t op = rd(PC++), d, zp = 0;
         uint64_t before = cyc;
         if (pc == core_pass && core_pass) { on = pass >= from && pass <= to; pass++; }
+        if (pc == ticks && ticks) in_ticks = 1;
+        else if (pc == ticks_end) in_ticks = 0;
         if (cyc >= trace_from) fprintf(stderr, "%04x %02x A%02x X%02x Y%02x S%02x P%02x\n", pc, op, A, X, Y, S, P);
         cyc += base[op];
         if (!base[op]) { fprintf(stderr, "ukendt opkode %02x paa %04x\n", op, pc); return 3; }
