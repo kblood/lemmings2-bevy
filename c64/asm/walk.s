@@ -45,10 +45,10 @@ check_exit:
     bne water_contact
     lda px
     cmp door
-    bne no_exit
+    bne water_contact       /* vandet kan ligge i doerens raekke (bane 5) */
     lda px+1
     cmp door+1
-    bne no_exit
+    bne water_contact
     lda state
     cmp #0x42
     beq no_exit
@@ -63,6 +63,7 @@ check_exit:
 no_exit:
     rts
 water_contact:
+    lda py
     ldx door+13
     beq no_exit
     cmp door+13
@@ -930,6 +931,8 @@ burst_state:
     beq air_burst
     cmp #0x16
     beq air_burst
+    cmp #0x5d
+    beq air_burst
     lda #0x18
     jmp load_anim
 air_burst:
@@ -1072,6 +1075,28 @@ steer:
     beq steer_done
     cmp #0x5e
     beq steer_done
+    /* pc'en roerer ikke ved noget paa de billeder, hvor en graver staar stille */
+    cmp #0x15
+    bne 1f
+    lda frame
+    beq steer_next
+    cmp #3
+    beq steer_next
+    cmp #15
+    bne steer_done
+    beq steer_next
+1:  cmp #0x14
+    bne 2f
+    lda frame
+    and #15
+    sbc #2
+    cmp #4
+    bcc steer_done
+2:  cmp #0x11
+    bne steer_next
+    lda frame
+    and #7
+    bne steer_done
 steer_next:
     dex
     bmi steer_done
