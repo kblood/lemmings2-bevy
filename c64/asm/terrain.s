@@ -163,6 +163,8 @@ so_cache_at:
     .space 2
 /* Mask 8: hot_x=-8, dx=4, three rows of 0xff80. Apply after
  * all steps so every lemming sees the same surface this tick. */
+.globl dig_last, dig_kind, dig_x, dig_page, dig_y, dig_ypage
+dig_last: .space 1           /* stempler i den sidste flush */
 dig_count: .space 1
 dig_index: .space 1
 dig_kind: .space MAX_LEMS
@@ -327,6 +329,7 @@ stamp_done:
     ldx dig_index
     cpx dig_count
     bne stamp_next
+    stx dig_last        /* listen kan laeses, til den naeste fyldes (redraw.s) */
     lda #0
     sta dig_count
     rts
