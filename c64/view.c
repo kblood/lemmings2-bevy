@@ -15,6 +15,12 @@
 #include "view.h"
 #include "fx.h"
 
+#ifdef TEGN
+void tegn_mark(uint8_t n);      /* test/tegn.c: tidspunktet efter en del af billedet */
+#else
+#define tegn_mark(n) ((void)0)
+#endif
+
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -278,8 +284,10 @@ void view_render(void)
         fetch(bitmap_at[hidden] + (u16)r * 320, R_BITMAP + (u32)c * 8, 320);
         fetch(screen_at[hidden] + (u16)r * 40, R_SCREEN + c, VIEW_COLS);
     }
+    tegn_mark(1);
     bob_page = (u8)(bitmap_at[hidden] >> 8);
     call_view();            /* objekterne (common/anim.s) */
+    tegn_mark(2);
 #ifndef AUTOTEST    /* autoplay har ikke gemt kernen i REU'en */
     /* Effekterne hentes kun, naar der er noget: en figur med en (set i
        forrige billede), en haendelse, eller fx.c's eller lib'ernes besked. */
@@ -288,8 +296,11 @@ void view_render(void)
         fx_draw();
     }
 #endif
+    tegn_mark(3);
     lemmings();
+    tegn_mark(4);
     while (P8(0xD012) != 251) ;
+    tegn_mark(5);
     if (hidden) {
         P8(0xDD00) = P8(0xDD00) & 0xfc;         /* bank 3 */
         P8(0xD018) = 0x08;

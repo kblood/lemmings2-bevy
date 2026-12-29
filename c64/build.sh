@@ -11,6 +11,9 @@ if [ "$1" = test ]; then out=build/l2c64-test.prg; flags="-DAUTOTEST"; fi
 # "script": joysticket laeses fra en tabel i REU $7F800 (test/play.py)
 if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; fi
 
+# "tegn": spiller en liste af tildelinger, maaler tegningen og gemmer billederne (test/tegn.py)
+if [ "$1" = tegn ]; then out=build/l2c64-tegn.prg; flags="-DTEGN"; fi
+
 # M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
 # kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
 mkdir -p build/asm
