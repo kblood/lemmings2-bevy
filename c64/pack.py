@@ -45,8 +45,8 @@ BANK = 512 * 1024
 # korte gentagelser koster mere at pakke ud, end de sparer at hente
 MINMATCH, MINOFFSET = 10, 16
 # grupper (load.h)
-G_MUSIC, G_TUNE, G_ENDING, G_FRONT, G_INTRO = 0x100, 0x101, 0x10D, 0x200, 0x300
-MUSIC, FRONT, INTRO = 0x80000, 0x100000, 0xC00000
+G_MUSIC, G_TUNE, G_ENDING, G_OEVE, G_FRONT, G_INTRO = 0x100, 0x101, 0x10D, 0x10E, 0x200, 0x300
+MUSIC, OEVE, FRONT, INTRO = 0x80000, 0xC0000, 0x100000, 0xC00000
 FRONT_BLOCK = 32 * 1024
 # stammernes melodier: (REU-adresse, plads), tre i hver 512 KB (musik/src/main.rs: SLOTS)
 TUNES_AT = 0xA00000
@@ -57,6 +57,10 @@ PAK_MUSIC, PAK_INTRO, PAK_TUNES = LEVELS * LEVEL, 0x4040000, 0x4840000
 # banernes saet med egne farver (c64_egne.rs): kun i pakken, for uden den er der
 # heller ingen palet-kommando (VICE)
 PAK_OWN, OWN = 0x5400000, 0x14000
+# paa oevebanerne fylder det mere: resten kommer efter dem alle
+PAK_OWN_PRACTICE, OWN_PRACTICE = 0x5DC0000, 0x4400
+# oevebanerne (120-123) og deres figurbilleder ligger sidst: de andre pladser er uaendrede
+PRACTICE, PAK_OEVE, PAK_PRACTICE = 4, 0x5100000, 0x5180000
 
 
 def pack_part(data, start, stop):
@@ -182,7 +186,7 @@ def read(name, hint):
 
 
 def jobs():
-    for n in range(LEVELS):
+    for n in range(LEVELS + PRACTICE):
         image = bytearray(read(f"reu{n}.reu", "c64-reu"))
         if len(image) != LEVEL:
             sys.exit(f"reu{n}.reu: {len(image)} byte, ventede {LEVEL}")
@@ -203,6 +207,10 @@ def jobs():
         sys.exit("tunes.bin har en forkert stoerrelse (koer musikken igen, MUSIK.md)")
     for n, (at, size) in enumerate(TUNES):
         yield G_TUNE + n, at, tunes[at - TUNES_AT:at - TUNES_AT + size]
+    bank = read("oeve.bin", "c64-gfx")
+    if len(bank) > FRONT - OEVE:
+        sys.exit("oeve.bin fylder for meget")
+    yield G_OEVE, OEVE, bank.ljust(FRONT - OEVE, b"\0")
     front = read("front.bin", "l2-app-eksemplet c64-front")
     for n in range(0, len(front), FRONT_BLOCK):
         yield G_FRONT + n // FRONT_BLOCK, FRONT + n, front[n:n + FRONT_BLOCK]
@@ -232,6 +240,10 @@ def write_pak(groups):
         for number, reu, data in groups:
             if number < LEVELS:
                 at = number * LEVEL
+            elif number < LEVELS + PRACTICE:
+                at = PAK_PRACTICE + (number - LEVELS) * LEVEL
+            elif number == G_OEVE:
+                at = PAK_OEVE
             elif number == G_MUSIC:
                 at = PAK_MUSIC
             elif number == G_ENDING:
@@ -246,14 +258,18 @@ def write_pak(groups):
                 at = PAK_INTRO + (int.from_bytes(intro[8 + i * 8:11 + i * 8], "little") if i else 0)
             pak.seek(at)
             pak.write(data)
-            if number < LEVELS:
+            if number < LEVELS + PRACTICE:
                 own = read(f"egne{number}.bin", "c64-gfx")
                 # hovedets maal, evner og graenser skal vaere banens
-                head = own[-0xC000:][:32]
-                if len(own) != OWN or any(head[a:b] != data[0x30000:][a:b] for a, b in ((0, 6), (12, 32))):
+                head = own[OWN - 0xC000:][:32]
+                size = OWN + OWN_PRACTICE * (number >= LEVELS)
+                if len(own) != size or any(head[a:b] != data[0x30000:][a:b] for a, b in ((0, 6), (12, 32))):
                     sys.exit(f"egne{number}.bin passer ikke til reu{number}.reu: koer c64-gfx")
                 pak.seek(PAK_OWN + number * OWN)
-                pak.write(own)
+                pak.write(own[:OWN])
+                if number >= LEVELS:
+                    pak.seek(PAK_OWN_PRACTICE + (number - LEVELS) * 0x8000)
+                    pak.write(own[OWN:])
         # en afbrudt kopi opdages ved start (start.c: pak_whole): laengden staar i den
         # foerste bane, og derefter kommer "L2OK"
         end = (pak.seek(0, 2) + 255) & ~255

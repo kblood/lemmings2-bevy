@@ -313,7 +313,8 @@ static void end_level(void)
     u8 saved = (u8)core_status()[1];
     report();                   /* mens kernen er her */
     swap_front();
-    front_result(level, saved, core_state[10], (int)gold_loss);
+    if (level >= 120) front_open(-1);           /* oevebanerne taeller ikke med */
+    else front_result(level, saved, core_state[10], (int)gold_loss);
     state = S_FRONT;
 }
 
@@ -533,8 +534,8 @@ int main(void)
             curx = 160;
             cury = 80;
             turbo(1);
-            spr_on = 1;
-            music_start(level / 10);      /* banens stamme (start.c) */
+            spr_on = 0x80;
+            music_start(tribe);         /* banens stamme */
             last = frame_count();
 #ifdef SCRIPT
             script_zero = last;

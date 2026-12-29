@@ -17,6 +17,10 @@ pub const AT: usize = 0x76800;
 pub const END: usize = 0x7a400;
 const TILES: usize = 0x300;
 const PARTICLES: usize = 0x1400;
+/// Oevebanerne har alle effekter; det, der ikke er plads til, kommer her, efter jordens
+/// animation (image.rs REU_TERR), som er kort paa dem.
+const SPARE: usize = 0x7c000;
+const SPARE_END: usize = 0x7d000;
 
 /// Effekternes numre (fx.c har de samme) og billederne i fællesbanken.
 const IMAGES: [usize; 15] = [2, 6, 7, 8, 0xb, 0xe, 0, 1, 0xa, 0xf, 0x10, 0x11, 0x13, 0x15, 9];
@@ -79,7 +83,7 @@ pub fn write(
         }
     }
 
-    let end = if classic { PARTICLES } else { END - AT };
+    let mut end = if classic { PARTICLES } else { END - AT };
     let mut tile = 0;
     for (effect, &anim) in IMAGES.iter().enumerate() {
         if !wanted(effect, skills) {
@@ -136,6 +140,11 @@ pub fn write(
             };
             let (hi, lo) = (pick(sum[0]), pick(sum[1]));
             screen = hi << 4 | lo;
+        }
+        if !classic && end < SPARE - AT && TILES + (tile + frames.len() * (rows * cols) as usize) * 64 > end {
+            reu[SPARE..SPARE_END].fill(0);
+            tile = (SPARE - AT - TILES) / 64;
+            end = SPARE_END - AT;
         }
         let entry = AT + effect * 8;
         reu[entry..entry + 8].copy_from_slice(&[

@@ -8,11 +8,14 @@
 //!     REU $72400-$7A3FF   objekternes billeder og effekterne
 //!     REU $30000-$3BFFF   hoved, panel, bitmap, skaerm- og farve-RAM;
 //!                         sidst paletten (48 byte) og maerket "L2EF"
+//!     REU $5C400, $7C000  kun oevebanerne: PRACTICE nedenfor
 use super::{dist, lab, rgb};
 
 pub const HIGH: std::ops::Range<usize> = 0x72400..0x7a400;
 pub const LOW: std::ops::Range<usize> = 0x30000..0x3c000;
 pub const PIECES: [std::ops::Range<usize>; 2] = [HIGH, LOW];
+/// Paa oevebanerne ogsaa evnernes ikoner og de sidste effektfelter (c64fx.rs: SPARE).
+pub const PRACTICE: [std::ops::Range<usize>; 2] = [0x5c400..0x5f800, 0x7c000..0x7d000];
 pub const PALETTE: usize = 0x3bfc0;
 pub const MARK: usize = 0x3bff0;
 

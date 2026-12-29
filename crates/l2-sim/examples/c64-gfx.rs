@@ -44,6 +44,15 @@ const ANIM_TABLE: usize = 0x5c000;
 const SPRITES: usize = 0x5c400;
 /// Herfra ligger effekterne (common/c64fx.rs).
 const SPRITES_END: usize = c64fx::AT;
+/// Oevebanerne (bane 120-123): alle evner skal kunne vaelges, og alle figurbilleder kan ikke
+/// vaere i banens billede. De ligger i `c64/build/oeve.bin`, faelles for de fire, paa REU
+/// $C0000 (efter musikken); tabellen paa ANIM_TABLE peger derhen. Panelets ikoner og
+/// evnenavnene ligger i banebilledet, hvor figurerne ellers er; front.c skriver de otte valgte
+/// i panelet og hovedet. Stammens kode ligger der ogsaa (ovl.py OEVE_AT = $60000).
+const PRACTICE: usize = 120;
+const PRACTICE_SPRITES: usize = 0xc0000;
+/// 50 evner a 256 byte: navnet (14), saa fra 16 bitmap (4 x 4 celler), skaerm og farver.
+const PRACTICE_ICONS: usize = SPRITES;
 /// Tilstandene i C64-kernen (tribe.inc NSTATES).
 const STATES: usize = 0x90;
 
@@ -235,6 +244,26 @@ fn panel_ground(canvas: &Canvas) -> u8 {
     (0..=255u8).max_by_key(|&v| shown.iter().filter(|&&p| p == v).count()).unwrap()
 }
 
+/// Oevebanernes 50 evner (PRACTICE_ICONS): navnene, og ikonerne klippet ud af panelerne.
+fn icons(art: &Art, canvases: &[Canvas], bg: usize, fixed: bool, reu: &mut [u8]) {
+    for (group, canvas) in canvases.iter().enumerate() {
+        let m = panel(canvas, bg, fixed);
+        for i in 0..8.min(50 - group * 8) {
+            let id = group * 8 + i + 1;
+            let to = PRACTICE_ICONS + (id - 1) * 256;
+            for (j, &c) in art.skill_name(id).iter().enumerate() {
+                reu[to + j] = c.to_ascii_uppercase();
+            }
+            for k in 0..16 {
+                let cell = 40 + k / 4 * 40 + i * 4 + k % 4;
+                reu[to + 16 + k * 8..to + 24 + k * 8].copy_from_slice(&m.bitmap[cell * 8..cell * 8 + 8]);
+                reu[to + 144 + k] = m.screen[cell];
+                reu[to + 160 + k] = m.colour[cell];
+            }
+        }
+    }
+}
+
 /// Lemmingpixel: 0 klar, 1 = $D025, 2 = spritens farve, 3 = $D026.
 /// `px` er 24x21 (farvenumre, 0 klar); to pixels bliver til een.
 fn sprite(px: &[u8; 24 * 21]) -> [u8; 64] {
@@ -274,15 +303,21 @@ fn main() {
         args.remove(i);
         dir
     });
-    let levels: Vec<usize> = if args.is_empty() { (0..120).collect() } else { args.iter().map(|a| a.parse().unwrap()).collect() };
+    let levels: Vec<usize> = if args.is_empty() { (0..124).collect() } else { args.iter().map(|a| a.parse().unwrap()).collect() };
     for n in levels {
         let path = format!("c64/build/reu{n}.reu");
         let mut reu = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e} (run c64-reu first)"));
         let level = Level::load(&prog, n).unwrap();
-        let (skills, counts) = (level.skills, level.counts);
+        let practice = n >= PRACTICE;
+        let (skills, counts) = if practice { (std::array::from_fn(|i| i as u16 + 1), [99; 8]) } else { (level.skills, level.counts) };
+        // Evnerne, billederne skal daekke.
+        let ids: Vec<u8> = if practice { (1..=50).collect() } else { skills.map(|s| s as u8).to_vec() };
         // Tallene i panelet tegner C64'en selv.
         let mut level = level;
         level.counts = Default::default();
+        if practice {
+            level.skills = skills;
+        }
         let level = Arc::new(level);
         let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
         let mut s = Sim::new(assets, level, 60);
@@ -323,7 +358,7 @@ fn main() {
             }).collect();
             write_png(&format!("{dir}/pc{n}.png"), &out);
         }
-        let look = farver::look(n / 10);
+        let look = farver::look(s.level.style);
         let px: Vec<[f32; 3]> = match &look {
             // Stammens egen tabel. De to punkter, der bliver til eet, faar
             // venstres og hoejres farve to linjer ad gangen, saa intet blandes,
@@ -368,9 +403,22 @@ fn main() {
         };
         let anims = anim::build(&s, &under, &img, &mut mc, look_rgb, look.is_some(), bg, lemming.map(usize::from), SPRITES_END);
 
-        let mut canvas = Canvas::default();
-        level_view::render(&art, &s, (-64, -64), 0, &mut canvas);
-        let pm = panel(&canvas, bg, true);
+        let render = |s: &Sim| {
+            let mut canvas = Canvas::default();
+            level_view::render(&art, s, (-64, -64), 0, &mut canvas);
+            canvas
+        };
+        // Panelet; paa oevebanerne ogsaa med de andre evner, otte ad gangen (ICONS).
+        let mut canvases = vec![render(&s)];
+        if practice {
+            let picked = s.skills;
+            for first in (9..=50).step_by(8) {
+                s.skills = std::array::from_fn(|i| (first + i as u16).min(50));
+                canvases.push(render(&s));
+            }
+            s.skills = picked;
+        }
+        let pm = panel(&canvases[0], bg, true);
 
         reu[HEADER..HEADER + NAMES + 8 * NAME].fill(0);
         for (i, &id) in skills.iter().enumerate() {
@@ -405,18 +453,28 @@ fn main() {
         reu[anim::HEAD..anim::HEAD + 10].copy_from_slice(&anims.head);
         // Lemmingerne: et vindue paa 24x21 med hjoernet i (x-12, y-18).
         reu[ANIM_TABLE..SPRITES_END].fill(0);
-        let sprites_end = anims.at;
+        if practice {
+            icons(&art, &canvases, bg, true, &mut reu);
+        }
+        // Oevebanernes figurer: den faelles bank, talt i billeder fra SPRITES.
+        let mut bank = vec![0u8; if practice { 0x40000 } else { 0 }];
+        let base = if practice { (PRACTICE_SPRITES - SPRITES) / 64 } else { 0 };
+        let sprites_end = if practice { SPRITES + bank.len() } else { anims.at };
         reu[anims.at..anims.at + anims.data.len()].copy_from_slice(&anims.data);
         let mut next = 0;
         let mut put = |reu: &mut [u8], state: usize, frames: Vec<[u8; 64]>, left: usize| {
             let at = ANIM_TABLE + state * 4;
-            reu[at..at + 2].copy_from_slice(&(next as u16).to_le_bytes());
+            reu[at..at + 2].copy_from_slice(&((base + next) as u16).to_le_bytes());
             reu[at + 2] = frames.len().min(255) as u8;
             reu[at + 3] = left as u8;
             for f in frames {
                 let to = SPRITES + next * 64;
                 assert!(to + 64 <= sprites_end);
-                reu[to..to + 64].copy_from_slice(&f);
+                if practice {
+                    bank[to - SPRITES..to - SPRITES + 64].copy_from_slice(&f);
+                } else {
+                    reu[to..to + 64].copy_from_slice(&f);
+                }
                 next += 1;
             }
         };
@@ -432,7 +490,7 @@ fn main() {
         // C64-kernens egne tilstande foerst; resten til der ikke er mere plads.
         const FIRST: [u32; 17] = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x33, 0x40, 0x5d, 0x6b, 0x7b, 0x7d, 1, 3, 4];
         // Saa de tilstande, banens kode har (evnerne og det faelles), og til sidst resten.
-        let own_states = own_states(&skills.map(|s| s as u8));
+        let own_states = own_states(&ids);
         let entry = |state: usize| (1..STATES as u32).find(|i| s.m.w(0xb54c + i * 20 + 14) as u16 as usize == state);
         let order: Vec<u32> = FIRST.into_iter().chain(own_states.iter().copied().filter_map(entry)).chain(1..STATES as u32).collect();
         for i in order {
@@ -456,8 +514,12 @@ fn main() {
             next_frames += frames.len() * 64;
             put(&mut reu, state, frames, anim.left);
         }
-        let ids = skills.map(|s| s as u8);
         let tiles = c64fx::write(&prog, &s, &ids, &look_rgb, lemming, bg as u8, C64.all(), |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
+        if practice {
+            bank.truncate(next * 64);
+            std::fs::write("c64/build/oeve.bin", &bank).unwrap();
+            println!("c64/build/oeve.bin: {} byte", bank.len());
+        }
         std::fs::write(&path, &reu).unwrap();
         println!("bane {n}: {tiles} effektfelter");
         println!("bane {n}: {}x{} tegn, baggrund {bg}, {next} lemmingbilleder, lemmingfarver {lemming:?}", s.cols * 2, s.rows);
@@ -467,20 +529,23 @@ fn main() {
         let px: Vec<[f32; 3]> = (0..img.len())
             .map(|i| egne::halve([img[i & !1], img[i | 1]], &look_rgb))
             .collect();
-        let pal = canvas.palettes.last().unwrap().1.map(rgb);
-        let shown: Vec<[f32; 3]> = canvas.px.px[171 * 320..200 * 320].iter().map(|&v| pal[v as usize]).collect();
+        let mut shown: Vec<[f32; 3]> = Vec::new();
+        for canvas in &canvases {
+            let pal = canvas.palettes.last().unwrap().1.map(rgb);
+            shown.extend(canvas.px.px[171 * 320..200 * 320].iter().map(|&v| pal[v as usize]));
+        }
         let own = egne::choose(&colours, &skills, &[egne::weigh(&px, 1.0), egne::weigh(&shown, 0.35)].concat());
         NOW.set(Box::leak(Box::new(own.palette)));
         let lem = own.lemming.map(usize::from);
         let mut mc = convert(&px, w, h, Some(own.bg), Some(lem)).0;
         let own_anims = anim::build(&s, &under, &img, &mut mc, look_rgb, true, own.bg, lem, SPRITES_END);
-        let pm = panel(&canvas, own.bg, false);
+        let pm = panel(&canvases[0], own.bg, false);
         let mut second = reu.clone();
         assert!(own_anims.at >= egne::HIGH.start && anims.at >= egne::HIGH.start);
         assert!(SCREEN + mc.screen.len() <= COLOUR && COLOUR + mc.colour.len() <= egne::PALETTE);
         // Lemmingernes billeder er de samme, men objekterne kan fylde lidt mere:
         // de tilstande, de rammer, er dem, banen ikke har kode til.
-        for state in 0..STATES {
+        for state in 0..if practice { 0 } else { STATES } {
             let e = ANIM_TABLE + state * 4;
             let first = u16::from_le_bytes([second[e], second[e + 1]]) as usize;
             if SPRITES + (first + second[e + 2] as usize) * 64 > own_anims.at {
@@ -496,14 +561,18 @@ fn main() {
         ] {
             second[at..at + data.len()].copy_from_slice(data);
         }
+        if practice {
+            icons(&art, &canvases, own.bg, false, &mut second);
+        }
         c64fx::write(&prog, &s, &ids, &look_rgb, own.lemming, own.bg as u8, C64.all(), |a, b| dist(lab(a), lab(b)), &art.common, &mut second);
+        let pieces: Vec<_> = egne::PIECES.into_iter().chain(egne::PRACTICE.into_iter().filter(|_| practice)).collect();
         // Kun stykkerne kommer med i filen: intet andet maa vaere skrevet om.
-        assert!((0..reu.len()).all(|i| reu[i] == second[i] || egne::PIECES.iter().any(|p| p.contains(&i))));
+        assert!((0..reu.len()).all(|i| reu[i] == second[i] || pieces.iter().any(|p| p.contains(&i))));
         second[egne::PALETTE..egne::MARK].copy_from_slice(&own.palette.concat());
         second[egne::MARK..egne::MARK + 4].copy_from_slice(b"L2EF");
-        std::fs::write(format!("c64/build/egne{n}.bin"), egne::PIECES.map(|p| &second[p]).concat()).unwrap();
+        std::fs::write(format!("c64/build/egne{n}.bin"), pieces.into_iter().map(|p| &second[p]).collect::<Vec<_>>().concat()).unwrap();
         println!("bane {n}: egne farver {}, plads til objekterne {}", own.palette.map(|c| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2])).join(" "),
-            own_anims.at as i32 - (SPRITES + next * 64) as i32);
+            own_anims.at as i32 - if practice { egne::PRACTICE[0].end } else { SPRITES + next * 64 } as i32);
         if let Some(dir) = &png {
             shot(&second, &format!("{dir}/egne{n}.png"));
         }

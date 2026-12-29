@@ -103,9 +103,6 @@ Kendt fra prøven:
 - Efter laser, flammekaster, twister o.l. kan en omgang i hovedløkken tage 4-5 s
   ved 1 MHz. Tryk kommer frem, men sent; to tryk på samme tast i én omgang tælles
   som ét, og et museklik rammer der, hvor markøren og figuren er, når det læses.
-- "g" ligner "s" eller "o" i forhåndsvisningen og på resultatsiden ("Disser",
-  "Lemminos"); ikke sammenlignet med pc.
-- Stammekortet er omkring 5 s om at blive tegnet ved 1 MHz.
 
 ## Det fælles grundlag
 
@@ -475,6 +472,12 @@ RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
   relative hop må ikke pege ind i en anden fil.
 - `build/ovl/map` viser for hver bane, hvad der deles. `OVL_PAGE_ALL=1` tvinger
   så mange filer i vinduet, som der kan være (prisprøve).
+
+**Øvebanerne** (121-124, overlay `b121`-`b124`): spilleren vælger selv, så overlayet har alle 50
+evner. Næsten alt ligger i stykker, tæt pakket fra `$60000` i banens billede (tabellen `seg_at`);
+filerne i `OEVE_RAM` bliver i RAM, så mange der er plads til. Figurbillederne ligger i en fælles bank
+på REU `$C0000`, `oeve/clock.s` holder tiden stille, og de sidste effektfelter ligger på `$7C000`.
+Prøves med `paritet.py 121 --skills 08,0f,...` (de højst otte valgte evner).
 
 Målt i VICE (1 MHz, 800 trin med mus, snit af cyklusser pr. trin): bane 13 (et
 stykke, sjældent i brug) 60600, bane 101 98100, bane 12 (3 stykker) 103900, bane

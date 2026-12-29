@@ -1,6 +1,6 @@
 /* Efterligning af C64 Ultimates Command Interface til VICE (test/egne.py), i stedet
-   for uci.c: DOS-maalet med een fil, l2levels.pak, og palet-kommandoerne. To stykker
-   af filen ligger i REU'en, og en tabel siger hvor; uden for dem laeses intet, som
+   for uci.c: DOS-maalet med een fil, l2levels.pak, og palet-kommandoerne. Op til
+   fire stykker af filen ligger i REU'en, og en tabel siger hvor; uden for dem laeses intet, som
    efter filens slutning. Paletten skrives til REU'en, saa proeven kan se den.
    Alle pladser er hele sider (256 byte), saa koden kan vaere i script-udgaven. */
 #include "../uci.h"
@@ -10,7 +10,7 @@ typedef unsigned char u8;
 typedef unsigned int u16;
 
 /* REU, side / 256 */
-#define TABLE 0x5B80            /* 2 x {foerste side i filen (u24), antal sider (u16), side i REU'en (u16), 0} */
+#define TABLE 0x5B80            /* 4 x {foerste side i filen (u24), antal sider (u16), side i REU'en (u16), 0} */
 #define PALETTE 0x5B90          /* maskinens palet nu; +48: antal skift */
 #define LOG 0x5B91              /* de satte paletter, en side hver */
 #define BUFFER 0x0700u          /* udpakkerens side (unpack.s), som pakken ikke bruger */
@@ -58,14 +58,14 @@ unsigned char uci_open(const char *path)
 
 unsigned char uci_seek(unsigned long to)
 {
-    static u8 part[16];
+    static u8 part[32];
     u8 i;
-    dma(0x91, (u16)part, TABLE, 0, 16);
+    dma(0x91, (u16)part, TABLE, 0, 32);
     left = 0;
-    for (i = 0; i < 16; i += 8) {
+    for (i = 0; i < 32; i += 8) {
         /* stykkerne er hoejst 512 KB, saa forskellen kan vaere i 16 bit */
         u16 d = (u16)(to >> 8) - *(u16 *)(part + i);
-        if ((u8)(to >> 24) == part[i + 2] && d < *(u16 *)(part + i + 3)) {
+        if (*(u16 *)(part + i + 3) && (u8)(to >> 24) == part[i + 2] && d < *(u16 *)(part + i + 3)) {
             from = *(u16 *)(part + i + 5) + d;
             left = *(u16 *)(part + i + 3) - d;
         }

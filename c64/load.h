@@ -15,10 +15,11 @@
 
 #include <stdint.h>
 
-/* grupperne (pack.py): 0-119 er banerne */
+/* grupperne (pack.py): 0-119 er banerne, 120-123 oevebanerne */
 #define G_MUSIC 0x100           /* titelmelodien */
 #define G_TUNE 0x101            /* + stammen */
 #define G_ENDING 0x10d          /* slutmelodien: hentes foerst, naar den skal bruges */
+#define G_OEVE 0x10e            /* oevebanernes figurbilleder, faelles for de fire */
 #define G_FRONT 0x200           /* + 32 KB-stykket af front.bin */
 #define INTRO_READY 0x49        /* REU $7F055: introen ligger der allerede */
 #define G_OWN 0x400             /* + banen: dens billede i egne farver, oven i det faste

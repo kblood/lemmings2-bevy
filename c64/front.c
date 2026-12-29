@@ -1,14 +1,15 @@
 /* Menuerne uden for banerne. Skaermbillederne er tegnet af pc'ens kode og regnet om
    til C64'ens bitmap (crates/l2-app/examples/c64-front.rs): hovedmenu og kort i
    multicolour, forhaandsvisning og resultat i hires, saa teksten kan laeses. Her hentes
-   de fra REU'en, der laegges lapper paa (tal, medalje, pil, tekst), og paa stammekortet
-   laegges talismanens stykker oven i kortet, saa de passer til fremgangen.
+   de fra REU'en, og der laegges lapper paa (tal, medalje, pil, tekst); nogle har flere
+   billeder og bevaeger sig. Stammekortet, hvor talismanens stykker flyver ind over
+   landskabet, tegnes af mapfront.s med tabeller, der er regnet ud paa forhaand.
 
    Skaerm A og B er de samme som spillets (view.c), saa et skift sker uden flimmer.
-   Farveram er der kun eet af: hver skaerms ligger i REU'en og hentes ind, naar den vises.
+   Farveram er der kun eet af: den hentes ind, naar billedet vises.
    Fremgangen ligger i $8880 (link.ld: .bss.gap), for den skal overleve spillet.
    De andre variable ligger sammen med koden og gemmes med den (swap.S: swap_kernel).
-   Kortets buffere ligger i $0400-$067F, som kernen foerst fylder ved banestart. */
+   Kortets buffere ligger i $0400-$06FF, som kernen foerst fylder ved banestart. */
 #include <stdint.h>
 #include <string.h>
 #include "reu.h"
@@ -28,33 +29,65 @@ extern volatile u16 curx;
 /* numrene i front.bin, som i c64-front.rs */
 #define E_MAIN 0
 #define E_NOTICE 1
-#define N_PRACTICE 0
-#define N_NOSAVE 1
-#define N_SAVED 2
-#define N_LOADED 3
-#define N_NODATA 4
-#define N_SAVEFAIL 6
+#define N_NOSAVE 0
+#define N_SAVED 1
+#define N_LOADED 2
+#define N_NODATA 3
+#define N_SAVEFAIL 4
+#define N_NODATA_MAIN 5
 #define E_MAP 8
 #define E_MAP_DATA 9
-#define E_MAP_PIXELS 10
+#define E_MAP_UNDER 10
+#define E_MAP_SCENERY 11
+#define E_PRACTICE 12
+#define E_PRACTICE_TRIBE 13
+#define E_ICONS 14
+#define E_SKILL_NAMES 15
+#define E_PODIUM 16
+#define E_COIN 19
+#define E_NEXT_ARROW 22
 #define E_RESULT_NONE 23
 #define E_RESULT 24
 #define E_SAVED 52
 #define E_POINTER 112
 #define E_PREVIEW 120
-#define E_LEVEL_PATCH 240
-#define E_COUNT 840
-#define E_PALETTES 1560         /* kun i andet saet: menu, kort, sider a 48 byte */
-#define ENTRIES 1561
+#define E_COUNT 240
+#define E_PALETTES 300          /* kun i andet saet: menu, kort, sider a 48 byte */
+#define ENTRIES 301
 
 #define TRIBES 12
 #define LEVELS 10
 #define FULL 60
+#define PRACTICE 120            /* oevebanerne er 120-123 */
 
 /* ---------- buffere ---------- */
-#define DIST ((u8 (*)[16])0x0400)
-#define CELL ((u8 *)0x0500)     /* een celle i C64-farver */
-#define ROW ((u8 *)0x0540)      /* hoejst 320 byte; $0700 er udpakkerens (unpack.s) */
+/* Kortets tilstand; mapfront.s har de samme steder. Resten af $0400-$06FF er dens;
+   $0700 er udpakkerens (unpack.s). */
+#define BUFFER ((u8 *)0x0400)
+#define ROW BUFFER              /* en palet (use_palette) */
+#define DIST ((u8 *)0x05C0)     /* stykkernes afstand til deres plads */
+#define CLIP ((u8 *)0x05D4)     /* x0, x1, y0, y1 i celler + 8 */
+#define MAP_BITS P8(0x05D8)     /* det skjulte billedes sider */
+#define MAP_SCREEN P8(0x05D9)
+struct scene { u8 x, y, w, h, count, wait; u16 page; };
+struct map_head {
+    struct scene scene[6];      /* landskabets fem, og navneskiltet */
+    u16 under, places, names, tribes;
+    u8 pair[4];
+    u8 tribe_of[TRIBES];        /* stammen, stykket hoerer til */
+};
+struct frame { u8 at[3], row, bits, pad[3]; };  /* billedets plads, og en raekke deri */
+#define HEAD ((struct map_head *)0x0600)
+#define FRAME ((struct frame *)0x0648)
+#define GOAL ((u8 *)0x0678)
+#define WAIT ((u8 *)0x0684)
+#define STEP ((u8 *)0x068A)     /* billedet, landskabet er naaet til; [5] er stammen */
+#define DRAWN ((u8 (*)[6])0x0690) /* det samme, som det er tegnet i A og B */
+#define STALE ((u8 *)0x069C)    /* stykkerne i A og B staar ikke, hvor de skal */
+#define TICKS P8(0x069E)
+void map_put(u8 k);
+void map_piece(u8 i);
+void map_name(u8 t);
 
 struct progress {
     u8 saved[TRIBES * LEVELS];
@@ -72,71 +105,70 @@ __attribute__((section(".bss.gap"))) static struct savefile progress_ram;
 #define S_MAP 1
 #define S_PREVIEW 2
 #define S_RESULT 3
+#define S_SKILLS 4
+#define S_TRIBE 5
 
 static u8 screen, redraw;
-static u8 tribe, level_no;      /* banen paa forhaandsvisningen */
+static void go(u8 to);
+static u8 tribe = 1, level_no;  /* banen paa forhaandsvisningen; foerst BEACH, som pc'en */
 static u8 res_saved, res_medal, res_total, res_complete;
 static int res_gold;
 static u8 front_hidden;         /* 0 = tegn i A, 1 = tegn i B */
-static u8 hover;                /* stammen, kortet viser navnet paa */
+static u8 side;                 /* billedet, der tegnes i: det skjulte, eller det viste */
+static u8 hover;                /* evnen, oevesiden viser navnet paa */
+static u8 clock, step;          /* billeder siden siden blev vist, og animationens trin */
+static u8 direct;               /* oevebanen, startprogrammet bad om */
+static u8 chosen[8], slot;      /* oevebanens evner (1-50) og pladsen, der vaelges til */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, speed, no_data;
-uint8_t front_ending;
+uint8_t front_ending, front_silent;
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
 static const u16 sprite_at[2] = { 0x8800u, 0xC400u };
 
-__attribute__((noinline)) static void chunk(u8 cmd, unsigned c64, u32 addr, u16 len)
+static u32 at;                  /* den naeste byte i REU'en */
+
+__attribute__((noinline)) static void dma(u8 cmd, const void *c64, u16 len)
 {
     reu_cmd = cmd;
-    reu_c64 = c64;
-    reu_addr[0] = (u8)addr;
-    reu_addr[1] = (u8)(addr >> 8);
-    reu_addr[2] = (u8)(addr >> 16);
+    reu_c64 = (unsigned)c64;
+    memcpy(reu_addr, &at, 3);
     reu_len = len;
     reu_transfer();
+    at += len;
 }
 
-/* REU'ens adresse taeller kun inden for 512 KB (som i den oprindelige REU, og i VICE):
-   en overfoersel over en graense deles. */
-__attribute__((noinline)) static void dma(u8 cmd, const void *c64, u32 addr, u16 len)
-{
-    u32 left = 0x80000ul - (addr & 0x7fffful);
-    if (len > left) {
-        chunk(cmd, (unsigned)c64, addr, (u16)left);
-        c64 = (const u8 *)c64 + (u16)left;
-        addr += left;
-        len -= (u16)left;
-    }
-    chunk(cmd, (unsigned)c64, addr, len);
-}
 /* Skaermbillederne hentes efter behov, i stykker paa 32 KB (load.c). */
-static u8 have(u16 block) { return loaded_front[(u8)block >> 3] & (u8)(1 << (block & 7)); }
-
-__attribute__((noinline)) static void get(const void *c64, u32 addr, u16 len)
+__attribute__((noinline)) static void need(u16 len)
 {
-    if (addr >= FRONT_DATA && addr < FRONT_DATA + 0x400000ul) {
-        u32 at = addr - FRONT_DATA;
-        if (!have((u16)(at >> 15)) || !have((u16)((at + len - 1) >> 15))) {
+    u8 b = (u8)((at - FRONT_DATA) >> 15), last = (u8)((at + len - 1 - FRONT_DATA) >> 15);
+    for (; b <= last; ++b)
+        if (!(loaded_front[b >> 3] & (u8)(1 << (b & 7)))) {
             loader_in();
-            front_need(addr, len);
+            front_need(at, len);
+            return;
         }
-    }
-    dma(0x91, c64, addr, len);
 }
-#define FETCH(to, from, len) get((const void *)(to), from, len)
-#define STASH(from, to, len) dma(0x90, from, to, len)
-#define COLOR(ab) (FRONT_COLOR + (u16)(ab) * 1024u)
+
+/* De naeste byte af front.bin. Intet nummer ligger hen over en 512 KB-graense, hvor
+   REU'ens adresse loeber rundt (c64-front.rs). */
+__attribute__((noinline)) static void pull(u16 to, u16 len)
+{
+    need(len);
+    dma(0x91, (const void *)to, len);
+}
+#define PULL(to, len) pull((u16)(to), len)
 
 static u16 set_base;            /* 0 = billeder til Colodore, ENTRIES = egne paletter */
 
-__attribute__((noinline)) static u32 entry(u16 n)
+/* Fra begyndelsen af nummer n. */
+__attribute__((noinline)) static void entry(u16 n)
 {
-    static u8 b[4];
-    n += set_base;
-    FETCH(b, FRONT_DATA + 16 + (u32)n * 4, 4);
-    return FRONT_DATA + (b[0] | (u32)b[1] << 8 | (u32)b[2] << 16);
+    static u32 to;
+    at = FRONT_DATA + 16 + (u32)(n + set_base) * 4;
+    PULL(&to, 4);
+    at = FRONT_DATA + to;
 }
 
 /* ---------- egne paletter ---------- */
@@ -187,7 +219,8 @@ uint8_t front_colours(uint8_t level)
     /* ved genstart (load_kept) er de med i kopien af banen */
     r = load_kept == (u8)(level + 1) ? LOAD_OK : load_group((u16)(G_OWN + level));
     if (r != LOAD_MISSING) {
-        FETCH(ROW, OWN_PALETTE, 64);
+        at = OWN_PALETTE;
+        dma(0x91, ROW, 64);
         if (ROW[48] == 'L') {
             pal_now = 0;        /* den forrige kan have vaeret en anden banes */
             n = 254;
@@ -201,12 +234,11 @@ static void palette_init(void)
 {
     static u8 now[49];
     u8 i;
-    u32 at;
     loader_in();
     if (!uci_present() || palette_command(0x51, 0, now)) return;
     set_base = ENTRIES;
-    at = entry(E_PALETTES);
-    for (i = 0; i < 3; ++i) FETCH(pals[i], at + i * 48u, 48);
+    entry(E_PALETTES);
+    PULL(pals, sizeof pals);
     /* blev maskinen nulstillet i en menu eller en bane, staar vores palet der
        endnu; banernes kendes paa deres hvide (c64_egne.rs) */
     for (i = 0; i < 3 && memcmp(now, pals[i], 48); ++i) ;
@@ -249,60 +281,50 @@ static u8 next_of(u8 t) { return (u8)(t * LEVELS + done(t) % LEVELS); }
 
 uint8_t front_total(uint8_t n)
 {
-    u8 t = total_of(n);
+    u8 t = n < PRACTICE ? total_of(n) : FULL;
     return t ? t : FULL;
 }
 
 /* Skriver fremgangen til REU'en og til lemmings2.sav i datamappen. */
 static u8 store(void)
 {
-    STASH(SAVE, FRONT_SAVE, sizeof *SAVE);
+    at = FRONT_SAVE;
+    dma(0x90, SAVE, sizeof *SAVE);
     loader_in();
     return save_file(SAVE, sizeof *SAVE);
 }
 
 /* ---------- skaermen ---------- */
+static u32 colours;             /* det skjulte billedes farveram i REU'en */
+
 static void load_screen(u16 n)
 {
-    u32 at = entry(n), to = COLOR(front_hidden);
-    u16 left;
-    FETCH(bitmap_at[front_hidden], at, 8000);
-    FETCH(screen_at[front_hidden], at + 8000, 1000);
-    FETCH(look[front_hidden], at + 10000, 2);
-    for (at += 9000, left = 1000; left; at += 64, to += 64) {
-        u8 len = left > 64 ? 64 : (u8)left;
-        FETCH(ROW, at, len);
-        STASH(ROW, to, len);
-        left -= len;
-    }
+    side = front_hidden;
+    entry(n);
+    PULL(bitmap_at[side], 8000);
+    PULL(screen_at[side], 1000);
+    colours = at;
+    at += 1000;
+    PULL(look[side], 2);
 }
 
-/* En lap: x, y, bredde, hoejde (celler), bitmap raekke for raekke, skaermfarver,
-   farveram. Er skaerm ab den viste, skrives farverne direkte. */
-static void patch(u16 n, u8 ab)
+/* En lap: x, y, bredde, hoejde (celler; bit 7: ogsaa farver), og saa hvert billede:
+   bitmap raekke for raekke, skaermfarver, farveram. `dx` flytter den til hoejre. */
+static void patch(u16 n, u8 frame, u8 dx)
 {
     static u8 h[4];
-    u32 at = entry(n);
-    u16 o, w8;
-    u8 r;
-    FETCH(h, at, 4);
-    if (!h[2]) return;
-    at += 4;
-    w8 = (u16)h[2] * 8;
-    o = (u16)h[1] * 40 + h[0];
-    for (r = 0; r < h[3]; ++r, at += w8)
-        FETCH(bitmap_at[ab] + o * 8 + (u16)r * 320, at, w8);
-    for (r = 0; r < h[3]; ++r, at += h[2])
-        FETCH(screen_at[ab] + o + (u16)r * 40, at, h[2]);
-    for (r = 0; r < h[3]; ++r, at += h[2]) {
-        u16 c = o + (u16)r * 40;
-        if (ab != front_hidden) {
-            FETCH(0xD800u + c, at, h[2]);
-        } else {
-            FETCH(ROW, at, h[2]);
-            STASH(ROW, COLOR(ab) + c, h[2]);
-        }
-    }
+    u16 o, to;
+    u8 r, w, rows;
+    entry(n);
+    PULL(h, 4);
+    w = h[2];
+    rows = h[3] & 0x7f;
+    for (o = (u16)(w * rows) * 9; frame; --frame) at += o;
+    o = (u16)h[1] * 40 + h[0] + dx;
+    for (to = bitmap_at[side] + o * 8, r = rows; r; --r, to += 320) PULL(to, (u16)w * 8);
+    for (to = screen_at[side] + o, r = rows; r; --r, to += 40) PULL(to, w);
+    if (h[3] & 0x80)
+        for (to = 0xD800u + o, r = rows; r; --r, to += 40) PULL(to, w);
 }
 
 /* Viser det tegnede billede. */
@@ -321,140 +343,127 @@ static void flip(void)
     P8(0xD016) = look[ab][1];
     P8(0xD011) = 0x3B;
     P8(0xD020) = 0;
-    FETCH(0xD800u, COLOR(ab), 1000);
+    at = colours;
+    PULL(0xD800u, 1000);
     front_hidden ^= 1;
 }
 
 /* ---------- stammekortet ---------- */
-/* Stemplerne ligger paa tegnceller (c64-front.rs). */
-struct stamp {
-    u8 x, y, w, h;
-    u8 off[3], tribe;
-};
-#define RECORDS (256 + 1000)
-#define NAMES (TRIBES * (LEVELS + 1))
-static struct stamp shown[TRIBES + 1];  /* stykkerne, som de staar nu, og navnet */
-static u8 touched[125];                 /* et bit pr. celle */
-static u32 map_data;
-
-static void record(struct stamp *s, u8 n)
-{
-    FETCH(s, map_data + RECORDS + (u16)n * 8, 8);
-}
-
-static void touch(const struct stamp *s)
-{
-    u8 r, i;
-    u16 c = (u16)s->y * 40 + s->x;
-    for (r = 0; r < s->h; ++r, c += 40)
-        for (i = 0; i < s->w; ++i)
-            touched[(c + i) >> 3] |= (u8)(1 << ((c + i) & 7));
-}
-
-/* Cellen i C64-farver (32 punkter) bliver til multicolour: baggrunden og cellens tre
-   hyppigste andre farver. Stykkernes og navnets punkter taeller fire gange, saa de ses. */
-static void cell_out(u16 c, u8 ab, u32 stuck)
-{
-    u8 count[16], code[16], set[4], n, i, k;
-    u8 *bits = (u8 *)(bitmap_at[ab] + c * 8);
-    memset(count, 0, sizeof count);
-    for (i = 0; i < 32; ++i, stuck >>= 1) count[CELL[i]] += (stuck & 1) ? 4 : 1;
-    set[0] = look[ab][0];
-    count[set[0]] = 0;
-    for (n = 1; n < 4; ++n) {
-        u8 m = 0;
-        for (i = 1; i < 16; ++i)
-            if (count[i] > count[m]) m = i;
-        set[n] = count[m] ? m : set[0];
-        count[m] = 0;
-    }
-    for (i = 0; i < 16; ++i) {
-        u8 best = 0;
-        for (k = 1; k < 4; ++k)
-            if (DIST[i][set[k]] < DIST[i][set[best]]) best = k;
-        code[i] = best;
-    }
-    for (i = 0; i < 32; i += 4)
-        *bits++ = (u8)(code[CELL[i]] << 6 | code[CELL[i + 1]] << 4 | code[CELL[i + 2]] << 2 | code[CELL[i + 3]]);
-    P8(screen_at[ab] + c) = (u8)(set[1] << 4 | set[2]);
-    if (ab != front_hidden) P8(0xD800u + c) = set[3];
-    else STASH(&set[3], COLOR(ab) + c, 1);
-}
-
-/* Tegner de markerede celler: kortet, stykkerne og navnet. */
-static void compose(u8 ab)
-{
-    u32 ground = entry(E_MAP_PIXELS);
-    u16 c = 0;
-    u8 cx, cy, i, k;
-    for (cy = 0; cy < 25; ++cy)
-        for (cx = 0; cx < 40; ++cx, ++c) {
-            u32 row, stuck = 0;
-            if (!(touched[c >> 3] & (1 << (c & 7)))) continue;
-            row = ground + cy * 1280u + (u16)cx * 4;
-            for (i = 0; i < 32; i += 4, row += 160)
-                FETCH(CELL + i, row, 4);
-            for (k = 0; k <= TRIBES; ++k) {
-                const struct stamp *s = &shown[k];
-                u8 u = (u8)(cx - s->x), v = (u8)(cy - s->y);
-                if (u >= s->w || v >= s->h) continue;
-                FETCH(ROW, map_data + (s->off[0] | (u16)s->off[1] << 8 | (u32)s->off[2] << 16)
-                      + (u16)(v * s->w + u) * 32u, 32);
-                for (i = 0; i < 32; ++i)
-                    if (ROW[i] != 255) {
-                        CELL[i] = ROW[i];
-                        stuck |= (u32)1 << i;
-                    }
-            }
-            cell_out(c, ab, stuck);
-        }
-}
-
 static u8 tribe_under(u16 x, u8 y)
 {
     static u8 t;
-    FETCH(&t, map_data + 256 + (u16)(y / 8) * 40 + x / 8, 1);
+    at = ((u32)HEAD->tribes << 8) + (u16)(y / 8) * 40 + x / 8;
+    PULL(&t, 1);
     return t;
 }
 
-static void draw_map(void)
+/* Alle stykkerne begynder langt ude og flyver ind (menus.rs: Map::new). */
+static void open_map(void)
 {
     u8 i;
-    FETCH(DIST, map_data, 256);
-    hover = tribe_under(curx, cury);
-    load_screen(E_MAP);
-    memset(touched, 0, sizeof touched);
+    /* mapfront.s henter selv fra REU'en: det hele skal vaere der */
+    entry(E_MAP_DATA);
+    need(0xC000);
+    PULL(HEAD, 72);
+    entry(E_MAP_UNDER);
+    need(0xA000);
+    memset(GOAL + TRIBES, 0, 0x30 - TRIBES);
     for (i = 0; i < TRIBES; ++i) {
-        record(&shown[i], (u8)(i * (LEVELS + 1)));
-        record(&shown[i], (u8)(i * (LEVELS + 1) + done(shown[i].tribe)));
-        touch(&shown[i]);
+        DIST[i] = 70;
+        GOAL[i] = (u8)(50 - 5 * done(HEAD->tribe_of[i]));
     }
-    record(&shown[TRIBES], (u8)(NAMES + hover));
-    touch(&shown[TRIBES]);
-    compose(front_hidden);
+    STALE[0] = STALE[1] = 1;
 }
 
-/* Markoeren er flyttet til en anden stamme: kun navneskiltet tegnes om. */
-static void rename_map(u8 t)
+/* Stykkerne og landskabet efter tiden; pc'en gaar et skridt pr. to billeder. */
+static void step_map(u8 frames)
 {
-    hover = t;
-    record(&shown[TRIBES], (u8)(NAMES + t));
-    memset(touched, 0, sizeof touched);
-    touch(&shown[TRIBES]);
-    compose(front_hidden ^ 1);
+    u8 i;
+    for (TICKS += frames; TICKS >= 2; TICKS -= 2) {
+        for (i = 0; i < TRIBES; ++i)
+            if (DIST[i] != GOAL[i]) {
+                --DIST[i];
+                STALE[0] = STALE[1] = 1;
+            }
+        for (i = 0; i < 5; ++i)
+            if (WAIT[i]) --WAIT[i];
+            else {
+                WAIT[i] = HEAD->scene[i].wait;
+                if (++STEP[i] >= HEAD->scene[i].count) STEP[i] = 0;
+            }
+    }
+}
+
+static void put_scene(u8 k)
+{
+    const struct scene *s = &HEAD->scene[k];
+    struct frame *f = &FRAME[k];
+    u8 n = STEP[k];
+    u32 from = (u32)s->page << 8;
+    DRAWN[front_hidden][k] = n;
+    f->bits = (u8)(s->w * 9);
+    f->row = (u8)(s->w * 17);
+    if (k != 5)                 /* skiltet er ens under alle navne */
+        for (; n; --n) from += (u16)(f->row * s->h);
+    memcpy(f->at, &from, 3);
+    map_put(k);
+}
+
+/* Bringer det skjulte billede op til tiden og viser det, hvis noget er anderledes: hele
+   kortet, mens stykkerne flyver, ellers kun de felter, der har bevaeget sig. */
+static void draw_map(u8 frames)
+{
+    u8 ab = front_hidden, all, news, k, i;
+    step_map(frames);
+    news = all = STALE[ab];
+    STEP[5] = tribe_under(curx, cury);
+    MAP_BITS = (u8)(bitmap_at[ab] >> 8);
+    MAP_SCREEN = (u8)(screen_at[ab] >> 8);
+    if (all) load_screen(E_MAP);
+    for (k = 0; k < 6; ++k) {
+        const struct scene *s = &HEAD->scene[k];
+        if (!all && DRAWN[ab][k] == STEP[k]) continue;
+        news = 1;
+        put_scene(k);
+        CLIP[0] = (u8)(s->x + 8);
+        CLIP[1] = (u8)(s->x + s->w + 8);
+        CLIP[2] = (u8)(s->y + 8);
+        CLIP[3] = (u8)(s->y + s->h + 8);
+        if (all) {
+            if (k != 5) continue;
+            CLIP[0] = CLIP[2] = 8;
+            CLIP[1] = 48;
+            CLIP[3] = 33;
+        }
+        for (i = 0; i < TRIBES; ++i) {
+            /* er der trykket paa fire, kan stykkerne vente */
+            if (!(P8(0xDC00) & 0x10)) {
+                STALE[ab] = 1;
+                return;
+            }
+            map_piece(i);
+        }
+        if (k == 5) map_name(STEP[5]);
+    }
+    STALE[ab] = 0;
+    if (news) flip();
 }
 
 /* ---------- forhaandsvisning og resultat ---------- */
+/* Det, der gaar i ring: lemmingerne foroven og den paa skamlen. */
+static void walk(void)
+{
+    patch((u16)(E_COUNT + front_total(level_no) - 1), step, 0);
+    if (SAVE->now.medal[level_no]) patch((u16)(E_COIN + SAVE->now.medal[level_no] - 1), step, 0);
+}
+
 static void draw_preview(void)
 {
     u8 n = level_no;
     load_screen(E_PREVIEW + n);
-    patch((u16)(E_COUNT + tribe * FULL + front_total(n) - 1), front_hidden);
-    if (SAVE->now.medal[n])
-        patch((u16)(E_LEVEL_PATCH + n * 5 + SAVE->now.medal[n] - 1), front_hidden);
-    if (n % LEVELS != LEVELS - 1 && level_open((u8)(n + 1)))
-        patch((u16)(E_LEVEL_PATCH + n * 5 + 3), front_hidden);
-    if (no_data) patch(E_NOTICE + N_NODATA, front_hidden);
+    walk();
+    if (n % LEVELS != LEVELS - 1 && level_open((u8)(n + 1))) patch(E_NEXT_ARROW, 0, 0);
+    if (no_data) patch(E_NOTICE + N_NODATA, 0, 0);
 }
 
 /* Programmets fjorten kommentarer (menus.rs: comment). */
@@ -477,7 +486,60 @@ static void draw_result(void)
         return;
     }
     load_screen((u16)(E_RESULT + (comment() - 1) * 2 + res_complete));
-    patch((u16)(E_SAVED + res_saved - 1), front_hidden);
+    patch((u16)(E_SAVED + res_saved - 1), 0, 0);
+    patch((u16)(E_PODIUM + res_medal - 1), 0, 0);
+}
+
+/* ---------- oevebanerne (menus.rs: Practice) ---------- */
+/* Evnen, hvis billede er under markoeren, eller 0. */
+static u8 skill_under(void)
+{
+    return cury < 120 ? (u8)(cury / 24 * 10 + curx / 32 + 1) : 0;
+}
+
+static void choose(void)
+{
+    u8 id = skill_under(), i;
+    if (id) {
+        for (i = 0; i < 8; ++i)
+            if (chosen[i] == id) return;
+        chosen[slot] = id;
+        patch(E_ICONS, (u8)(id - 1), (u8)(slot * 4));
+        slot = (slot + 1) & 7;
+        if (!slot) go(S_TRIBE);
+    } else if (cury >= 0xaa && curx >= 32 && curx < 288) {
+        i = (u8)(curx / 32 - 1);
+        if (chosen[i]) slot = i;
+    }
+}
+
+/* De valgte evner lagt ind i det billede, der lige er hentet: evnerne og 99 af hver i
+   begge hoveder, navnene, og ikonerne i panelet (c64-gfx.rs: PRACTICE_ICONS). */
+void front_practice(void)
+{
+    static const u8 counts[8] = { 99, 99, 99, 99, 99, 99, 99, 99 };
+    u8 i, r;
+    at = 0x3000Cul;
+    dma(0x90, chosen, 8);
+    dma(0x90, counts, 8);
+    at = 0x7F006ul;
+    dma(0x90, chosen, 8);
+    for (i = 0; i < 8; ++i) {
+        u8 *b = BUFFER;
+        at = 0x5C400ul + (u16)((chosen[i] - 1) << 8);
+        dma(0x91, b, 176);
+        at = 0x30020ul + (u8)(i * 14);
+        dma(0x90, b, 14);
+        for (r = 0; r < 4; ++r) {
+            u8 c = (u8)(40 * r + 40 + i * 4);
+            at = 0x30400ul + (u16)(c * 8);
+            dma(0x90, b + 16 + r * 32, 32);
+            at = 0x30A40ul + c;
+            dma(0x90, b + 144 + r * 4, 4);
+            at = 0x30B08ul + c;
+            dma(0x90, b + 160 + r * 4, 4);
+        }
+    }
 }
 
 static void pointer_place(void)
@@ -485,33 +547,54 @@ static void pointer_place(void)
     u16 x = curx + 13;          /* som irq.s */
     P8(0xD000) = (u8)x;
     P8(0xD002) = (u8)x;
-    P8(0xD010) = (x >> 8) ? 3 : 0;
+    P8(0xD010) = ((x >> 8) ? 3 : 0) | spr_on;
     P8(0xD001) = (u8)(cury + 40);
     P8(0xD003) = (u8)(cury + 40);
 }
 
+/* Haanden, eller den med tommelen, mens der skiftes side. */
+static void hand(u8 thumb)
+{
+    u8 i;
+    for (i = 0; i < 2; ++i) {
+        entry(E_POINTER);
+        at += thumb;
+        PULL(sprite_at[i], 128);
+    }
+}
+
 void front_show(void)
 {
-    u32 at = entry(E_POINTER);
     u8 i;
     P8(0xD015) = 0;
+    hand(0);
     for (i = 0; i < 2; ++i) {
-        FETCH(sprite_at[i], at, 128);
-        P8(screen_at[i] + 0x3f8) = (u8)((sprite_at[i] & 0x3fff) >> 6);
-        P8(screen_at[i] + 0x3f9) = (u8)(((sprite_at[i] & 0x3fff) >> 6) + 1);
+        u16 to = screen_at[i] + 0x3f8;
+        /* rammen om oevesidens plads ligger efter bitmappen; at staar ved den */
+        entry(E_POINTER);
+        at += 256;
+        PULL(bitmap_at[i] + 0x1f40, 128);
+        P8(to) = (u8)((sprite_at[i] & 0x3fff) >> 6);
+        P8(to + 1) = (u8)(((sprite_at[i] & 0x3fff) >> 6) + 1);
+        P8(to + 2) = 0xfd;
+        P8(to + 3) = 0xfe;
     }
     P8(0xD027) = 1;             /* haanden hvid, omridset sort */
     P8(0xD028) = 0;
-    P8(0xD017) = 0; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;
+    P8(0xD029) = P8(0xD02A) = set_base ? 2 : 7;         /* rammen gul */
+    P8(0xD017) = 0x0c; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;
+    P8(0xD005) = P8(0xD007) = 220;
     redraw = 1;
 }
 
 static void go(u8 to)
 {
+    hand(128);
     screen = to;
     redraw = 1;
     no_data = 0;
     front_ending = 0;
+    if (to <= S_MAP) front_silent = 0;
 }
 
 static void preview(u8 n)
@@ -523,7 +606,10 @@ static void preview(u8 n)
 
 void front_open(int n)
 {
-    if (n >= 0) preview((u8)n);
+    if (n >= PRACTICE) {        /* foerst evnerne, saa banen */
+        direct = (u8)n;
+        go(S_SKILLS);
+    } else if (n >= 0) preview((u8)n);
     else go(S_MAIN);
 }
 
@@ -547,11 +633,12 @@ void front_result(uint8_t n, uint8_t saved, uint8_t total, int gold_loss)
     }
     res_complete = (u8)(done(tribe) == LEVELS);
     go(S_RESULT);
+    front_silent = 1;
 }
 
 static void notice(u8 n)
 {
-    patch((u16)(E_NOTICE + n), front_hidden ^ 1);
+    patch((u16)(E_NOTICE + n), 0, 0);
 }
 
 /* Et klik, som front.rs: click. Returnerer en bane, der skal spilles, eller -1. */
@@ -575,14 +662,20 @@ static int click(u16 x, u8 y)
             if (x < 68) go(S_MAP);
             else if (x >= 122 && x < 190) preview(next_of(tribe));
             else if (x >= 248) {
-                if (!SAVE->has_kept) notice(N_NOSAVE);
-                else {
+                if (!SAVE->has_kept) {
+                    notice(N_NOSAVE);
+                    return -1;
+                } else {
                     memcpy(&SAVE->now, &SAVE->kept, sizeof SAVE->now);
                     notice(store() ? N_LOADED : N_SAVEFAIL);
                 }
             } else return -1;
         } else if (y >= 176) {
-            if (x >= 106 && x < 206) notice(N_PRACTICE);
+            if (x >= 106 && x < 206) {
+                memset(chosen, 0, sizeof chosen);
+                slot = direct = 0;
+                go(S_SKILLS);
+            }
             else if (x >= 248) {
                 memcpy(&SAVE->kept, &SAVE->now, sizeof SAVE->now);
                 SAVE->has_kept = 1;
@@ -596,14 +689,29 @@ static int click(u16 x, u8 y)
     case S_PREVIEW:
         if (y >= 0x7a && y <= 0x9a && x >= 0x98 && x < 0xb8) {
             if (lev) preview((u8)(level_no - 1));
-        } else if (y >= 0x7a && y <= 0x9a && x >= 0x118 && x <= 0x138) {
+            return -1;
+        }
+        if (y >= 0x7a && y <= 0x9a && x >= 0x118 && x <= 0x138) {
             if (lev != LEVELS - 1 && level_open((u8)(level_no + 1)))
                 preview((u8)(level_no + 1));
-        } else {
-            sfx = 1;
-            return level_no;
+            return -1;
         }
-        break;
+        sfx = 1;
+        hand(128);
+        return level_no;
+    case S_SKILLS:
+        choose();
+        if (screen == S_TRIBE && direct) {
+            lev = direct;
+            direct = 0;
+            return lev;
+        }
+        return -1;
+    case S_TRIBE:
+        if (y < 0xa8) return -1;
+        sfx = 1;
+        hand(128);
+        return PRACTICE + (u8)(x >> 4) / 5;     /* x / 80 uden 16 bit division */
     default:
         if (y < 0x98 || y > 0xb8) return -1;
         if (!res_saved) {
@@ -647,38 +755,77 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
 
     if (!redraw) {
         /* hoejre museknap (og mellemrum) virker ogsaa som tilbage */
-        if ((pressed & (IN_MENU | IN_PAUSE)) && screen != S_MAIN) go(S_MAIN);
+        if ((pressed & (IN_MENU | IN_PAUSE)) && screen != S_MAIN) {
+            sfx = 1;
+            go(S_MAIN);
+        }
         else if ((pressed & IN_AGAIN) && screen == S_RESULT) play = level_no;
         else if (pressed & IN_FIRE) play = click(curx, cury);
-        else if (screen == S_MAP) {
-            u8 t = tribe_under(curx, cury);
-            if (t != hover) rename_map(t);
-        }
     }
     if (redraw) {
         redraw = 0;
+        step = clock = 0;
+        hover = 0;
+        spr_on = 0x80;          /* irq.s: hoeje bit til $D010, saa rammens foelger med */
+        P8(0xD015) = 3;
         switch (screen) {
         case S_MAIN:
             load_screen(E_MAIN);
             break;
         case S_MAP:
-            draw_map();
+            open_map();
+            use_palette(1);
             break;
         case S_PREVIEW:
             if (cury < 64) cury = 64;
             draw_preview();
             break;
+        case S_SKILLS:
+            load_screen(E_PRACTICE);
+            break;
+        case S_TRIBE:
+            load_screen(E_PRACTICE_TRIBE);
+            break;
         default:
             draw_result();
             break;
         }
-        use_palette(screen == S_MAIN ? 0 : screen == S_MAP ? 1 : 2);
-        flip();
+        if (screen != S_MAP) {
+            use_palette(screen == S_MAIN ? 0 : 2);
+            flip();
+            side = front_hidden ^ 1;    /* resten tegnes i det viste billede */
+        }
+        hand(0);
+        if (screen == S_MAIN && no_data) notice(N_NODATA_MAIN);
+    } else if (play < 0) {
+        clock += frames;
+        if (screen == S_PREVIEW) {
+            if (clock >= 4) {
+                clock &= 3;
+                step = (step + 1) & 7;
+                walk();
+            }
+        } else if (screen == S_RESULT && res_saved && step < 20 && clock >= 3) {
+            clock = 0;
+            ++step;
+            patch((u16)(E_PODIUM + res_medal - 1), step, 0);
+        }
+    }
+    if (screen == S_MAP && play < 0) draw_map(frames);
+    if (screen == S_SKILLS) {
+        u16 x = (u16)(slot * 32 + 56);
+        u8 id = skill_under();
+        if (id != hover) {
+            hover = id;
+            patch(E_SKILL_NAMES, id, 0);
+        }
+        P8(0xD004) = (u8)x;
+        P8(0xD006) = (u8)(x + 8);
+        spr_on = (u8)(0x80 | (slot == 7 ? 4 : 0) | (slot >= 6 ? 8 : 0));
+        P8(0xD015) = 15;
     }
     if (play >= 0) use_palette(255);    /* slukker ogsaa skaermen; saa front_colours */
-    pointer_place();
-    spr_on = 1;                 /* irq.s flytter nu haanden med musen */
-    P8(0xD015) = 3;
+    pointer_place();            /* mellem billederne flytter irq.s haanden med musen */
     return play;
 }
 
@@ -686,7 +833,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
 void front_no_data(void)
 {
     front_show();
-    go(S_PREVIEW);
+    go(screen == S_TRIBE ? S_MAIN : S_PREVIEW);
     no_data = 1;
 }
 
@@ -695,13 +842,16 @@ uint8_t front_palettes(void) { return set_base != 0; }
 uint8_t front_init(void)
 {
     static u8 head[8];
-    FETCH(head, FRONT_DATA, 8);
+    at = FRONT_DATA;
+    PULL(head, 8);
     if (memcmp(head, "L2FE", 4)) return 0;
     palette_init();
-    map_data = entry(E_MAP_DATA);
     /* filen gaar forud for det, der ligger i REU'en */
     loader_in();
-    if (!load_save(SAVE, sizeof *SAVE)) FETCH(SAVE, FRONT_SAVE, sizeof *SAVE);
+    if (!load_save(SAVE, sizeof *SAVE)) {
+        at = FRONT_SAVE;
+        dma(0x91, SAVE, sizeof *SAVE);
+    }
     if (memcmp(SAVE->magic, "L2S1", 4)) {
         memset(SAVE, 0, sizeof *SAVE);
         memcpy(SAVE->magic, "L2S1", 4);

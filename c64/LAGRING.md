@@ -60,10 +60,13 @@ gruppe og del i hex):
 | gruppe | indhold | REU |
 |---|---|---|
 | `000`-`077` | banerne (hullerne fylder næsten intet i pakket form) | `0x000000` |
+| `078`-`07b` | øvebanerne 120-123 | `0x000000` |
 | `100`, `10d` | titelmelodien; slutmelodien, først når den bruges | `0x080000`, `0x0A0000` |
 | `101`-`10c` | stammernes melodier, med banen | `0xA00000`-`0xBFFFFF` |
+| `10e` | øvebanernes figurbilleder (`oeve.bin`), med den første øvebane | `0x0C0000` |
 | `200`+ | `front.bin` i 32 KB-stykker, efterhånden som skærmene vises | `0x100000` |
 | `300`-`302` | introens hoved og lyd, faste farver, egne farver | `0xC00000` |
+| `400`-`47b` | banernes egne farver, kun i pakken ([GRAFIK.md](GRAFIK.md)) | i banen |
 
 En fil har 2 byte loadadresse (spises af `LOAD`), 1 byte "sidste del", 3 byte REU-adresse og
 pakkede stumper (formatet står i `pack.py`, udpakkeren i `unpack.s`). En fil fylder højst 12 KB og
@@ -76,6 +79,9 @@ program skal derfor laves samlet; efter denne ændring skal `pack.py` køres ige
 
 Kanten blinker sort/grå under hentning. Introens hentning kan springes over med fire, RETURN eller
 mellemrum.
+
+I pakken har alt fast plads. Det nyeste ligger sidst, så ældre pladser ikke flytter sig: figurbillederne
+på `0x5100000` og øvebanerne på `0x5180000` (512 KB hver). Hullet før dem er plads til mere musik.
 
 ### Fremgangen
 
@@ -191,18 +197,38 @@ Enkeltdele på C64 Ultimate (Software IEC):
 
 Hovedmenuen, stammekortet, banens forhåndsvisning og resultatet er pc'ens skærmbilleder
 (`crates/l2-app`), regnet om til C64-bitmap (`examples/c64-front.rs`). `front.c` viser dem. Tal,
-medalje, pil og tekststrimler er lapper oven på skærmen; på kortet lægger C64'en selv talismanens
-stykker og stammens navn på, så de passer til fremgangen.
+medalje, pil og tekststrimler er lapper oven på skærmen, nogle med flere billeder: lemmingerne på
+forhåndsvisningen går (8 billeder), og lemmingen på skamlen på resultatsiden bevæger sig (21 billeder,
+én gang, når siden åbnes). Mens der skiftes side, viser hånden tommelen op.
 
 | skærm | visning | hvorfor |
 |---|---|---|
 | hovedmenu, kort | multicolour (160 × 200, baggrund + 3 farver pr. celle) | næsten ingen cellefirkanter |
-| forhåndsvisning, resultat | hires (320 × 200, 2 farver pr. celle) | den lille tekst kan læses |
+| forhåndsvisning, resultat, øvesiderne | hires (320 × 200, 2 farver pr. celle) | den lille tekst kan læses |
 
 **Farverne** vælges efter kulør i én tabel for alle skærme (`colour()`), ikke som nærmeste farve
 pr. celle: ellers bliver mørkegrønne bogstaver brune og røde lyserøde. Nuancer, C64'en mangler,
-blandes som skakbræt (kun i multicolour). På forhåndsvisningen og resultatet er stenbaggrunden to
-farver (sort og lilla) og sort i celler med tekst eller figurer, og evneikonerne står på sort.
+blandes som skakbræt (kun i multicolour). På siderne i hires er stenbaggrunden udeladt (sort), og
+evneikonerne står på sort.
+
+**Skriften** på siderne er pc'ens, men i én farve uden omrids: med to farver pr. celle flød de tre
+toner sammen, og små huller lukkede sig ("g" blev til "s"). g, p, q, y, b, n, B, D, E, F, M og 5 er tegnet om
+(`glyph()`): halerne har fået plads under linjen. Beskederne er engelske og bruger
+panelets skrift, med B og D tegnet om.
+
+**Stammekortet** bevæger sig som på pc'en: stykkerne flyver ind til deres plads efter fremgangen, og
+fem steder i landskabet skifter billede. Før valgte C64'en selv farver for hver celle, og det tog
+omkring 5 s ved 1 MHz. Nu er valget truffet på pc'en: alle celler har sort baggrund og fast farveram,
+og stykkerne deler ét farvepar. Landskabet ligger i REU'en også omregnet til det par ("under"), så et
+stykke kun er en maske og nogle bits (`mapfront.s`). Et helt billede tager 0,16-0,2 s ved 1 MHz, og
+kun så længe stykkerne flyver; derefter tegnes kun de felter, der ændrer sig. Tiden styrer, hvor langt
+stykkerne er, så en langsom maskine viser færre billeder i stedet for at vare længere. Et tryk virker
+hele tiden; så længe fire holdes nede, venter tegningen.
+
+**Øvebanerne** (PRACTICE): otte af de 50 evner vælges, derefter en af fire stammer. Banens fil
+indeholder ikonerne og navnene til alle 50, og `front_practice` skriver de otte valgte ind i banens
+hoveder og panel, når den er hentet. Tiden står stille, og bagefter vises hovedmenuen; fremgangen
+røres ikke.
 
 **Andre visningsmetoder** blev simuleret på hovedmenu, kort og forhåndsvisning. Med fejlminimerende
 valg pr. celle ligger multicolour højst 4 % over den mindste fejl, de 16 farver tillader:
@@ -231,6 +257,7 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x080000` | titelmelodien (`music.bin`) |
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
+| `0x0C0000` | øvebanernes figurbilleder (`oeve.bin`) |
 | `0x5E0000`, `0x5E8000` | kernen og menuerne (med deres variable), som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md), "RAM") |
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
 | `0x5D0000` | det, bufferen dækker, mens der hentes |
@@ -240,17 +267,19 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x5CB000`, `0x5CC900`, `0x5CD100` | bitmap B og tekstskærmen under en besked; den læste fremgang |
 | `0x5D3000`-`0x5DCBFF`, `0x5F2000`-`0x5FBFFF` | kopien, fortsat: objekterne, bitmap og farver |
 | `0x5F0000` | fremgangen |
-| `0x5F1000` | farveram til skærm A og B (1 KB hver) |
 | `0xA00000`-`0xBFFFFF` | stammernes tolv melodier (`tunes.bin`, [MUSIK.md](MUSIK.md)): tre i hver 512 KB, på +0, +`0x2E000` og +`0x57000` |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
-`front.c` deler derfor overførsler ved grænserne, og melodiernes pladser krydser ingen.
-Der er plads fra slutningen af `front.bin` (omkring `0x461000`) til `0x5AFFFF` (på `0x5B0000`
-ligger prøvernes joysticktabel) og på `0x600000`-`0x9FFFFF`.
+`c64-front.rs` lægger derfor intet hen over en grænse, og melodiernes pladser krydser ingen.
+Der er plads fra slutningen af `front.bin` til `0x5AFFFF` (på `0x5B0000` ligger prøvernes
+joysticktabel) og på `0x600000`-`0x9FFFFF`.
 
-Ikke med: øvebanerne, kortets bevægelse (stykkerne flyver ikke ind, og landskabet står stille),
-animationen på resultatet og de danske bogstaver Æ, Ø og Å.
+I `front.bin` ligger alt to gange (faste farver, egne paletter) efter et indeks; numrene står i
+`c64-front.rs`. Kortets fire numre begynder på en hel side (256 byte).
+
+Forskelle fra pc'en: siderne toner ikke ind og ud, og lemmingen på skamlen spiller fra sidens start
+(pc'en tæller fra programmets start og viser derfor næsten altid kun det sidste billede).
 
 ## Spilskærmen
 
@@ -306,7 +335,8 @@ flytter. Der er ingen turbo, så spillet sakker bagud, når mange lemminger er u
 programmet lægges `l2c64.prg`, datamappen `l2data/`, `roms/C64/` (kernal, basic og chargen) og
 eventuelt `vice/` (med `x64sc`). `--intro`, `--menu` og `--start N` starter uden vindue. Introen
 pakker programmet ud i REU'en på forhånd og sætter REU `$7F055` = `$49`. En valgt bane skrives i
-`$7F053` (`$B5`, nummer; 255 = hovedmenuen), og så springes introen over. Fremgangen gemmes i
+`$7F053` (`$B5`, nummer; 255 = hovedmenuen; 120-123 er øvebanerne og begynder med valget af evner), og så
+springes introen over. Fremgangen gemmes i
 `l2data/lemmings2.sav`. Windows-udgaven er kun bygget, ikke prøvet.
 
 ### Prøver med styring
@@ -320,5 +350,8 @@ skærmbillederne: REU i alle størrelser, intet drev, manglende og halve filer, 
 der går i stå, fulde og skrivebeskyttede medier, genstart og banens slutning. VICE har intet Command
 Interface: `sh build.sh uci` bygger spillet med et falsk (`test/uci-falsk.c`) til prøven `uci`. Hvad
 firmwaren selv svarer ved fejl, er ikke prøvet på en rigtig maskine.
+
+`test/oeve.py MAPPE` spiller øvebanerne gennem menuerne: valg af evner, bane, genstart og tilbage til
+menuen, figurbilleder, der mangler, og en bane valgt af startprogrammet.
 
 Hvad der ikke tegnes endnu, står i [STAMMER.md](STAMMER.md), "Mangler i spillet".

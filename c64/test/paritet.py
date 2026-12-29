@@ -3,7 +3,8 @@
 
     python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus]
 
-BANE er 1-120 (eller stamme:nr, fx circus:4). Tildelingerne vaelges paa pc'en
+BANE er 1-120 (eller stamme:nr, fx circus:4), eller 121-124: oevebanerne, hvor --skills er
+de hoejst otte valgte evner. Tildelingerne vaelges paa pc'en
 (banens evner paa skift, --skills: kun de naevnte af dem), eller laeses af FIL med linjer "trin evne [lemming]".
 Musen styres i FIL med "trin mus x y [taster]" (banens punkter; 1 venstre knap, 2 viften valgt),
 eller flytter sig selv rundt ved figurerne med --mus.
@@ -127,12 +128,13 @@ def run(level, passes, script_file):
     out = vice(d, image, passes, script, 0xFFFF)
     c64, missing = [], None
     for i in range(passes):
-        h, active, saved, over, miss = struct.unpack_from("<IBBBB", out, 0x60000 + i * 8)
+        h, active, saved, over, miss = struct.unpack_from("<IBBBB", out, 0x94000 + i * 8)
         c64.append(f"{i:4} {h:08x} {active:2} {saved:2} {over}")
         if miss and missing is None:
             missing = (i, miss)
     (d / "c64.txt").write_text("\n".join(c64) + "\n")
-    head = f"bane {level + 1} ({TRIBES[level // 10]} {level % 10 + 1}), {len(script) // 4} tildelinger"
+    where = f"oevebane {level - 119}" if level >= 120 else f"{TRIBES[level // 10]} {level % 10 + 1}"
+    head = f"bane {level + 1} ({where}), {len(script) // 4} tildelinger"
     first = next((i for i in range(passes) if pc[i] != c64[i]), None)
     lines = []
     if missing:

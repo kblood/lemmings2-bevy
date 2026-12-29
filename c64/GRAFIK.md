@@ -154,12 +154,15 @@ bliver til bunden og lemmingfarverne som i det faste sæt. Lemmingbillederne er 
 | `$72400`-`$7A3FF` | objekternes billeder og effekterne |
 | `$30000`-`$3BFFF` | hoved, panel, bitmap, skærm- og farve-RAM; paletten på `$3BFC0`, mærket `L2EF` på `$3BFF0` |
 
-`pack.py` lægger dem i pakken fra `$4A00000` (ca. 10 MB mere, 87 MB i alt). `l2data` er ikke vokset.
+Øvebanerne har desuden evnernes ikoner (`$5C400`-`$5F7FF`) og de sidste effektfelter (`$7C000`).
+
+`pack.py` lægger dem i pakken fra `$5400000`, og resten af øvebanernes fra `$5DC0000`. `l2data` er ikke vokset.
 Bitmappen kan ikke deles mellem sættene: flere farver giver andre punkter i næsten hver celle.
 
-**I spillet.** `main.c` kalder `front_colours` efter `load_level`, mens menuerne og indlæseren
+**I spillet.** `menu.c` kalder `front_colours` efter `load_level`, mens menuerne og indlæseren
 ligger i RAM. Den lægger sættet (gruppe `$400` + banen) oven i det faste i REU'en; mangler mærket
-bagefter, hentes banen forfra, og maskinens egne farver sættes. Menuerne sætter deres palet, når de vises igen.
+bagefter, hentes banen forfra, og maskinens egne farver sættes. Ved genstart er sættet med i kopien
+af banen og hentes ikke igen. Menuerne sætter deres palet, når de vises igen.
 Slukket skærm viser kantens farve, så `view_off` sætter den til sort (0), som er sort i alle
 paletter; før blinkede skærmen rødt mellem bane og menu, også på maskiner uden egne farver.
 
@@ -173,7 +176,8 @@ mindre, RMSE i Lab med ImageMagick):
 
 **Prøver.** `c64-gfx -- --png <mappe>` skriver også `egne<bane>.png`, tegnet ud fra de færdige data.
 `UCI=test/uci-pak.c sh build.sh script` og `test/egne.py` spiller en bane i VICE med pakken og
-palet-kommandoen efterlignet.
+palet-kommandoen efterlignet. `test/oeve.py MAPPE egne [baner]` gør det samme gennem menuerne, også med
+genstart og på øvebanerne.
 
 ## Banernes farver (C64'ens faste 16)
 

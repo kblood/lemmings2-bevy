@@ -52,7 +52,17 @@ uint8_t load_level(uint8_t level)
         }
         if (!load_failed(load_seen ? WHY_BROKEN : WHY_NODATA, 1)) return 0;
     }
-    load_tune((u8)(level / 10));
+    if (level < 120) {
+        load_tune((u8)(level / 10));
+        return 1;
+    }
+    {   /* oevebanerne har figurbillederne sammen: uden dem er figurerne kun stoej */
+        static const u8 tribes[4] = { 10, 6, 4, 8 };
+        static u8 sprites;
+        load_tune(tribes[level - 120]);
+        if (!sprites && !insist(G_OEVE, 1)) return 0;
+        sprites = 1;
+    }
     return 1;
 }
 
@@ -93,7 +103,7 @@ static u8 shown;                /* menuerne er fremme */
 
 static void menu_music(void)
 {
-    u8 t = front_ending ? ENDING : TITLE;
+    u8 t = front_silent ? SILENT : front_ending ? ENDING : TITLE;
     if (t == tune) return;
     if (t == ENDING) {
         static u8 fetched;
@@ -127,6 +137,7 @@ uint8_t menu_load(uint8_t level)
         return 0;
     }
     if (many) reu(STASH, &many, 0x7f052ul, 1);      /* banefilen har overskrevet det */
+    if (level >= 120) front_practice();     /* de valgte evner */
     front_blank();              /* bitmap A bliver brugt til startstykket */
     return front_total(level);
 }

@@ -32,10 +32,17 @@ fn main() {
         .nth(1)
         .and_then(|a| a.parse::<usize>().ok())
         .unwrap_or(10);
-    for n in 0..max {
-        let level = Arc::new(Level::load(&prog, n).unwrap());
+    // Med alle 120 baner foelger ogsaa de fire oevebaner (120-123).
+    for n in 0..if max == 120 { 124 } else { max } {
+        let mut level = Level::load(&prog, n).unwrap();
+        if n >= 120 {
+            // spilleren vaelger selv evnerne; front.c skriver dem i billedet
+            (level.skills, level.counts) = (std::array::from_fn(|i| i as u16 + 1), [99; 8]);
+        }
+        let level = Arc::new(level);
         let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
-        let s = Sim::new(assets, level, 60);
+        let mut s = Sim::new(assets, level, 60);
+        s.no_clock = n >= 120;
         println!("bane {n}: cols={} minutes={} seconds={}", s.cols, s.minutes, s.seconds);
 
         let mut reu = image::build(&prog, &s);

@@ -165,7 +165,7 @@ void boot_menu(void)
     load_group(G_MUSIC);        /* efter introen, som har sin egen lyd */
     front_open(-1);
     fetch((u16)b, 0x7f053ul, 2);
-    if (b[0] == 0xB5 && b[1] < 120) front_open(b[1]);
+    if (b[0] == 0xB5 && b[1] < 124) front_open(b[1]);
 }
 
 /* ---------- banestart ---------- */

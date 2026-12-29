@@ -43,8 +43,14 @@ void unpack(const u8 *src);
 /* banernes saet med egne farver (c64_egne.rs): kun her, ikke i mappen */
 #define PAK_OWN 0x5400000ul
 #define OWN_SLOT 0x14000ul       /* fem stykker a $4000 */
+#define PAK_OWN_PRACTICE 0x5DC0000ul    /* resten af oevebanernes: $4400 byte for hver $8000 */
 #define TUNES 0xA00000ul        /* fire stykker a 512 KB, tre melodier i hvert */
 extern const u16 tune_slot[];   /* main.c */
+/* oevebanerne er kommet til sidst, saa det andet ligger, hvor det altid har ligget */
+#define PAK_OEVE 0x5100000ul
+#define PAK_PRACTICE 0x5180000ul
+#define OEVE_REU 0xC0000ul
+#define OEVE_BYTES 0x40000ul
 
 uint8_t load_by, load_why, load_kept;
 #define by load_by
@@ -110,12 +116,15 @@ static u8 pak_group(u16 group)
         why = WHY_PAK;
         return LOAD_MISSING;
     }
-    if (group < LEVELS) {
+    if (group < LEVELS + 4) {
         at = group * LEVEL_BYTES; reu = 0; len = LEVEL_BYTES;
+        if (group >= LEVELS) at += PAK_PRACTICE - PAK_MUSIC;
     } else if (group == G_MUSIC) {
         at = PAK_MUSIC; reu = 0x80000ul; len = 0x20000ul;
     } else if (group == G_ENDING) {
         at = PAK_MUSIC + 0x20000ul; reu = 0xA0000ul; len = 0x20000ul;
+    } else if (group == G_OEVE) {
+        at = PAK_OEVE; reu = OEVE_REU; len = OEVE_BYTES;
     } else if (group < G_FRONT) {
         i = (u8)(group - G_TUNE);
         reu = (u32)tune_slot[i] << 8;
@@ -130,7 +139,10 @@ static u8 pak_group(u16 group)
         at = PAK_OWN / 0x4000 + (u16)(i * (u16)(OWN_SLOT / 0x4000));
         at <<= 14;
         reu = 0x30000ul; len = 0xC000ul;
-        if (pak_read(at, 0x72400ul, 0x8000ul)) at += 0x8000ul;
+        /* oevebanerne: ogsaa evnernes ikoner og de sidste effektfelter */
+        if (pak_read(at, 0x72400ul, 0x8000ul)
+            && (i < LEVELS || (pak_read(PAK_OWN_PRACTICE + ((u32)(u8)(i - LEVELS) << 15), 0x5C400ul, 0x3400ul)
+                && !uci_load_reu(0x7C000ul, 0x1000ul)))) at += 0x8000ul;
         else len = 0;
     } else {
         /* introens hoved: sted og laengde for lyd, faste farver og egne */
