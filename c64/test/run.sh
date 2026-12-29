@@ -1,6 +1,6 @@
 #!/bin/sh
 # Kører et .prg i VICE uden vindue og gemmer et skærmbillede.
-# VICE_EXTRA=-ntsc giver NTSC.
+# VICE_EXTRA=-ntsc giver NTSC. VICE_TIMEOUT: sekunder (300), hoejere paa en optaget maskine.
 #   test/run.sh build/mosefolket-test.prg build/shot.png [cyklusser] [reu-KB|0]
 VICE_ROMS=${VICE_ROMS:-/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64}
 prg=$1; shot=$2; cycles=${3:-30000000}; reu=${4:-512}; drive=${5:-}

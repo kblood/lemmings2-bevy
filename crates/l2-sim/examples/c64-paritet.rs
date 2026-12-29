@@ -101,6 +101,7 @@ fn main() {
     let mut given = 0;
     let mut pictures = billede::Pictures::new(&src, &prog, out);
     let mut last_given = None;
+    let mut heard = String::new();
     for i in 0..passes {
         // Evnen gives efter trinnene: se paa en kopi, hvem der kan faa den der.
         let wanted = match &list {
@@ -171,6 +172,8 @@ fn main() {
         if let Some(p) = &mut pictures {
             p.take(i, &s);
         }
+        // lydene, uden panelets klik (5), som ikke er kernens
+        writeln!(heard, "{}", s.sounds.iter().filter(|n| **n != 5).map(|n| format!("{n:x}")).collect::<Vec<_>>().join(" ")).unwrap();
         fans.push(s.globals().iter().find(|g| g.0 == "fan strength").map_or(0, |g| g.1) as u8);
         let active = s.lems.iter().filter(|l| !l.gone()).count();
         writeln!(trace, "{i:4} {:08x} {active:2} {:2} {}", l2_sim::state_hash(&s), s.saved, s.over as u8).unwrap();
@@ -191,4 +194,5 @@ fn main() {
     std::fs::write(out.join("script.bin"), script).unwrap();
     std::fs::write(out.join("mouse.bin"), mice).unwrap();
     std::fs::write(out.join("pc.fan"), fans).unwrap();
+    std::fs::write(out.join("pc.snd"), heard).unwrap();
 }

@@ -7,7 +7,7 @@
  *   billeder   9 afsaet (kast)   10 kontakt   11 trampolin   12 teleporter
  * Gyngerne (14) staar i swing.s, kanoner under musen (0, 1, 3, 4) i cannon.s,
  * og jordens animation i redraw.s. Haelderen (13) har ingen link paa nogen af
- * de 120 baner og meldes som F1, hvis den dukker op. Lyden er ikke med. */
+ * de 120 baner og meldes som F1, hvis den dukker op. */
 /* kun: 1,2,4,5,6,7,8,9,10,11,12 */
 .include "layout.inc"
 .include "tribe.inc"
@@ -371,6 +371,14 @@ objects_tick:
 9:  rts
 
 run_one:
+    /* lyden (ordet +0x14), naar foerste del er ved billedet +0x12 */
+    lda orec+0x14
+    beq 1f
+    ldx orec+0x1c
+    cpx orec+0x12
+    bne 1f
+    jsr snd
+1:
     lda kind
     cmp #7
     bne 0f
@@ -412,8 +420,15 @@ plain:
 0:  lda #1
     ldx #0
     jsr advance
+    beq 1f
+    ldx orec+0x14       /* den faelde lyder ogsaa, naar den naar billedet */
+    cpx #0x25
     bne 9b
-    lda kind
+    cmp orec+0x12
+    bne 9b
+    txa
+    jmp snd
+1:  lda kind
     cmp #9
     bne set_idle
     lda orec+12         /* art 9 nulstiller kun med flaget 2 */

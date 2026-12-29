@@ -84,6 +84,8 @@ step04:
     bpl 4f
     jsr solid_at
     beq 4f
+5:  lda #3
+    jsr snd
     lda #0x40
     jmp enter_state
 4:  clc
@@ -94,10 +96,8 @@ step04:
     inc list+1
     bne 2b
 9:  jsr pricked            /* et skuds spids i ballonen ($fd52) */
-    bcc 1f
-    lda #0x40
-    jmp enter_state
-1:  rts
+    bcs 5b
+    rts
 
 /* C=1: et skud undervejs har spidsen i x-5..x+9, y-30..y-14. Skudposterne
  * (lib/shot) er der kun paa baner med skud; ellers er adressen 0. */

@@ -49,6 +49,8 @@ teleport:
     sta v2a
     lda orec+11
     sta v2a+1
+    lda #0x2c
+    jmp snd
 9:  rts
 
 enter81:
@@ -77,7 +79,8 @@ step81:
     sta py+1
     lda #0xff
     sta v2c+1
-    rts
+    lda #0x2c
+    jmp snd
 1:  inc frame
     rts
 2:  lda frame

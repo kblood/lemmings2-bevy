@@ -73,6 +73,8 @@ blow_up:
     sta current,y
     dey
     bpl 5b
+    lda #9
+    jsr snd
     jmp xrec_fetch
 
 /* Alle figurer kastes vaek fra (bx, by) (pc blast; ogsaa til granaterne i

@@ -47,6 +47,7 @@ step05:
     sta v28
     lda #2
     sta v28+1
+    jsr snd
     lda #0
     sta aim_lock
     jsr aim_off

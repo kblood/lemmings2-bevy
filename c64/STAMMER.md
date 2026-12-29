@@ -267,6 +267,7 @@ Ordene er 16 bit; `hot_x`/`hot_y` er fortegnsbytes.
 | `steel_up` (A = k) | stål i (`t_x`, py − k)? |
 | `prog_fetch` (A/X = adresse, Y = antal) | programmets tabeller `$4000`–`$CFFF` til `prog_buf` (høj byte først) |
 | `kmouse_*`, `fan` | musen og viften (nedenfor) |
+| `snd` (A = pc'ens lydnummer) | lydeffekt i dette trin; bevarer X og Y. `snd_own` er evnens egen lyd ved tildeling ([MUSIK.md](MUSIK.md)) |
 | `cell_fetch`, `liquid` | cellen og væsken i `t_x/t_y` |
 
 Se kommentaren ved hver rutine for, hvad den ødelægger. Kræver en evne noget
@@ -328,8 +329,8 @@ mange der køres ad gangen.
 Meld de evner, du har flyttet, i `SKILLS`. Melder det første trin, der afviger,
 felterne for de lemminger, det gælder, de seneste tildelinger og hvad C64'en
 mangler (`core_missing`). Efter sidste trin sammenlignes den faste jord og de
-linkede objektposter også (hashen ser ingen af dem), og viftens styrke trin for
-trin. Filer: `c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis
+linkede objektposter også (hashen ser ingen af dem), og viftens styrke og lydene
+trin for trin (`LYDE=1` tæller dem). Filer: `c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis
 programmet ikke når igennem. Kør ikke to `paritet.py`, `build.sh` eller `ovl.sh`
 samtidig i samme worktree (fælles byggemappe); giv den i stedet flere baner.
 
@@ -408,7 +409,7 @@ overlayenes assertions skrives af `ovl.py`).
 | `$A000`–`$BF3F` | bitmap A; ved banestart **startstykket** (`$A000`–`$B8FF`) | bitmap A; startstykket ved programstart |
 | `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
 | `$C480`–`$CFFF` | overlay, del 2: 2944 byte | indlæseren, del 2 (med `uci.c`) |
-| `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
+| `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens og effekternes ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
 Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker").
@@ -417,15 +418,15 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13249 | **5183**, heraf 256 til stak |
-| kernen, `$5000`–`$77FF` | `.kern` | 7773 | **2467** |
+| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13741 | **4691**, heraf 256 til stak |
+| kernen, `$5000`–`$77FF` | `.kern` | 8200 | **2040** |
 | effekterne, samme sted | `.fxov` | 6257 | 3983 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 10511 | 3825 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 4199 | 2201 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 10510 | 3826 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 4225 | 2175 |
 | indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
-| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 3840 | 256 |
+| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 4096 | 0 |
 | `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | ingen | 0 | 192 + 186 |
 
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.

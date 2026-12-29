@@ -28,6 +28,8 @@ enter1:
     sta old
     lda #1
     jsr load_anim
+    lda #0x31
+    sta snd_own
     lda #0xff
     sta v2e
     sta v2e+1

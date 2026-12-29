@@ -176,6 +176,10 @@ def main():
             v.click(100, 100)
             v.wait("banen", playing)
             v.shot("4-bane")
+            for key, at, bit, name in ("N", 7, 0x10, "music_off"), ("L", 2, 0x20, "snd_off"):
+                for want in 1, 0:
+                    v.write((sym["ktap"] + at, [bit]), (sym["ktap"] + 8, [0x80]))
+                    v.wait(f"{key}: {name} = {want}", lambda: (v.read(sym[name])[0] != 0) == want)
             random.seed(1)
             for n in range(clicks):
                 v.click(random.randrange(8) * 32 + 16, 175)

@@ -349,6 +349,8 @@ enter_state:
     sta ent_state
     jsr xrec_need
     tax
+    lda #0
+    sta snd_own
     lda #1
     sta ent_ok
     /* magnoboots (0x19), mens figuren vender (billede > 7): kun drukning,
@@ -705,6 +707,8 @@ steel_point:
     lda #0
     rts
 steel_hit:
+    lda #6
+    jsr snd
     lda #1
     rts
 
@@ -781,7 +785,9 @@ contact_done:
     rts
 lost:
     inc gone
-    rts
+lost_sound:
+    lda #0x0b
+    jmp snd
 touch_liquid:
     jsr cell_link
     beq to_exit
@@ -969,11 +975,12 @@ tick:
     sta no_contact
     jsr step
     lda gone
-    bne 1f
+    bne 4f
     lda no_contact
-    bne 1f
+    bne burn_it
     jsr contact
-1:  jsr burn_tribe
+burn_it:
+    jsr burn_tribe
     jsr store_record
     lda xrec_in
     lsr                 /* kun 1: hentet og maaske aendret */
@@ -987,6 +994,22 @@ next:
     jsr next_record
     dec remaining
     bne tick
+    beq ticks_end               /* altid */
+/* Gled eller loeb ud over kanten midt i sit trin: pc'en spoerger om kontakten igen
+ * bagefter for disse fire, og lyden kommer to gange. */
+4:  lda state
+    cmp #0x1e
+    beq 5f
+    cmp #0x0d
+    beq 5f
+    cmp #0x10
+    beq 5f
+    cmp #0x1b
+    bne burn_it
+5:  jsr off_map
+    bcc burn_it
+    jsr lost_sound
+    jmp burn_it
 ticks_end:
     lda tribe
     beq 1f
@@ -1151,12 +1174,42 @@ give_tribe:
     sta assigned
     lda requested_skill
     jsr enter_state
+    jsr snd_given
     lda #0
     sta assigned
     jsr store_record
     jsr xrec_store
 give_end:
     rts
+
+/* Lyden, naar en figur har faaet en evne: evnens egen (snd_own) eller den faelles. */
+.globl snd_given
+snd_given:
+    lda ent_ok
+    beq give_end
+    lda snd_own
+    bne 1f
+    lda #13
+1:  jmp snd
+
+/* A = en ny tilstand fra 0x42 og op: lyden, pc'ens start_state giver den (load_anim). */
+.globl snd_state
+snd_state:
+    ldx #3
+1:  cmp snd_states,x
+    beq 2f
+    dex
+    bpl 1b
+    sec
+    sbc #0x50               /* udgangen: 0x50 + stammen */
+    cmp #12
+    bcs give_end
+    lda #0x0a
+    bne 3f
+2:  lda snd_of,x
+3:  jmp snd
+snd_states: .byte 0x42, 0x5d, 0x5e, 0x5f
+snd_of:     .byte 0x0e, 0x11, 0x0f, 0x33
 
 /* A = evne: A != 0, hvis tilstanden kan faa den. */
 .globl can_take
@@ -1252,6 +1305,8 @@ tribe: .space 1
 assigned: .space 1
 ent_ok: .space 1
 ent_state: .space 1
+.globl snd_own
+snd_own: .space 1            /* evnens egen lyd (pc own_sound, fx) */
 no_contact: .space 1
 grant_bit: .space 1
 surf_n: .space 1
@@ -1369,6 +1424,30 @@ fx_add:
     lda t_y+1
     sta fx_y+1,x
 9:  rts
+
+/* ---------- lydene (irq.s: snd_pump; MUSIK.md) ---------- */
+/* A = lydens nummer som pc'ens sound(). Bevarer X og Y. Koen toemmes af snd_pump;
+ * er den fuld, tager den nyeste den sidste plads. Ligger i programmet: ogsaa menuerne
+ * kalder den. */
+.section ".text.snd", "ax", @progbits
+.globl snd
+snd:
+    sty snd_y
+    ldy snd_n
+    cpy #8
+    bcc 1f
+    dey
+1:  sta snd_q,y
+    iny
+    sty snd_n
+    ldy snd_y
+    rts
+
+.section ".bss.snd", "aw", @nobits
+.globl snd_n, snd_q
+snd_n: .space 1
+snd_q: .space 8
+snd_y: .space 1
 
 .section ".bss.fx", "aw", @nobits
 .globl fx_live

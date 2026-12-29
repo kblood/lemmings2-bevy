@@ -111,6 +111,22 @@ def terrain_diff(c64, pc, cols):
                                             for y, x, p in points[:8])
 
 
+def sound_diff(out, d, passes):
+    """Lydene pr. trin, uden raekkefoelgen (C64'en gaar gennem objekterne bagfra). Koen har
+    8 pladser, og den nyeste tager den sidste, saa derudover sammenlignes kun antallet 8."""
+    theirs = [sorted(int(n, 16) for n in l.split()) for l in (d / "pc.snd").read_text().split("\n")]
+    kinds, bad = {}, []
+    for i in range(passes):
+        at = 0xD0000 + i * 16
+        got = sorted(out[at + 1:at + 1 + min(out[at], 8)])
+        for n in theirs[i]:
+            kinds[n] = kinds.get(n, 0) + 1
+        if got != theirs[i] and not (len(theirs[i]) > 8 and len(got) == 8 and set(got) <= set(theirs[i])):
+            bad.append(f"trin {i}: pc {[hex(n) for n in theirs[i]]} c64 {[hex(n) for n in got]}")
+    said = "  lyde: " + ", ".join(f"{n:#04x} x{k}" for n, k in sorted(kinds.items()))
+    return said, bad
+
+
 def run(level, passes, script_file):
     d = BUILD / f"bane{level + 1}"
     d.mkdir(exist_ok=True)
@@ -146,12 +162,17 @@ def run(level, passes, script_file):
     wind = next((i for i in range(passes) if out[0x90000 + i] != theirs[i]), None)
     if wind is not None:
         lines_t.append(f"  viftens styrke afviger foerst i trin {wind}: pc {theirs[wind]} c64 {out[0x90000 + wind]}")
+    said, bad = sound_diff(out, d, passes)
+    if os.environ.get("LYDE"):
+        lines_t.append(said)
+    if bad:
+        lines_t.append(f"  lydene afviger i {len(bad)} trin: " + "; ".join(bad[:8]))
     if os.environ.get("CYKLUS"):
         # en koersel til uden hash: den regner spillet ikke
         timed = vice(d, image, passes, script, 0xFFFF, nohash=True)
         spent = sorted(struct.unpack_from(f"<{passes}I", timed, 0xC0000))
         lines_t.append(f"  cyklusser pr. trin: snit {sum(spent) // passes}, median {spent[passes // 2]}, stoerste {spent[-1]}")
-    if first is None and (ground or wind is not None):
+    if first is None and (ground or bad or wind is not None):
         return False, "\n".join([f"{head}: sporet stemmer i {passes} trin"] + lines_t + lines)
     if first is None:
         _, _, saved, over = pc[-1].split()[1:]
