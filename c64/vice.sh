@@ -15,7 +15,8 @@ trap 'rm -rf "$tmp"' EXIT
 case $valg in
     intro) python3 image.py --start "$tmp/start.reu" --intro ;;
     menu) python3 image.py --start "$tmp/start.reu" ;;
-    *[!0-9]*|0) echo "ukendt valg: $valg (intro, menu eller et banenummer)" >&2; exit 1 ;;
+    *[!0-9]*|0*) echo "ukendt valg: $valg (intro, menu eller et banenummer)" >&2; exit 1 ;;
+    12[5-9]|1[3-9]?|[2-9]??|????*) echo "der er ingen bane $valg (1-124)" >&2; exit 1 ;;
     *) python3 image.py --start "$tmp/start.reu" --bane $((valg - 1)) ;;
 esac
 # ROM'erne gennem -directory: med -kernal slaar VICE de virtuelle drev fra

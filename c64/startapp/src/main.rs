@@ -92,6 +92,19 @@ fn sync_save(data: &Path) {
         (_, Some(_)) => (&copy, &used),
         _ => return,
     };
+    copy_save(from, to);
+}
+
+/// Spillet har gemt, siden `before`: brugerens egen kopi følger med. Kun den vej, så et
+/// ur, der er stillet, eller et filsystem med grove tider ikke skriver over et spil i gang.
+fn follow_save(data: &Path, before: &mut Option<SystemTime>) {
+    let now = changed(&data.join(SAVE));
+    if now.is_some() && now != *before && save_copy().is_some_and(|copy| copy_save(&data.join(SAVE), &copy)) {
+        *before = now;
+    }
+}
+
+fn copy_save(from: &Path, to: &Path) -> bool {
     // først under et andet navn, så en afbrudt kopiering ikke ødelægger noget
     let part = to.with_extension("ny");
     let done = to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|_| fs::copy(from, &part)).and_then(|_| {
@@ -103,6 +116,7 @@ fn sync_save(data: &Path) {
     if done.is_err() {
         let _ = fs::remove_file(&part);
     }
+    done.is_ok()
 }
 
 /// Banens første fil findes i datamappen (pack.py: mappen er nummeret / 8).
@@ -178,6 +192,8 @@ struct Options {
 struct Game {
     child: Child,
     started: Instant,
+    /// Fremgangens tid i datamappen, da den sidst var ens med brugerens kopi.
+    saved: Option<SystemTime>,
     _lock: Option<File>,
 }
 
@@ -204,6 +220,7 @@ fn start(what: Start, o: Options, extra: &[String]) -> Result<Game, String> {
         return Err("Spillet kører allerede. Luk det først.".into());
     }
     sync_save(&data);
+    let saved = changed(&data.join(SAVE));
 
     let mut image = vec![0; REU_BYTES];
     match what {
@@ -257,7 +274,7 @@ fn start(what: Start, o: Options, extra: &[String]) -> Result<Game, String> {
             format!("Kan ikke starte VICE ({}): {e}", program.display())
         }
     })?;
-    Ok(Game { child, started: Instant::now(), _lock: lock })
+    Ok(Game { child, started: Instant::now(), saved, _lock: lock })
 }
 
 /// Hvorfor VICE stoppede lige efter starten, eller intet, hvis det blev lukket af spilleren.
@@ -286,6 +303,7 @@ impl App {
         if let Some(mut old) = self.running.take() {
             let _ = old.child.kill();
             let _ = old.child.wait();
+            follow_save(&here().join("l2data"), &mut old.saved);
         }
         match start(what, self.options, &[]) {
             Ok(game) => {
@@ -307,7 +325,7 @@ impl App {
         let ended = game.child.try_wait().ok().flatten();
         if ended.is_some() || self.copied.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
             self.copied = Some(Instant::now());
-            sync_save(&here().join("l2data"));
+            follow_save(&here().join("l2data"), &mut game.saved);
         }
         if let Some(status) = ended {
             self.message = early_end(game, status).unwrap_or_default();
@@ -323,7 +341,9 @@ impl eframe::App for App {
         if self.running.as_ref().is_none_or(|g| g.started.elapsed() > Duration::from_secs(10)) {
             let _ = fs::remove_file(reu_file());
         }
-        sync_save(&here().join("l2data"));
+        if let Some(game) = &mut self.running {
+            follow_save(&here().join("l2data"), &mut game.saved);
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
@@ -414,7 +434,7 @@ fn main() {
         extra.retain(|a| a != "--ntsc");
         let ended = what.and_then(|what| start(what, options, &extra)).and_then(|mut game| {
             let status = game.child.wait();
-            sync_save(&here().join("l2data"));
+            follow_save(&here().join("l2data"), &mut game.saved);
             let _ = fs::remove_file(reu_file());
             match status {
                 Ok(s) => early_end(&game, s).map_or(Ok(s.code().unwrap_or(1)), Err),
