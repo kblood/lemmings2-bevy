@@ -6,6 +6,9 @@
 //! Musen styres med linjer `trin mus x y [taster]`: stedet i banens punkter og
 //! 1 = venstre knap holdes, 2 = viften er valgt; det gaelder til naeste linje.
 //! Med PARITET_MUS flytter en mus sig selv rundt ved figurerne.
+//! Med PARITET_SEED=tal er baade tildelinger og mus tilfaeldige (samme tal,
+//! samme forloeb): musen ved figurer, objekter, der kan klikkes, og steder i
+//! banen, med og uden vifte, med korte og lange tryk.
 #[path = "common/image.rs"]
 mod image;
 
@@ -32,6 +35,70 @@ fn takes(s: &Sim, k: usize, skill: u16) -> bool {
     }
     let words = 0xb104 + l.state as i32 as u32 * 8 + if skill < 32 { 4 } else { 0 };
     s.m.l(words) >> (skill & 31) & 1 != 0
+}
+
+/// Tilfaeldige tal (xorshift), saa et forloeb kan gentages.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 20) as usize % n.max(1)
+    }
+
+    fn between(&mut self, lo: i16, hi: i16) -> i16 {
+        lo + self.roll((hi - lo) as usize + 1) as i16
+    }
+}
+
+/// Den tilfaeldige mus: stedet i nogle trin, evt. fulgt af en figur, og knappen.
+#[derive(Default)]
+struct Wild {
+    left: usize,
+    follow: Option<usize>,
+    at: (i16, i16),
+    fan: bool,
+    /// 0 ingen tryk, ellers trykkes i `press` trin af hver `press + pause`.
+    press: usize,
+    pause: usize,
+    phase: usize,
+}
+
+impl Wild {
+    fn step(&mut self, s: &Sim, d: &mut Dice) -> (i16, i16, u8) {
+        if self.left == 0 {
+            self.left = 4 + d.roll(60);
+            self.follow = None;
+            self.at = match d.roll(8) {
+                0 => (d.between(0, s.cols as i16 * 16 - 1), d.between(0, s.rows as i16 * 8 - 1)),
+                1 | 2 => {
+                    let hot: Vec<usize> = (0..s.cols * s.rows).filter(|&i| s.cells.get(i).unwrap_or(0) & 0x1800 == 0x1800).collect();
+                    match hot.get(d.roll(hot.len())) {
+                        Some(&i) => ((i % s.cols) as i16 * 16 + d.between(0, 15), (i / s.cols) as i16 * 8 + d.between(0, 7)),
+                        None => (d.between(0, 300), d.between(0, 160)),
+                    }
+                }
+                _ => {
+                    self.follow = (!s.lems.is_empty()).then(|| d.roll(s.lems.len()));
+                    (d.between(-90, 90), d.between(-90, 50))
+                }
+            };
+            self.fan = d.roll(3) == 0;
+            self.press = [0, 1, 1, 2, 6, 30][d.roll(6)];
+            self.pause = 1 + d.roll(12);
+            self.phase = d.roll(8);
+        }
+        self.left -= 1;
+        self.phase += 1;
+        let mut at = self.at;
+        if let Some(l) = self.follow.map(|k| &s.lems[k]) {
+            at = (l.x + at.0, l.y + at.1);
+        }
+        let held = self.press != 0 && self.phase % (self.press + self.pause) < self.press;
+        (at.0.max(0), at.1.max(0), held as u8 | (self.fan as u8) << 1)
+    }
 }
 
 fn main() {
@@ -81,10 +148,18 @@ fn main() {
     let (mut trace, mut lems, mut script) = (String::new(), Vec::new(), Vec::new());
     let (mut mouse, mut mice, mut fans) = (None::<(i16, i16, u8)>, Vec::new(), Vec::new());
     let mut given = 0;
+    let mut was_left = false;
+    let seed: Option<u64> = std::env::var("PARITET_SEED").ok().filter(|v| !v.is_empty()).map(|v| v.parse().unwrap());
+    let mut dice = Dice(seed.unwrap_or(0).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (n as u64 + 1) << 32 ^ 0x2545_f491);
+    let (mut wild, mut next_give) = (Wild::default(), 20);
     for i in 0..passes {
         // Evnen gives efter trinnene: se paa en kopi, hvem der kan faa den der.
         let wanted = match &list {
             Some(list) => list.iter().find(|a| a.0 == i).map(|a| (a.1, a.2)),
+            None if seed.is_some() => (i >= next_give && !skills.is_empty()).then(|| {
+                next_give = i + 1 + dice.roll(40);
+                (skills[dice.roll(skills.len())], None)
+            }),
             None => (i >= 60 && i % 25 == 10 && !skills.is_empty()).then(|| (skills[given % skills.len()], None)),
         };
         if let Some(&(_, x, y, keys)) = moves.iter().rfind(|m| m.0 == i) {
@@ -100,12 +175,18 @@ fn main() {
                 mouse = Some(((l.x + dx).max(0), (l.y - 24).max(0), held as u8 | (fan as u8) << 1));
             }
         }
+        if seed.is_some() {
+            mouse = Some(wild.step(&s, &mut dice));
+        }
+        // Musen kan ikke staa under det nederste billede (dér er panelet).
+        if let Some(m) = &mut mouse {
+            m.1 = m.1.min((level.max_scroll.1 & !15) + 175);
+        }
         let mut input = Input::default();
         if let Some((x, y, keys)) = mouse {
             // Billedet flyttes, saa punktet ligger over panelet; musen gives paa skaermen.
             let (lo, hi) = (level.min_scroll, level.max_scroll);
             let to = |v: i16, lo: i16, hi: i16| v.min(hi).max(lo) & !15;
-            let y = y.min((hi.1 & !15) + 175);
             let view = (to(x - 176, lo.0, hi.0), to(y - 96, lo.1, hi.1));
             input.view = Some(view);
             input.mouse = (x - view.0 - 16, y - view.1 - 16);
@@ -121,12 +202,16 @@ fn main() {
         for v in [x, y, keys as i16, 0, view.0, view.1, 0, 0] {
             mice.extend_from_slice(&v.to_le_bytes());
         }
+        // Et tryk i samme trin ville paa pc'en give evnen til den, musen er ved.
+        let pressed = input.left && !was_left;
+        was_left = input.left;
+        let wanted = if pressed && list.is_none() { None } else { wanted };
         if let Some((skill, lemming)) = wanted {
             let lemming = lemming.or_else(|| {
                 let mut after = s.clone();
                 after.pass(&input);
                 let can: Vec<usize> = (0..after.lems.len()).filter(|&k| takes(&after, k, skill)).collect();
-                (!can.is_empty()).then(|| can[given * 7 % can.len()])
+                (!can.is_empty()).then(|| can[if seed.is_some() { dice.roll(can.len()) } else { given * 7 % can.len() }])
             });
             if let Some(k) = lemming {
                 if k < s.lems.len() {
