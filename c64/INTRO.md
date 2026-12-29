@@ -178,7 +178,8 @@ metallerne ud af fremgangen i REU'en og svarer, om alt er klaret.
   slutningen (`$39`), er ikke med.
 - De tre lyde er originalens samples omsat til SID som introens (tonehøjde og styrke). Ingen har hørt dem.
 - Metallernes faste farver er valgt i hånden (bronze brun/orange/lyserød, sølv gråt, guld brun/orange/gul),
-  og beskedens sten er grå. Med egne farver er de originalens nærmeste 16.
+  og beskedens sten er grå. De egne 16 farver deles
+  af de tre metaller og beskeden, så bronze og guld ligger tæt på hinanden.
 - Filmens gradvise HAM-farver bliver til skakmønstre; himlen er lidt mere rosa end originalen.
 
 ## Sådan bygges og prøves det

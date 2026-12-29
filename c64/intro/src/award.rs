@@ -12,7 +12,7 @@
 //! +64 64 byte pr. sprite. Vejen: se `sprites`.
 
 use crate::amiga::{Amiga, H, Picture, Sound, W};
-use crate::convert::{C64, Converter, SCREEN, COLOR, rgb12};
+use crate::convert::{C64, Converter, Frame, SCREEN, COLOR, rgb12};
 use crate::dither::{Dither, Seen, Tuning, picture, put};
 use crate::slut::*;
 use std::collections::BTreeSet;
@@ -35,8 +35,10 @@ const PATH: usize = 81;
 /// et punkt i stykket, der er sort i alle metaller
 const BLACK: u8 = 8;
 
-const FIXED: Tuning = Tuning { gamma: 1.0, saturation: 1.0, chroma: 2.0, noise: 0.1 };
-const OWN: Tuning = Tuning { gamma: 1.0, saturation: 1.0, chroma: 1.0, noise: 0.3 };
+const FIXED: Tuning = Tuning { gamma: 1.0, saturation: 1.0, chroma: 2.0, noise: 0.1, colors: 0b1001_1111_1000_0011 };
+/// beskeden: graat og groent
+const FIXED_TEXT: Tuning = Tuning { colors: 0b1001_1000_0010_0001, ..FIXED };
+const OWN: Tuning = Tuning { gamma: 1.0, saturation: 1.0, chroma: 1.0, noise: 0.3, colors: !0 };
 
 struct Piece {
     tribe: usize,
@@ -301,6 +303,17 @@ fn sprites(scene: &Scene, d: &Dither, p: &Piece) -> (Vec<u8>, Vec<u8>) {
     (out, path)
 }
 
+/// Talismanen; skriftens groenne i den egne palet er kun til beskeden.
+fn stone(palette: &[[u8; 3]; 16], own: bool) -> Dither {
+    let green = |c: &[u8; 3]| c[1] > c[0].saturating_add(24) && c[1] > c[2].saturating_add(24);
+    let colors = (0..16).filter(|&n| !green(&palette[n])).map(|n| 1 << n).sum();
+    Dither::new(palette, if own { Tuning { colors, ..OWN } } else { FIXED })
+}
+
+fn message(scene: &Scene, palette: &[[u8; 3]; 16], own: bool) -> Frame {
+    picture(&Dither::new(palette, if own { OWN } else { FIXED_TEXT }), &scene.message, !0, &mut Seen::new())
+}
+
 fn encode(scene: &Scene, own: bool, sounds: &[u8]) -> (Vec<u8>, [[u8; 3]; 16]) {
     let conv = Converter::new();
     let palette = if own {
@@ -313,7 +326,7 @@ fn encode(scene: &Scene, own: bool, sounds: &[u8]) -> (Vec<u8>, [[u8; 3]; 16]) {
     } else {
         C64
     };
-    let d = Dither::new(&palette, if own { OWN } else { FIXED });
+    let d = stone(&palette, own);
     let mut out = vec![0u8; 256];
     out[..48].copy_from_slice(palette.as_flattened());
     let place = |out: &mut Vec<u8>, at: usize, data: &[u8]| {
@@ -324,7 +337,7 @@ fn encode(scene: &Scene, own: bool, sounds: &[u8]) -> (Vec<u8>, [[u8; 3]; 16]) {
     let mut seen = Seen::new();
     let back = picture(&d, &scene.compose(&[0; TRIBES]), 0, &mut seen);
     place(&mut out, 48, &back.data);
-    place(&mut out, 51, &picture(&d, &scene.message, !0, &mut seen).data);
+    place(&mut out, 51, &message(scene, &palette, own).data);
     place(&mut out, 54, sounds);
     // cellerne: alt, der kan staa i dem
     let mut jobs: Vec<(usize, usize, Vec<usize>)> = Vec::new();
@@ -421,11 +434,11 @@ pub fn run(dir: &Path, player: &Path, out: &Path) {
         let (data, palette) = encode(scene, own, &sounds);
         println!("talismanen, {name}: {} byte", data.len());
         let conv = Converter::new();
-        let d = Dither::new(&palette, if own { OWN } else { FIXED });
+        let d = stone(&palette, own);
         let mut seen = Seen::new();
         let mut show: Vec<Vec<u8>> = [[0; 12], [1; 12], [2; 12], [3; 12], std::array::from_fn(|j| j % 3 + 1), [9; 12]]
             .iter().map(|s| conv.show(&picture(&d, &scene.compose(s), 0, &mut seen), &palette)).collect();
-        show.push(conv.show(&picture(&d, &scene.message, !0, &mut seen), &palette));
+        show.push(conv.show(&message(scene, &palette, own), &palette));
         for (i, s) in show.iter().enumerate() {
             crate::write_png(&dir.join(format!("award-{name}-{i}.png")), W, H, s);
         }

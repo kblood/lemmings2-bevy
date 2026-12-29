@@ -351,8 +351,8 @@ pub fn encode(film: &Film, own: bool) -> Stream {
 }
 
 /// Farvevalget er lavet ved at se paa proevebilleder.
-const FIXED: Tuning = Tuning { gamma: 0.8, saturation: 1.8, chroma: 6.0, noise: 0.05 };
-const OWN: Tuning = Tuning { gamma: 1.0, saturation: 1.0, chroma: 1.0, noise: 0.3 };
+const FIXED: Tuning = Tuning { gamma: 0.8, saturation: 1.8, chroma: 6.0, noise: 0.05, colors: !0 };
+const OWN: Tuning = Tuning { gamma: 1.0, saturation: 1.0, chroma: 1.0, noise: 0.3, colors: !0 };
 
 pub fn run(dir: &Path, player: &Path, out: &Path) {
     let film = ending(60, 3);

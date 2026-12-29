@@ -27,6 +27,8 @@ pub struct Tuning {
     pub chroma: f32,
     /// straf for uro: forskellen i lyshed mellem de to blandede farver
     pub noise: f32,
+    /// de farvenumre, der maa bruges (et bit for hvert)
+    pub colors: u16,
 }
 
 /// Blandingerne: to farver og hvor mange fjerdedele der er af den anden (0 = ren farve).
@@ -50,9 +52,10 @@ impl Dither {
     pub fn new(pal: &[[u8; 3]; 16], tuning: Tuning) -> Dither {
         let lin = pal.map(|c| c.map(linear));
         let mut mixes: Vec<Vec<Mix>> = (0..256).map(|_| Vec::new()).collect();
-        for a in 0..16usize {
+        let may = |c: usize| tuning.colors >> c & 1 != 0;
+        for a in (0..16usize).filter(|&a| may(a)) {
             mixes[a * 17].push(Mix { a: a as u8, b: a as u8, part: 0, lab: lab(pal[a]), noise: 0.0 });
-            for b in a + 1..16 {
+            for b in (a + 1..16).filter(|&b| may(b)) {
                 let d = lab(pal[a])[0] - lab(pal[b])[0];
                 for part in 1..4u8 {
                     let t = part as f32 / 4.0;
@@ -111,7 +114,7 @@ impl Dither {
                 votes[i % 16] += 1.0 / (k + 1) as f32;
             }
         }
-        let mut list: Vec<u8> = (0..16).filter(|&c| Some(c) != base).collect();
+        let mut list: Vec<u8> = (0..16).filter(|&c| Some(c) != base && self.tuning.colors >> c & 1 != 0).collect();
         list.sort_by(|&a, &b| votes[b as usize].total_cmp(&votes[a as usize]));
         list.truncate(8);
         let mut best = (f32::MAX, Vec::new());
@@ -185,7 +188,7 @@ impl Dither {
     /// Den farve i paletten, der ligger naermest (baggrunden undtaget).
     pub fn nearest(&self, color: u16) -> u8 {
         let w = self.want(&[color]);
-        (1..16u8).min_by(|&a, &b| {
+        (1..16u8).filter(|&c| self.tuning.colors >> c & 1 != 0).min_by(|&a, &b| {
             let e = |c: u8| {
                 let l = self.mixes[c as usize * 17][0].lab;
                 (w[0] - l[0]).powi(2) + self.tuning.chroma * ((w[1] - l[1]).powi(2) + (w[2] - l[2]).powi(2))
