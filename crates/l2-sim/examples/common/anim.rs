@@ -251,7 +251,10 @@ pub(super) fn build(s: &Sim, under: &[u8], img: &[u8], mc: &mut Mc, colours: [[f
         for half in 0..2 {
             let at = c.row * cols * 2 + c.col * 2 + half;
             let v = dists_at.entry(at).or_default();
-            v.push(dists(&cell_of(img, w, c.col, c.row), half, &colours, by_line));
+            // en del, der kun sjaeldent loeber, skal passe, naar den staar stille
+            let idle = if c.mode == FREE { 1 } else { c.frames.len() };
+            let still = dists(&cell_of(img, w, c.col, c.row), half, &colours, by_line);
+            v.extend(std::iter::repeat_n(still, idle));
             v.extend(c.frames.iter().map(|f| dists(f, half, &colours, by_line)));
         }
     }
@@ -297,12 +300,22 @@ pub(super) fn build(s: &Sim, under: &[u8], img: &[u8], mc: &mut Mc, colours: [[f
         }
     }
 
-    // Sprites, der flytter sig: brikker paa 24x21 i lemmingernes farvekoder.
-    let code: [u8; 16] = std::array::from_fn(|v| {
+    // Sprites, der flytter sig: brikker paa 24x21 i lemmingernes farvekoder. De
+    // lyse farver faar figurernes lyseste. I kanoner og katapulter bliver de, der
+    // ligner en sort baggrund mest, til huller, saa formen kan ses (kanonen var een
+    // groen plet); gyngernes tynde kaeder holdes hele.
+    let code = |v: u8, holes: bool| -> u8 {
         let c64 = C64.map(|c| lab(c.map(f32::from)));
-        let p = lab(C64[near(colours[v])].map(f32::from));
-        1 + (0..3).min_by(|&a, &b| dist(p, c64[lem[a]]).total_cmp(&dist(p, c64[lem[b]]))).unwrap() as u8
-    });
+        let p = lab(C64[near(colours[(v & 15) as usize])].map(f32::from));
+        let bright = (0..3).max_by(|&a, &b| c64[lem[a]][0].total_cmp(&c64[lem[b]][0])).unwrap();
+        let (i, d) = (0..3).map(|i| (i, dist(p, c64[lem[i]]))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        match () {
+            _ if holes && c64[bg][0] < 0.2 && dist(p, c64[bg]) < d => 0,
+            _ if p[0] > 0.8 => 1 + bright as u8,
+            _ => 1 + i as u8,
+        }
+    };
+    let codes = [false, true].map(|holes| std::array::from_fn::<u8, 16, _>(|v| code(v as u8, holes)));
     let mut bobs: Vec<[u8; 64]> = Vec::new();
     let mut bob_blocks = Vec::new();
     // (bank, anim) -> foerste blok, brikker i bredden og hoejden, (dx, dy)
@@ -329,7 +342,7 @@ pub(super) fn build(s: &Sim, under: &[u8], img: &[u8], mc: &mut Mc, colours: [[f
                         for (i, v) in win.iter_mut().enumerate() {
                             let (x, y) = (tx * 24 + i % 24, ty * 21 + i / 24);
                             if x < f.image.w && y < f.image.h && f.image.px[y * f.image.w + x] != CLEAR {
-                                *v = code[(f.image.px[y * f.image.w + x] & 15) as usize];
+                                *v = codes[!common as usize][(f.image.px[y * f.image.w + x] & 15) as usize];
                             }
                         }
                         bobs.push(sprite(&win));
