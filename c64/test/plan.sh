@@ -14,7 +14,7 @@ for n in 0 1 2 3 4 5 6 7 8 9; do
 done
 cargo run -q -p l2-sim --example c64-reu
 cd c64
-"${MOS:-$HOME/tools/llvm-mos}/bin/mos-c64-clang" -DPLAN -DPASSES=2400 -Oz -Iasm test/m3.c asm/*.s -o build/plans.prg
+"${MOS:-$HOME/tools/llvm-mos}/bin/mos-c64-clang" -DPLAN -DPASSES=2400 -Oz -mlto-zp=90 -Iasm test/m3.c asm/*.s -o build/plans.prg
 check_plan() {
     n=$1
     cp "build/reu$n.reu" build/trace$n.reu
