@@ -22,6 +22,7 @@ typedef uint32_t u32;
 /* irq.s: musik, lydeffekter og mus */
 extern volatile u8 sfx, mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_on, cury;
 extern volatile u16 curx;
+extern u8 ktap[9];            /* tastaturet, se irq.s */
 extern u8 mring[1024];    /* i RAM under I/O: kun DMA med reu_transfer_ram */
 void irq_install(void);
 extern u8 core_state[];
@@ -190,10 +191,10 @@ static u8 key_skill;
 
 /* tast: linje paa $DC01 (bit 3-5) og kolonne paa $DC00 (bit 0-2) */
 #define K(row, col) ((row) << 3 | (col))
+static u16 key_held;        /* tasternes knapper; uden prel-filter */
 static u8 key(u8 k)
 {
-    P8(0xDC01) = (u8)~(1 << (k >> 3));
-    return (u8)!(P8(0xDC00) & (1 << (k & 7)));
+    return (u8)(ktap[k >> 3] & (1 << (k & 7)));
 }
 
 static u16 read_input(void)
@@ -201,7 +202,7 @@ static u16 read_input(void)
     /* Q W E A S D Z X og 1-8 vaelger evne */
     static const u8 letters[8] = { K(6,7), K(1,1), K(6,1), K(2,1), K(5,1), K(2,2), K(4,1), K(7,2) };
     static const u8 digits[8] = { K(0,7), K(3,7), K(0,1), K(3,1), K(0,2), K(3,2), K(0,3), K(3,3) };
-    u16 in;
+    u16 in = 0;
     u8 i, joy, mouse;
     __asm__ volatile("sei");    /* afbrydelsen laeser musen paa samme porte */
     P8(0xDC02) = 0x00;          /* port A og joystick 2: indgange */
@@ -211,6 +212,9 @@ static u16 read_input(void)
     P8(0xDC03) = 0xFF;
     P8(0xDC01) = 0xFF;
     joy = (u8)(~P8(0xDC00) & 0x1F);
+    P8(0xDC02) = 0xC0;          /* POT-indgangene tilbage til port 1 */
+    P8(0xDC00) = 0x40;
+    __asm__ volatile("cli");
 #ifdef SCRIPT
     /* Proever uden joystick: tabel i REU af {u16 billeder efter forrige linje,
        u8 joystick, u8}. Den ligger uden for banens billede. */
@@ -235,9 +239,9 @@ static u16 read_input(void)
         joy = held;
     }
 #endif
-    in = joy;
     key_skill = 0;
-    if (!joy && !mouse) {       /* joystick, mus og taster deler linjer */
+    __asm__ volatile("sei");
+    if (ktap[8]) {                      /* ellers ingen scanning siden sidst */
         for (i = 0; i < 8; ++i)
             if (key(letters[i]) || key(digits[i])) key_skill = (u8)(i + 1);
         if (key(K(4,7))) in |= IN_PAUSE;        /* mellemrum */
@@ -250,12 +254,11 @@ static u16 read_input(void)
             if (key(K(2,0))) in |= shift ? IN_LEFT : IN_RIGHT;
             if (key(K(7,0))) in |= shift ? IN_UP : IN_DOWN;
         }
+        key_held = in;
     }
-    P8(0xDC01) = 0xFF;
-    P8(0xDC02) = 0xC0;          /* POT-indgangene tilbage til port 1 */
-    P8(0xDC00) = 0x40;
+    for (i = 0; i < 9; ++i) ktap[i] = 0;
     __asm__ volatile("cli");
-    return in;
+    return joy;
 }
 
 /* ---------- spillet ---------- */
@@ -519,7 +522,7 @@ static void play(u16 held, u16 pressed, u8 frames)
 
 int main(void)
 {
-    u16 last, previous = 0, stable = 0;
+    u16 last, previous = 0, stable = 0, joystick = 0;
     u8 pal, front_on = 1;
     u8 device = P8(0xBA);       /* drevet, prg'en kom fra */
     static u8 chosen[2];
@@ -595,10 +598,11 @@ int main(void)
         frames = (u8)(now - last > 8 ? 8 : now - last);
         last = now;
 
-        /* to ens laesninger foer en aendring tros */
+        /* joystick: to ens laesninger foer en aendring tros */
         raw = read_input();
-        held = raw == previous ? raw : stable;
+        if (raw == previous) joystick = raw;
         previous = raw;
+        held = joystick | key_held;
         pressed = held & ~stable;
         stable = held;
         {   /* museklik er husket af afbrydelsen, ogsaa naar loekken er langsom */
