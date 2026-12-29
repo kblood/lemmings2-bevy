@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Styringen med rigtige tryk (xdotool) i en skjult VICE ved 1 MHz, mens mange lemminger er ude:
 
-    python3 test/styring.py [bane] [--kun klik,tast,pil,joy,scroll,pause,valg,holdt,
+    python3 test/styring.py [bane] [--kun klik,tast,pil,joy,scroll,pause,kant,valg,holdt,
                                      forlad,port2,uden] [--antal N]
 
 Maaler, om et klik rammer den figur, der sigtes paa, naar markoeren straks flyttes vaek, om to
@@ -145,7 +145,7 @@ def lone(lems):
 
 def klik(g, antal):
     """Sigt, klik, og flyt straks markoeren 60 punkter vaek."""
-    hit = wrong = none = tries = 0
+    hit = wrong = none = tries = empty = 0
     wait = []
     skills = g.read(g.sym["view_head"] + 12, 16)
     slot = next((n for n in range(8) if skills[n] in (0x18,) and skills[n + 8]), None)
@@ -155,10 +155,15 @@ def klik(g, antal):
     antal = min(antal, skills[slot + 8])
     g.down(str(slot + 1))
     g.up(str(slot + 1))
-    print(f"klik: evne {skill:#x}, {skills[slot + 8]} af den")
+    print(f"klik: evne {skill:#x}, {skills[slot + 8]} af den", flush=True)
     while tries < antal:
         lems = g.shown()
         found = list(lone(lems))
+        empty += 1
+        if empty > 60:
+            left = [l for l in lems if l]
+            print(f"klik: ikke flere at sigte paa; {len(left)} ude, {sum(not l[2] for l in left)} gaaende, trin {g.byte('fx_clock')}, tilstand {g.byte('state')}")
+            break
         if not found:
             g.resume()
             g.wait_frames(25)
@@ -172,11 +177,12 @@ def klik(g, antal):
             continue
         g.move(now[me][0], now[me][1] - 6)
         tries += 1
+        empty = 0
         left = g.byte("view_head", 20 + slot)
         stop = g.stop_at("core_give")
         g.x("mousedown", 1)
-        while not g.byte("buttons") & 0x10:
-            pass
+        if g.seen(lambda: g.byte("buttons") & 0x10) is None:
+            raise Fejl(f"afbrydelsen saa ikke knappen; pc {g.pc():#x}, musen i port {g.byte('mport') if g.new else 0:#x}")
         begin = g.frames()
         at, mark = g.lems()[me], (g.word("curx"), g.byte("cury"))
         for _ in range(3):
@@ -320,7 +326,7 @@ def valg(g):
     tap = lambda *keys: ([g.down(k) for k in keys], [g.up(k) for k in reversed(keys)], g.wait_frames(60))
     has = [i for i in range(8) if skills[i] and count()[i]]
     for i in has:
-        for keys in ((str(i + 1),), ("Shift_L", f"F{i}") if i & 1 else (f"F{i + 1}",)):
+        for keys in ((str(i + 1),), ("qweasdzx"[i],), ("Shift_L", f"F{i}") if i & 1 else (f"F{i + 1}",)):
             other = has[0] if i != has[0] else has[1]
             tap(str(other + 1))
             tap(*keys)
@@ -394,6 +400,23 @@ def valg(g):
     check("RUN/STOP gaar til hovedmenuen", g.byte("state") == 0 and g.byte("screen") == 0)
 
 
+def kant(g):
+    """Markoeren parkeret i bunden, hvor banen ikke kan scrolles laengere: spillet maa ikke gaa langsommere."""
+    def trin():
+        clock = g.byte("fx_clock")
+        begin = g.frames()
+        g.wait_frames(500)
+        return ((g.byte("fx_clock") - clock) & 255) * 500 / ((g.frames() - begin) & 0xFFFF)
+    g.move(160, 199, 0)
+    g.wait_frames(150)
+    edge = trin()
+    g.move(160, 170)
+    g.wait_frames(100)
+    mid = trin()
+    edge2 = (g.move(160, 199, 0), g.wait_frames(100), trin())[2]
+    print(f"trin paa 500 billeder: {edge:.0f} og {edge2:.0f} ved bunden, {mid:.0f} ellers", flush=True)
+
+
 def holdt(g):
     """Viften, to hurtige klik til kernen, og taster, mens joysticket holdes."""
     skills = g.read(g.sym["view_head"] + 12, 8)
@@ -405,24 +428,21 @@ def holdt(g):
     g.x("mouseup", 1)
     check("viften blaeser, mens knappen holdes", n is not None)
     check("og falder igen", g.seen(lambda: g.byte("fan") == 0, 900) is not None)
-    # to klik i een omgang: kernen skal se knappen gaa ned to gange
+    # hurtige klik: kernen skal se knappen gaa ned lige saa mange gange. Alle trin ses, for
+    # xdotool klikker selv, mens maskinen gaar fra standsested til standsested
     stop = g.stop_at("take_mouse")
-    keys = []
-    for n in range(12):
-        if n == 1:
-            g.drop_stop(stop)
-            g.resume()
-            for _ in range(2):
-                for what in ("mousedown", "mouseup"):
-                    g.x(what, 1)
-                    g.wait_frames(2)
-            stop = g.stop_at("take_mouse")
+    keys, head = [], g.byte("ev_head")
+    clicks = subprocess.Popen(["xdotool"] + "mousedown 1 sleep 0.05 mouseup 1 sleep 0.05".split() * 4, env=g.env)
+    more = 24
+    while more:
         g.until_stop(20)
         keys.append(g.byte("kmouse_keys") & 1)
+        more -= clicks.poll() is not None
+    pressed = (g.byte("ev_head") - head) & 15
     g.drop_stop(stop)
     g.resume()
     tap("f")
-    check("to hurtige klik naar kernen som to", "".join(map(str, keys)).count("01") == 2, f"{keys}")
+    check("hurtige klik naar alle kernen", pressed > 1 and "".join(map(str, [0] + keys)).count("01") == pressed, f"{pressed} tryk, {keys}")
     before = g.word("curx")          # 5 og 6 deler kolonne med venstre
     g.x("keydown", "KP_4")
     g.wait_frames(10)
@@ -476,6 +496,8 @@ def main():
             tast(g, antal)
         if "pause" in kun:
             pause(g, antal)
+        if "kant" in kun:
+            kant(g)
         if "holdt" in kun:
             holdt(g)
         if "forlad" in kun:
