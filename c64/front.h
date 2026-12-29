@@ -16,11 +16,8 @@
 #define IN_MENU   0x0080
 #define IN_FAN    0x0100         /* F: viften (kun i spillet) */
 
-/* Saettes, naar kortet vises efter at alle 120 baner er vundet med guld: main.c
-   spiller saa slutmelodien. Originalen starter her sin slutsekvens ($1721c),
-   som hverken pc'en eller C64'en har. */
-extern uint8_t front_ending;
-/* 1 fra resultatet til hovedmenuen eller kortet: dér er der ingen musik (front.rs). */
+/* 1 fra resultatet til hovedmenuen eller kortet, og mens scenerne kommer: dér er der ingen
+   musik (front.rs). */
 extern uint8_t front_silent;
 
 /* REU-kortet uden for banerne (de har 0-$7FFFF, musikken $80000; stammernes

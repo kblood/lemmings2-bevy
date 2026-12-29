@@ -46,8 +46,9 @@ void reu(u8 cmd, const void *c64, u32 addr, u16 len)
 /* Hver melodi har sin plads i REU'en: "L2TU", u16 billeder, u16 billedet, den
    fortsaetter fra efter det sidste, og registrene fra +16 med 16 byte pr.
    billede. Titlen og slutmelodien er build/music.bin, stammernes tolv
-   build/tunes.bin. Pladserne krydser ingen 512 KB-graense. load.c henter dem:
-   titlen ved start, en stammes melodi foer dens foerste bane. */
+   build/tunes.bin; slutmelodien spilles af slutningen (intro/player.c).
+   Pladserne krydser ingen 512 KB-graense. load.c henter dem: titlen ved
+   start, en stammes melodi foer dens foerste bane. */
 /* pladsernes REU-adresser / 256 (ogsaa load.c; musik/src/main.rs: SLOTS) */
 const u16 tune_slot[TRIBES + 2] = {
     0xA000, 0xA2E0, 0xA570, 0xA800, 0xAAE0, 0xAD70,

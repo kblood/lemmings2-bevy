@@ -66,6 +66,7 @@ gruppe og del i hex):
 | `10e` | øvebanernes figurbilleder (`oeve.bin`), med den første øvebane | `0x0C0000` |
 | `200`+ | `front.bin` i 32 KB-stykker, efterhånden som skærmene vises | `0x100000` |
 | `300`-`302` | introens hoved og lyd, faste farver, egne farver | `0xC00000` |
+| `308`-`30a`, `310`-`312` | slutningen og talismanen på samme måde, først når de skal vises | `0xC00000` |
 | `400`-`47b` | banernes egne farver, kun i pakken ([GRAFIK.md](GRAFIK.md)) | i banen |
 
 En fil har 2 byte loadadresse (spises af `LOAD`), 1 byte "sidste del", 3 byte REU-adresse og
@@ -127,8 +128,8 @@ med i `parts`; `test/robust.py genstart` finder dem.
 1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
    (begge kræver L2_DATA), skærmbillederne med
    `cargo run --release -p l2-app --no-default-features --example c64-front` (`--png <mappe>` gemmer
-   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og introen med
-   `sh c64/intro/build.sh`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
+   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og introen,
+   slutningen og talismanen med `sh c64/intro/build.sh`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
    (`test/plan.sh` kalder `c64-reu`).
 2. `sh c64/build.sh`, og **derefter** `python3 c64/pack.py`: bygningen skriver stammernes overlay ind i
    banebillederne ([STAMMER.md](STAMMER.md)).
@@ -260,7 +261,7 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x0C0000` | øvebanernes figurbilleder (`oeve.bin`) |
 | `0x5E0000`, `0x5E8000` | kernen og menuerne (med deres variable), som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md), "RAM") |
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
-| `0x5D0000` | det, bufferen dækker, mens der hentes |
+| `0x5D0000` | det, bufferen dækker, mens der hentes (og det, scenernes sprites dækker) |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5EE000` | beskeden (`besked.c`) |
 | `0x5C0000`-`0x5CAAFF` | kopi af det, et spil ændrer i banen: plan 4, jordens animation, poster, reb, dråber |
@@ -268,7 +269,7 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x5D3000`-`0x5DCBFF`, `0x5F2000`-`0x5FBFFF` | kopien, fortsat: objekterne, bitmap og farver |
 | `0x5F0000` | fremgangen |
 | `0xA00000`-`0xBFFFFF` | stammernes tolv melodier (`tunes.bin`, [MUSIK.md](MUSIK.md)): tre i hver 512 KB, på +0, +`0x2E000` og +`0x57000` |
-| `0xC00000` | introen ([INTRO.md](INTRO.md)) |
+| `0xC00000` | introen; senere slutningen eller talismanen ([INTRO.md](INTRO.md)) |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
 `c64-front.rs` lægger derfor intet hen over en grænse, og melodiernes pladser krydser ingen.

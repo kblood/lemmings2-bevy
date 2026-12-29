@@ -25,7 +25,7 @@ done
 # Uden LTO, saa link.ld kan laegge dem i stykkerne, der skiftes ind (STAMMER.md, "RAM"):
 # menuerne (.frontov)
 for f in front menu; do
-    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -c $f.c -o build/asm/$f.o
+    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -c $f.c -o build/asm/$f.o
 done
 # stammekortets tegning ligger hos menuerne: link.ld tager *front.o
 "$MOS/bin/mos-c64-clang" -c mapfront.s -o build/asm/mapfront.o

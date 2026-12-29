@@ -25,9 +25,8 @@ låner stemme 3. På NTSC går det 20 % for hurtigt.
 ### Slutmelodien
 
 Originalen henter `endtune` ét sted, sammen med `endseq.dat` (programmet på `$1721c`): når alle 120
-baner har mindst 30 reddede og guld. PC-udgaven har ikke den slutsekvens, og det har C64'en heller
-ikke. C64'en spiller derfor melodien på stammekortet, når man går videre dertil fra resultatsiden
-og kravet er opfyldt, indtil kortet forlades.
+baner har mindst 30 reddede og guld. C64'en gør det samme: slutningens afspiller ([INTRO.md](INTRO.md))
+spiller den fra REU'en, forfra når den er slut, og i PAL-tempo også på NTSC.
 
 ### Gentagelsen
 
@@ -58,9 +57,9 @@ steder, så intet klikker eller bliver hængende.
 stemme 1 og 2 billede for billede i `music.bin` og `tunes.bin`, også gennem springet. Målt 29/12:
 titlen og alle tolv stammers numre gik hele vejen rundt uden ét forkert billede, og springet kom
 ét billede efter det forrige. Sports og circus er også spillet fra datamappen. Slutmelodien gik rundt på
-titlens plads (`music.bin` med halvdelene byttet om; samme kode). Dens hentning blev prøvet 28/12
-med en udgave bygget med både `-DSCRIPT` og `-DAUTOTEST` og `--guld`: den kom på kortet, og ikke når
-en bane kun havde sølv.
+titlens plads (`music.bin` med halvdelene byttet om; samme kode). I slutningen ser
+`intro/scene.py --guld --rundt` efter, at billederne er dem i `music.bin`, også forfra. `--guld` hørte til, da den
+blev spillet på kortet, og bruges ikke mere.
 Pakkens indhold er sammenlignet med de steder, `load.c` læser; den er ikke prøvet på maskinen.
 
 ## Udgangspunktet

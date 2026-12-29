@@ -11,7 +11,7 @@ const RUN: usize = 160;
 const GAP: usize = 4;
 
 /// Hvor de 10000 byte hoerer hjemme i C64'en, for skaerm 0 og 1.
-fn address(at: usize, buffer: usize) -> u16 {
+pub fn address(at: usize, buffer: usize) -> u16 {
     (match at {
         a if a < BITMAP => [0xa000, 0xe000][buffer] + a,
         a if a < COLOR => [0x8c00, 0xc000][buffer] + a - SCREEN,
@@ -19,7 +19,7 @@ fn address(at: usize, buffer: usize) -> u16 {
     }) as u16
 }
 
-fn runs(out: &mut Vec<u8>, have: &mut [u8], want: &[u8], offset: usize, buffer: usize) {
+pub fn runs(out: &mut Vec<u8>, have: &mut [u8], want: &[u8], offset: usize, buffer: usize) {
     let mut i = 0;
     while i < want.len() {
         if have[i] == want[i] {

@@ -51,6 +51,9 @@ extern const u16 tune_slot[];   /* main.c */
 #define PAK_PRACTICE 0x5180000ul
 #define OEVE_REU 0xC0000ul
 #define OEVE_BYTES 0x40000ul
+/* slutningen og talismanen (intro/): fast stykke paa 64 KB og saa to saet a 512 KB */
+#define PAK_SLUT 0x4A80000ul
+#define PAK_AWARD 0x4C00000ul
 
 uint8_t load_by, load_why, load_kept;
 #define by load_by
@@ -104,11 +107,22 @@ static u8 pak_read(u32 at, u32 reu, u32 len)
     return (u8)(!uci_seek(at) && !uci_load_reu(reu, len));
 }
 
+/* De fleste stykker ligger paa hele 4 KB: saa fylder regnestykkerne kun det halve */
+#define K4(n) ((u16)((n) >> 12))
+static u8 pak_pages(u16 at, u16 reu, u16 len)
+{
+    return pak_read((u32)at << 12, (u32)reu << 12, (u32)len << 12);
+}
+
+static u32 long3(const u8 *p)
+{
+    return *(const u16 *)p | (u32)p[2] << 16;
+}
+
 static u8 pak_group(u16 group)
 {
-    static u8 head[8];
     u8 ok = 0, i;
-    u32 at, reu, len;
+    u16 at, reu, len;
     slow();
     text(path + path_len, "l2levels.pak");
     if (uci_open(path)) {
@@ -116,58 +130,52 @@ static u8 pak_group(u16 group)
         why = WHY_PAK;
         return LOAD_MISSING;
     }
+    i = (u8)group;
     if (group < LEVELS + 4) {
-        at = group * LEVEL_BYTES; reu = 0; len = LEVEL_BYTES;
-        if (group >= LEVELS) at += PAK_PRACTICE - PAK_MUSIC;
+        at = (u16)(i * (u16)K4(LEVEL_BYTES)); reu = 0; len = K4(LEVEL_BYTES);
+        if (i >= LEVELS) at += K4(PAK_PRACTICE - PAK_MUSIC);
     } else if (group == G_MUSIC) {
-        at = PAK_MUSIC; reu = 0x80000ul; len = 0x20000ul;
+        at = K4(PAK_MUSIC); reu = 0x80; len = 0x20;
     } else if (group == G_ENDING) {
-        at = PAK_MUSIC + 0x20000ul; reu = 0xA0000ul; len = 0x20000ul;
+        at = K4(PAK_MUSIC + 0x20000ul); reu = 0xA0; len = 0x20;
     } else if (group == G_OEVE) {
-        at = PAK_OEVE; reu = OEVE_REU; len = OEVE_BYTES;
+        at = K4(PAK_OEVE); reu = K4(OEVE_REU); len = K4(OEVE_BYTES);
     } else if (group < G_FRONT) {
-        i = (u8)(group - G_TUNE);
-        reu = (u32)tune_slot[i] << 8;
-        at = PAK_TUNES + (reu - TUNES);     /* de ligger ens i pakken og REU'en */
-        len = i % 3 ? 0x29000ul : 0x2E000ul;
+        i = (u8)(i - (u8)G_TUNE);
+        reu = tune_slot[i] >> 4;
+        at = K4(PAK_TUNES - TUNES) + reu;       /* de ligger ens i pakken og REU'en */
+        len = i % 3 ? 0x29 : 0x2E;
     } else if (group < G_INTRO) {
-        len = (u32)(group - G_FRONT) << 15;
-        at = PAK_FRONT + len; reu = FRONT_DATA + len; len = 0x8000ul;
+        len = (u16)i << 3;
+        at = K4(PAK_FRONT) + len; reu = K4(FRONT_DATA) + len; len = 8;
     } else if (group >= G_OWN) {
         /* objekter og effekter; saa hovedet, panelet og banen med maerket sidst */
-        i = (u8)(group - G_OWN);
-        at = PAK_OWN / 0x4000 + (u16)(i * (u16)(OWN_SLOT / 0x4000));
-        at <<= 14;
-        reu = 0x30000ul; len = 0xC000ul;
+        at = K4(PAK_OWN) + (u16)(i * (u16)K4(OWN_SLOT));
+        reu = 0x30; len = 0xC;
         /* oevebanerne: ogsaa evnernes ikoner og de sidste effektfelter */
-        if (pak_read(at, 0x72400ul, 0x8000ul)
+        if (pak_read((u32)at << 12, 0x72400ul, 0x8000ul)
             && (i < LEVELS || (pak_read(PAK_OWN_PRACTICE + ((u32)(u8)(i - LEVELS) << 15), 0x5C400ul, 0x3400ul)
-                && !uci_load_reu(0x7C000ul, 0x1000ul)))) at += 0x8000ul;
+                && !uci_load_reu(0x7C000ul, 0x1000ul)))) at += 8;
         else len = 0;
+    } else if (group >= G_SLUT) {
+        at = group < G_AWARD ? K4(PAK_SLUT) : K4(PAK_AWARD);
+        reu = K4(INTRO_REU); len = 0x10;
+        if (i & 3) {
+            at += (u16)((i & 3) << 7);
+            reu += K4(SCENE_SET); len = 0x80;
+        }
     } else {
         /* introens hoved: sted og laengde for lyd, faste farver og egne */
-        i = (u8)(group - G_INTRO);
-        at = reu = len = 0;
+        BRIEF static u8 head[32] = { 0 };
+        len = 0;
         if (pak_read(PAK_INTRO, INTRO_REU, 32)) {
-            u8 *d = head;
-            u32 sound_at, size;
-            dma(0x91, d, INTRO_REU + 8, 8);
-            sound_at = d[0] | (u32)d[1] << 8 | (u32)d[2] << 16;
-            size = d[4] | (u32)d[5] << 8 | (u32)d[6] << 16;
-            if (!i) {
-                at = PAK_INTRO; reu = INTRO_REU; len = sound_at + size;
-            } else {
-                u32 fixed;
-                dma(0x91, d, INTRO_REU + 16, 8);
-                fixed = d[0] | (u32)d[1] << 8 | (u32)d[2] << 16;
-                dma(0x91, d, INTRO_REU + 8 + i * 8, 8);
-                at = PAK_INTRO + (d[0] | (u32)d[1] << 8 | (u32)d[2] << 16);
-                reu = INTRO_REU + fixed;
-                len = d[4] | (u32)d[5] << 8 | (u32)d[6] << 16;
-            }
+            const u8 *d = head + 8 + (u8)(i << 3);
+            dma(0x91, head, INTRO_REU, 32);
+            if (!i) ok = pak_read(PAK_INTRO, INTRO_REU, long3(d) + long3(d + 4));
+            else ok = pak_read(PAK_INTRO + long3(d), INTRO_REU + long3(head + 16), long3(d + 4));
         }
     }
-    if (len) ok = pak_read(at, reu, len);
+    if (len) ok = pak_pages(at, reu, len);
     uci_close();
     P8(0xD031) = speed;
     why = WHY_BROKEN;
@@ -337,7 +345,7 @@ uint8_t load_group(uint16_t group)
             result = LOAD_OK;
             break;
         }
-        if (group >= G_INTRO && pressed()) {    /* introen springes over */
+        if (group >= G_INTRO && group < G_SLUT && pressed()) {    /* introen springes over */
             while (pressed()) ;     /* trykket maa ikke ramme menuen */
             result = LOAD_FAILED;
             break;

@@ -5,6 +5,7 @@
 #include "front.h"
 #include "load.h"
 #include "start.h"
+#include "intro/intro.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -98,21 +99,42 @@ uint8_t save_file(const void *from, uint16_t len)
     return 1;
 }
 
+/* hovedet: "L2IN", og byte 32 er gruppen (introen har 0) */
+static u8 scene_there(u8 id)
+{
+    static u8 head[33];
+    reu(FETCH, head, INTRO_REU, sizeof head);
+    return (u8)(head[0] == 'L' && head[32] == id);
+}
+
+/* Mangler gruppen, er der bare ingen scene; er den beskadiget, kan der proeves igen. */
+static u8 scene_part(u16 group)
+{
+    u8 r;
+    while ((r = load_group(group)) == LOAD_FAILED)
+        if (!load_failed(load_why, 1)) break;
+    return (u8)!r;
+}
+
+uint8_t load_scene(uint16_t group, uint8_t own)
+{
+    static u8 none;
+    if (scene_there((u8)group)) return 1;
+    /* hovedet hentes sidst: bliver der afbrudt (ogsaa af en nulstilling), er der hverken en scene
+       eller en intro */
+    reu(STASH, &none, INTRO_REU, 1);
+    if (group == G_SLUT) scene_part(G_ENDING);
+    if (scene_part((u16)(group + 1 + own))) scene_part(group);
+    return scene_there((u8)group);
+}
+
 /* ---------- menuerne ---------- */
 static u8 shown;                /* menuerne er fremme */
 
 static void menu_music(void)
 {
-    u8 t = front_silent ? SILENT : front_ending ? ENDING : TITLE;
-    if (t == tune) return;
-    if (t == ENDING) {
-        static u8 fetched;
-        if (!fetched) {
-            loader_in();
-            fetched = (u8)(load_group(G_ENDING) != LOAD_FAILED);
-        }
-    }
-    music_start(t);
+    u8 t = front_silent ? SILENT : TITLE;
+    if (t != tune) music_start(t);
 }
 
 int menu_tick(uint16_t held, uint16_t pressed, uint8_t frames)

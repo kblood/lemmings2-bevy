@@ -37,7 +37,6 @@ void menu_no_level(void);
 /* ---------- main.c ---------- */
 #define TRIBES 12
 #define TITLE TRIBES            /* melodierne: 0..11 er stammerne */
-#define ENDING (TRIBES + 1)
 #define SILENT 255
 extern uint8_t tune;            /* den, der spilles */
 extern uint16_t tune_len;       /* billeder; 0 = stille */

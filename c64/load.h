@@ -26,6 +26,8 @@
                                    (kun i pakken) */
 #define OWN_PALETTE 0x3bfc0ul   /* paletten, 48 byte, og "L2EF" */
 #define G_INTRO 0x300           /* +1 faste farver, +2 egne */
+#define G_SLUT 0x308            /* slutningen: +1 faste farver, +2 egne */
+#define G_AWARD 0x310           /* talismanen og beskeden, ligesaa (intro/award.c) */
 
 #define LOAD_OK 0
 #define LOAD_MISSING 1          /* gruppen findes ikke (eller intet drev) */
@@ -84,6 +86,9 @@ extern uint8_t load_kept;       /* 1 + banen, der er en kopi af i REU $5C0000-$5
 void load_tune(uint8_t tribe);
 /* Henter de stykker af front.bin, omraadet rammer. */
 void front_need(uint32_t addr, uint16_t len);
+/* Slutningen eller talisman-scenen paa introens plads i REU'en; own = egne farver.
+   0 = findes ikke, eller spilleren opgav. */
+uint8_t load_scene(uint16_t group, uint8_t own);
 /* Gemmer fremgangen. 1 = den staar i filen og er laest igen. 0 = den er kun i hukommelsen;
    spilleren har set hvorfor (load_why; samme grund kun een gang) og valgt at gaa videre. */
 uint8_t save_file(const void *from, uint16_t len);
