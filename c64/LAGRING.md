@@ -290,7 +290,7 @@ Målt med `test/styring.py` (VICE, 1 MHz, 56 lemminger ude, rigtige tryk fra xdo
 | største spring | 32 punkter | 5 |
 | scroll ved kanten (bane 46) | 12 punkter/s | ca. 170 punkter/s |
 | fra tast til pause (bane 11), snit (højst) | 15 (27) | 8 (20) |
-| afbrydelsen, cyklusser | ca. 1410 | 1140; ca. 2400-2500, mens en tast holdes |
+| afbrydelsen, cyklusser | ca. 1410 | 1150; ca. 2250-2400, mens en tast holdes |
 
 En pause begynder, når det igangværende trin er færdigt. Falder figuren netop i det trin, hvor klikket
 behandles, afviser reglerne evnen, som på pc'en; med mange trin mellem klik og behandling ses det oftere her.
