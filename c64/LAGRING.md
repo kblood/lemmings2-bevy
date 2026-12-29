@@ -35,8 +35,8 @@ to udgaver af de samme data:
 
 | udgave | indhold | bruges |
 |---|---|---|
-| `build/l2data/` | 1859 filer, 21 MB, pakket | VICE; C64 Ultimate uden pakken |
-| `build/l2levels.pak` | én fil, 77 MB, upakket, faste pladser | C64 Ultimate |
+| `build/l2data/` | 1888 filer, 22 MB, pakket | VICE; C64 Ultimate uden pakken |
+| `build/l2levels.pak` | én fil, 78 MB, upakket, faste pladser | C64 Ultimate |
 
 | vej | hvornår | hvordan |
 |---|---|---|
@@ -61,7 +61,7 @@ gruppe og del i hex):
 |---|---|---|
 | `000`-`077` | banerne (hullerne fylder næsten intet i pakket form) | `0x000000` |
 | `100`, `10d` | titelmelodien; slutmelodien, først når den bruges | `0x080000`, `0x0A0000` |
-| `101`-`10c` | stammernes melodier, med banen | `0x500000`, `0xB00000`, `0xB80000` |
+| `101`-`10c` | stammernes melodier, med banen | `0xA00000`-`0xBFFFFF` |
 | `200`+ | `front.bin` i 32 KB-stykker, efterhånden som skærmene vises | `0x100000` |
 | `300`-`302` | introens hoved og lyd, faste farver, egne farver | `0xC00000` |
 
@@ -197,17 +197,18 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x080000` | titelmelodien (`music.bin`) |
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
-| `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
 | `0x5E0000`, `0x5E8000` | kernens og menuernes programkode, som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md)) |
 | `0x5D0000` | det, bufferen dækker, mens der hentes |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
-| `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
+| `0xA00000`-`0xBFFFFF` | stammernes tolv melodier (`tunes.bin`, [MUSIK.md](MUSIK.md)): tre i hver 512 KB, på +0, +`0x2E000` og +`0x57000` |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
-`front.c` deler derfor overførsler ved grænserne.
+`front.c` deler derfor overførsler ved grænserne, og melodiernes pladser krydser ingen.
+Der er plads fra slutningen af `front.bin` (omkring `0x461000`) til `0x5AFFFF` (på `0x5B0000`
+ligger prøvernes joysticktabel) og på `0x600000`-`0x9FFFFF`.
 
 Ikke med: øvebanerne, kortets bevægelse (stykkerne flyver ikke ind, og landskabet står stille),
 animationen på resultatet og de danske bogstaver Æ, Ø og Å.

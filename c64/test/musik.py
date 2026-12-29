@@ -3,10 +3,11 @@
 skrivning til SID'en (-sounddev dump) og sammenligner med billederne i
 build/music.bin og build/tunes.bin. Foelger melodien billede for billede og melder,
 naar den springer tilbage (vaelg --sekunder, saa den naar rundt). Kraever ./build.sh script og image.py's filer.
-  python3 test/musik.py [--bane 0-119] [--guld] [--sekunder N] [tid:stilling ...]
+  python3 test/musik.py [--bane 0-119] [--guld] [--mappe] [--sekunder N] [tid:stilling ...]
 tid og stilling som i play.py (tid i billeder, 50 pr. sekund). --guld laegger en
-fremgang ind med guld paa alle baner undtagen den sidste Classic-bane."""
-import os, pathlib, subprocess, sys, tempfile
+fremgang ind med guld paa alle baner undtagen den sidste Classic-bane. --mappe:
+spillet henter selv banen og melodierne fra build/l2data som drev 8."""
+import os, pathlib, shutil, subprocess, sys, tempfile
 
 args = sys.argv[1:]
 def opt(name, default):
@@ -21,6 +22,9 @@ prg = opt("--prg", None)
 gold = "--guld" in args
 if gold:
     args.remove("--guld")
+folder = "--mappe" in args
+if folder:
+    args.remove("--mappe")
 root = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root))
 import image as reu_image
@@ -28,6 +32,9 @@ prg = prg or str(root / "build/l2c64-script.prg")
 
 n = int(level) if level is not None else 0
 image = reu_image.image(n, chosen=False)
+full = bytes(image[:0x80000])
+if folder:
+    image = reu_image.start_image(n)
 if level is not None:
     image[0x7f053:0x7f055] = bytes([0xB5, n])
 if gold:
@@ -80,15 +87,29 @@ with tempfile.TemporaryDirectory() as tmp:
     if level is not None:
         # stammens overlay til netop script-udgaven (som play.py)
         part = os.path.join(tmp, "level.reu")
-        pathlib.Path(part).write_bytes(image[:0x80000])
+        pathlib.Path(part).write_bytes(full)
         subprocess.run([sys.executable, str(root / "ovl.py"), prg, part], check=True, stdout=subprocess.DEVNULL)
-        image[:0x80000] = pathlib.Path(part).read_bytes()
+        if not folder:
+            image[:0x80000] = pathlib.Path(part).read_bytes()
+            image[0x7f053:0x7f055] = bytes([0xB5, n])
     pathlib.Path(one).write_bytes(image)
     roms = os.environ.get("VICE_ROMS", "/tmp/c64roms")
+    machine = ["-kernal", f"{roms}/kernal-901227-03.bin", "-basic", f"{roms}/basic-901226-01.bin",
+               "-chargen", f"{roms}/chargen-901225-01.bin"]
+    if folder:                                  # som test/data.py
+        data = os.path.join(tmp, "data")
+        shutil.copytree(root / "build/l2data", data)
+        sub = pathlib.Path(data) / f"{n >> 3:02x}"
+        for old in sub.glob(f"{n:03x}*"):
+            old.unlink()
+        for name, content in reu_image.pack.group((n, 0, pathlib.Path(part).read_bytes())):
+            (sub / name).write_bytes(content)
+        shutil.copytree(roms, os.path.join(tmp, "roms/C64"))
+        machine = ["-directory", os.path.join(tmp, "roms") + ":$$", "-device8", "1", "-fs8", data,
+                   "+drive8truedrive", "-virtualdev8"]
     with open(os.path.join(tmp, "log"), "w") as log:
         subprocess.run(["xvfb-run", "-a", "x64sc", "-default", "-warp", "-sounddev", "dump", "-soundarg", dump,
-                        "-kernal", f"{roms}/kernal-901227-03.bin", "-basic", f"{roms}/basic-901226-01.bin",
-                        "-chargen", f"{roms}/chargen-901225-01.bin", "-reu", "-reusize", "16384",
+                        *machine, "-reu", "-reusize", "16384",
                         "-reuimage", one, "-autostartprgmode", "1",
                         "-limitcycles", str(3_000_000 + seconds * 985248), "-autostart", prg],
                        stdout=log, stderr=log, env=dict(os.environ, GDK_BACKEND="x11"), timeout=1800)
