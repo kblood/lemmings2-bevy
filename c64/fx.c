@@ -192,7 +192,7 @@ static void shots(void)
         type = p[30];
         if (!p[26]) continue;
         fx_live = 1;
-        if (p[28] == 5 || type > 4 || type < 2 && p[26] == 1) continue; /* holdt: lemmings() */
+        if (p[28] == 5 || type > 4 || (type < 2 && p[26] == 1)) continue; /* holdt: lemmings() */
         dir = p[24] & 31;
         if (type == 0) dir &= 15;
         else if (type == 1) dir &= 3;
@@ -208,8 +208,8 @@ static void ropes(void)
     const u8 *r = (const u8 *)fx_ropes;     /* r_used[4], r_n[4] */
     u8 i, k, n;
     for (i = 0; i < 4; ++i) {
-        if (!r[i]) continue;
         n = r[4 + i];
+        if (!r[i] || !n) continue;      /* 0 byte er 64 KB for REU'en */
         if (n > 64) n = 64;
         fetch(buf, R_ROPES + (u16)i * 256, (u16)n * 4);
         for (k = 0; k < n; ++k)
@@ -376,7 +376,8 @@ static void lemmings(void)
         gx = x = *(const int *)l;
         gy = y = *(const int *)(l + 2);
         before[i] = state;
-        if ((state == 0x5d || state == 0x0c) && was != 0x5d && was != 0x0c)
+        /* en surfer eller kajak ligger der allerede: intet plask */
+        if ((state == 0x5d || state == 0x0c) && was != 0x5d && was != 0x0c && was != 0x26 && was != 0x0b)
             start(SPLASH, x - 7, (y & ~7) - 20);
         if (state == 0x40 && was == 4) start(POP, x - 32, y - 64);
         /* uden for billedet: intet at tegne (straalen og ballonen rager op) */
@@ -394,19 +395,21 @@ static void lemmings(void)
             }
             draw(FUSE, fuses[i] / 15, (s8)(hx - dx), (s8)(hy - 7));
         }
-        if (state == 0x18 || state == 0x26) {
+        if (state == 0x18) {
             if (frame == 0x10) draw(BOOM, 0, -13, -14);
-            if (state == 0x18 && !tribe && frame >= 0x10 && frame < 0x45 && exploding < 8) {
+            if (!tribe && frame >= 0x10 && frame < 0x45 && exploding < 8) {
                 ++exploding;
                 bits(x, y, frame);
             }
         }
         if (!tribe) continue;
         switch (state) {
+        /* pc'ens skaerm, ballon og koelle kommer foerst i trinnet efter skiftet */
         case 0x28:
-            draw(CHUTE, frame, -8, -20);
+            if (was == state) draw(CHUTE, frame, -8, -20);
             break;
         case 4:
+            if (was != state) break;
             prog((u16)(0x6194 + (u16)frame * 4), 4);
             gy = y - (int)word_be(buf + 2);
             draw(BALLOON, (u8)word_be(buf), -7, 0);
@@ -435,6 +438,7 @@ static void lemmings(void)
             break;
         }
         case 0x0f:
+            if (was != state) break;
             prog((u16)(0x8752 + (u16)frame * 2), 2);
             gx = x + (way ? -(s8)buf[0] : (s8)buf[0]);
             gy = y + (s8)buf[1];
