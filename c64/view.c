@@ -495,6 +495,6 @@ void view_off(u8 d011, u8 d016)
     P8(0xD018) = 0x15;
     P8(0xD016) = d016;
     P8(0xD011) = d011;
-    P8(0xD020) = 2;
+    P8(0xD020) = 0;     /* slukket skaerm er kantens farve: sort i alle paletter */
     P8(0xD021) = 6;
 }

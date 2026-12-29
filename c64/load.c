@@ -44,7 +44,7 @@ void unpack(const u8 *src);
 #define TUNE_SLOT 0x18000ul
 /* banernes saet med egne farver (c64_egne.rs): kun her, ikke i mappen */
 #define PAK_OWN 0x4A00000ul
-#define OWN_SLOT 0x14000ul
+#define OWN_SLOT 0x14000ul       /* fem stykker a $4000 */
 
 static u8 by;
 static u8 speed;                /* $D031, som den var */
@@ -146,7 +146,7 @@ static u8 pak_group(u16 group)
     } else if (group >= G_OWN) {
         /* objekter og effekter; saa hovedet, panelet og banen med maerket sidst */
         i = (u8)(group - G_OWN);
-        at = PAK_OWN / 0x4000 + (u16)(i * 5u);
+        at = PAK_OWN / 0x4000 + (u16)(i * (u16)(OWN_SLOT / 0x4000));
         at <<= 14;
         reu = 0x30000ul; len = 0xC000ul;
         if (pak_read(at, 0x72400ul, 0x8000ul)) at += 0x8000ul;

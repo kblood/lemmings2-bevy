@@ -497,6 +497,8 @@ fn main() {
             second[at..at + data.len()].copy_from_slice(data);
         }
         c64fx::write(&prog, &s, &ids, &look_rgb, own.lemming, own.bg as u8, C64.all(), |a, b| dist(lab(a), lab(b)), &art.common, &mut second);
+        // Kun stykkerne kommer med i filen: intet andet maa vaere skrevet om.
+        assert!((0..reu.len()).all(|i| reu[i] == second[i] || egne::PIECES.iter().any(|p| p.contains(&i))));
         second[egne::PALETTE..egne::MARK].copy_from_slice(&own.palette.concat());
         second[egne::MARK..egne::MARK + 4].copy_from_slice(b"L2EF");
         std::fs::write(format!("c64/build/egne{n}.bin"), egne::PIECES.map(|p| &second[p]).concat()).unwrap();

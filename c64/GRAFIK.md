@@ -160,6 +160,8 @@ Bitmappen kan ikke deles mellem sættene: flere farver giver andre punkter i næ
 **I spillet.** `main.c` kalder `front_colours` efter `load_level`, mens menuerne og indlæseren
 ligger i RAM. Den lægger sættet (gruppe `$400` + banen) oven i det faste i REU'en; mangler mærket
 bagefter, hentes banen forfra, og maskinens egne farver sættes. Menuerne sætter deres palet, når de vises igen.
+Slukket skærm viser kantens farve, så `view_off` sætter den til sort (0), som er sort i alle
+paletter; før blinkede skærmen rødt mellem bane og menu, også på maskiner uden egne farver.
 
 **Fejl i farverne** mod pc'ens billede (12 baner, én pr. stamme; begge billeder gjort fire gange
 mindre, RMSE i Lab med ImageMagick):
