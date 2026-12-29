@@ -4,12 +4,14 @@ billedet, ingen datamappe, ingen virtuelle drev, og en 1541-II (fuld efterlignin
 med disketten til fremgangen. Uden vindue og lyd.
 
   python3 test/samlet.py UD.png SEKUNDER [--bane N ...] [--disk FIL.d64] [--tom] [--ntsc]
-                         [--drev 1541|1581|ingen] [--uden-diskette] [--laas] [tid:stilling ...]
+                         [--drev 1541|1581|ingen] [--uden-diskette] [--laas] [--tjek] [tid:stilling ...]
 
 Uden tid:stilling og --bane koeres build/mister, som det er (byg det foerst). Ellers
 koeres ./build.sh script-udgaven, som i data.py: tidsplanen staar der, og --bane er
 de baner (0-119), der spilles; den foerste aabnes. --disk bruger og aendrer disketten FIL (uden: en ny).
 --uden-diskette: drevet er tomt. --laas: disketten er skrivebeskyttet.
+--tjek: bagefter pakkes alle grupper ud af REU'en, som spillet efterlod den: har det
+skrevet i det samlede billede, fejler proeven.
 --tom: uden REU-billedet. Hentningernes varighed og fremgangen paa disketten udskrives."""
 import os
 import pathlib
@@ -47,6 +49,9 @@ if no_disk:
 locked = "--laas" in args
 if locked:
     args.remove("--laas")
+check = "--tjek" in args
+if check:
+    args.remove("--tjek")
 ntsc = "--ntsc" in args
 if ntsc:
     args.remove("--ntsc")
@@ -135,7 +140,8 @@ with tempfile.TemporaryDirectory() as tmp:
         unit = ["-attach8ro", *unit]
     run = subprocess.run(
         ["xvfb-run", "-a", "x64sc", "-default", "-warp", "+sound", "-directory", f"{tmp / 'roms'}:$$",
-         "-ntsc" if ntsc else "-pal", *unit, "-reu", "-reusize", "16384", "-reuimage", tmp / "start.reu", "-autostartprgmode", "1",
+         "-ntsc" if ntsc else "-pal", *unit, "-reu", "-reusize", "16384", "-reuimage", tmp / "start.reu",
+         *(["-reuimagerw"] if check else []), "-autostartprgmode", "1",
          "-moncommands", tmp / "mon", "-monlog", "-monlogname", tmp / "monlog",
          "-limitcycles", str(int(seconds * 985248)), "-exitscreenshot", shot, "-autostart", prg],
         capture_output=True, text=True, env=env, timeout=1200)
@@ -161,3 +167,12 @@ with tempfile.TemporaryDirectory() as tmp:
     if not shot.exists():
         print(run.stdout[-3000:], run.stderr[-3000:])
         sys.exit("intet skaermbillede")
+    if check:
+        used = tmp / "brugt"
+        (used / "games/C64/Lemmings2").mkdir(parents=True)
+        after = bytearray((tmp / "start.reu").read_bytes())
+        if after == image:
+            sys.exit("REU'en er ikke skrevet tilbage: intet at tjekke")
+        (used / "games/C64/Lemmings2/lemmings2.reu").write_bytes(after)
+        subprocess.run(["cargo", "run", "-q", "--release", "--", "--tjek", "--data", data if script else root / "build", used],
+                       cwd=root / "samlet", check=True)

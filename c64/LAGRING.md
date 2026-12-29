@@ -282,7 +282,7 @@ REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB und
 Der er plads fra slutningen af `front.bin` til `0x53FFFF`, på `0x570000`-`0x59FFFF` og på `0x5A8000`-`0x5AFFFF`.
 
 I det samlede billede er alt andet ledigt optaget af de pakkede baner; `samlet/` holder pladserne i
-tabellen fri (`OWN` i `src/main.rs`) og giver figurlisterne én bank, hvis nummer står i `0x600405`
+tabellen fri (`OWN` i `src/main.rs`) og giver figurlisterne én bank, hvis nummer står i `0x6007FF`
 (0: ingen, så regnes figurerne om, hver gang de tegnes). Ledigt er dér
 også enden af melodiernes pladser og `front.bin`s andet sæt, så spillet bruger altid de faste farver.
 

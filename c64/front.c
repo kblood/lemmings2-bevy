@@ -124,7 +124,7 @@ static u8 direct;               /* oevebanen, startprogrammet bad om */
 static u8 chosen[8], slot;      /* oevebanens evner (1-50) og pladsen, der vaelges til */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, no_data;
-uint8_t front_silent;
+uint8_t front_silent;           /* titelmelodien spiller kun til det foerste valg, som originalens ($16310) */
 /* Scenerne efter "Award me!" paa resultatsiden, som originalen ($dc2e): talismanen, kortet, og er
    alle baner klaret, tre sekunder senere beskeden (1) eller, med guld og mindst 30 overalt,
    slutningen (2). Hvilken giver talismanens afspiller (intro/award.c). */
@@ -609,7 +609,6 @@ static void go(u8 to)
     screen = to;
     redraw = 1;
     no_data = 0;
-    if (to <= S_MAP) front_silent = 0;
 }
 
 static void preview(u8 n)
@@ -678,6 +677,7 @@ static int click(u16 x, u8 y)
             else if (x >= 122 && x < 190) preview(next_of(tribe));
             else if (x >= 248) {
                 if (!SAVE->has_kept) {
+                    front_silent = 1;
                     notice(N_NOSAVE);
                     return -1;
                 } else {
@@ -737,10 +737,7 @@ static int click(u16 x, u8 y)
             /* efter sidste bane viser kortet talismanen */
             if (res_complete || lev == LEVELS - 1) {
                 go(S_MAP);
-                if (res_complete) {
-                    scene = SCENE_AWARD;
-                    front_silent = 1;       /* scenerne har deres egen lyd */
-                }
+                if (res_complete) scene = SCENE_AWARD;
             }
             else preview((u8)(level_no + 1));
         } else if (x >= 0x80 && x < 0xc0) preview(level_no);
@@ -748,6 +745,7 @@ static int click(u16 x, u8 y)
         else return -1;
         break;
     }
+    front_silent = 1;
     snd(SND_MENU);
     return -1;
 }
@@ -783,11 +781,10 @@ static void scenes(u8 frames)
     if (scene == SCENE_AWARD) {
         scene_wait = 150;
         scene = play_scene(G_AWARD, tribe);
-        front_silent = scene;   /* kortet er stille, til resten er vist */
     } else if (scene_wait > frames) scene_wait -= frames;
     else {
         play_scene(scene == SCENE_END ? G_SLUT : G_AWARD, TRIBES);
-        scene = front_silent = 0;
+        scene = 0;
     }
 }
 

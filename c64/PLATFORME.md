@@ -87,7 +87,7 @@ farten med 4x og musen er uprøvede.
 
 Banerne i en stamme har næsten alt fælles. Hver stamme har derfor ét fælles billede, og en bane er
 forskellen fra det, pakket med et ZX0-lignende format (`samlet/src/pak.rs`).
-Der er 0,5 MB ledigt, og én bank à 512 KB er givet til figurernes lister (nummeret står i `$600405`); bliver der for lidt, pakkes der hårdere (så tager det lidt
+Der er 0,5 MB ledigt, og én bank à 512 KB er givet til figurernes lister (nummeret står i `$6007FF`); bliver der for lidt, pakkes der hårdere (så tager det lidt
 længere tid at pakke ud), og først da falder den tomme bank væk. En gruppe i `l2data/`, der deler plads med
 en anden (slutningen på introens plads), lægges også pakket ned. Efter en nulstilling er introen derfor væk, til
 billedet hentes igen, hvis slutningen har været vist. Nye baner og grupper kommer med af sig selv.

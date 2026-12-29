@@ -262,7 +262,7 @@ static void lists(void)
     bob_few = 0;
     bob_more = 0x7c;
     if (load_by == BY_REU) {
-        fetch((u16)&first, STORE + 0x405, 1);
+        fetch((u16)&first, STORE + 0x7FF, 1);
         bob_few = bank = first;
         bob_more = end = (u8)(first + 7);
         bob_gen = 0;

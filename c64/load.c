@@ -240,6 +240,12 @@ static u8 whole(void)
     return (u8)(!end[-3] && end[-2] == 'L' && end[-1] == '2');
 }
 
+/* Straalen er under eller over billedet. Ikke en bestemt linje: se outside() i front.c. */
+static u8 outside(void)
+{
+    return P8(0xD012) >= 251 || P8(0xD011) & 0x80;
+}
+
 /* Viser, hvad der er galt (besked.c), oven i det billede, der er fremme, og goer alt,
    som det var. */
 uint8_t load_failed(uint8_t reason, uint8_t back)
@@ -253,10 +259,11 @@ uint8_t load_failed(uint8_t reason, uint8_t back)
             if (reason <= WHY_BROKEN) reason = WHY_DRIVE;
         }
     }
-    while (P8(0xD012) != 251) ;
     P8(0xD011) = 0x0B;          /* fra naeste billede */
-    while (P8(0xD012) == 251) ;
-    while (P8(0xD012) != 251) ;
+    for (r = 0; r < 2; ++r) {
+        while (outside()) ;
+        while (!outside()) ;
+    }
     P8(0x01) = 0x35;            /* RAM under KERNAL */
     dma(0x90, (void *)0xE000, UNDER_MESSAGE, 0x1000);
     message_in();

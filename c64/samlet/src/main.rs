@@ -22,7 +22,8 @@ const LEVEL: usize = 512 << 10;
 const STORE: usize = 0x60_0000;
 const CACHE: usize = STORE + 0x404;
 /// Banken med figurernes lister (asm/bob.s, start.c): 512 KB, som programmet selv fylder.
-const LISTS: usize = STORE + 0x405;
+/// Ikke lige efter CACHE: expand.s husker stammens faelles billede i begge bytes dér.
+const LISTS: usize = STORE + 0x7ff;
 const EXTRA: usize = STORE + 0x406;
 const CODE: usize = STORE + 0x800;
 const FIRST: usize = STORE + 0xe00;

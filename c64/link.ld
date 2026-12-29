@@ -126,7 +126,7 @@ SECTIONS {
    start og henter den, foer den bruges. */
 SECTIONS {
     .loadov 0x9000 : AT(0x30000) {
-        *load.o(.text .text.load* .text.pak* .text.borrow .text.give_back
+        *load.o(.text .text.load* .text.outside .text.pak* .text.borrow .text.give_back
                 .text.fetch .text.hex .text.pressed .text.read_save .text.write_save .text.dma .text.slow .rodata .rodata.* .noinit .noinit.*)
     } > load1
     .highov 0xC480 : AT(0x40000) {

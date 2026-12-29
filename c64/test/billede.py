@@ -90,7 +90,7 @@ def run(what, span, sheet):
     image[0x100000:0x100004] = struct.pack("<HH", passes, len(script) // 4)
     image[0x110000:0x110000 + len(script)] = script
     image[0x120000:0x120000 + len(mouse)] = mouse
-    image[0x600405] = 0x48                      # figurlisterne: billederne ligger fra $600000
+    image[0x6007FF] = 0x48                      # figurlisterne: billederne ligger fra $600000
     reu = d / "run.reu"
     reu.write_bytes(image)
     cycles = 12_000_000 + passes * int(os.environ.get("CYCLES_PER_PASS", "1000000")) + (last - first + 1) * 2_000_000
