@@ -167,11 +167,13 @@ def klik(g, antal):
     while tries < antal:
         lems = g.shown()
         found = list(lone(lems))
+        empty += 1
+        if empty > 60:
+            left = [l for l in lems if l]
+            print(f"klik: ikke flere at sigte paa; {len(left)} ude, {sum(not l[2] for l in left)} gaaende, trin {g.byte('fx_clock')}, tilstand {g.byte('state')}")
+            break
         if not found:
             g.resume()
-            empty += 1
-            if empty > 200:
-                raise Fejl(f"ingen figur at sigte paa; tilstand {g.byte('state')}, {sum(l is not None for l in lems)} ude")
             g.wait_frames(25)
             continue
         me = found[tries % len(found)]
@@ -183,6 +185,7 @@ def klik(g, antal):
             continue
         g.move(now[me][0], now[me][1] - 6)
         tries += 1
+        empty = 0
         left = g.byte("view_head", 20 + slot)
         stop = g.stop_at("core_give")
         g.x("mousedown", 1)

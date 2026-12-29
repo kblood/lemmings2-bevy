@@ -150,17 +150,17 @@ irq_kernal:			; KERNAL har allerede gemt A, X og Y
 ; og ellers lader afbrydelsen goere det.
 flip:	php
 	sei
-	lda $d019		; linjen er lige naaet: afbrydelsen klarer det
-	lsr
-	bcs 1f
 	bit $d011		; over linje 255
 	bmi 2f
 	lda $d012
-	cmp #IRQ_LINE+1
-	bcs 2f
 	cmp #48
+	bcc 2f
+	cmp #IRQ_LINE
+	bcc 1f
+2:	lda $d019		; linjen foerst, saa flaget: venter afbrydelsen, klarer den det
+	lsr
 	bcs 1f
-2:	jsr flip_do
+	jsr flip_do
 	jsr flip_done
 1:	plp
 	rts

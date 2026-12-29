@@ -377,7 +377,7 @@ static void input(void)
                     /* kernen skal se knappen oppe mellem to tryk (og en pause slutter) */
                     if (paused) panel_mode = MODE_NORMAL;
                     pointer_down = 2;
-                    ev_tail = tail;
+                    if (ev_head != tail) ev_tail = tail;        /* koeen kan vaere blevet fuld */
                     return;
                 }
                 click_field();

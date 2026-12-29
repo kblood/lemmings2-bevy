@@ -271,7 +271,7 @@ dem, der deler kolonne med den holdte retning.
   klikket. Om den kan få evnen, afgøres af dens tilstand nu. Mens et tryk venter, er sigtekornet gult.
 - Joystick, cursortaster og mus flytter spriten hvert billede, på linje 251, så den ikke flyttes,
   mens den tegnes. Billeder ved kanten tælles, og der scrolles så langt, som tiden svarer til (højst
-  64 punkter ad gangen).
+  64 punkter ad gangen). Kan banen ikke scrolles længere, koster markøren ved kanten intet.
 - Kernen ser vifte, sigte og kanoner på det sted, hvor der blev klikket.
 
 **1351 og portlinjerne:** SID'en måler POT i perioder på 512 cyklusser, og bit 6-7 i `$DC00` vælger
@@ -286,7 +286,7 @@ Målt med `test/styring.py` (VICE, 1 MHz, 56 lemminger ude, rigtige tryk fra xdo
 
 | | før | nu |
 |---|---|---|
-| klik, hvor markøren straks flyttes væk, rammer figuren (bane 11 og 46) | 0 af 40 | 30 af 30, når den gik, da der blev klikket |
+| klik, hvor markøren straks flyttes væk, rammer figuren (bane 11 og 46) | 0 af 40 | alle af over 200, når den gik, da der blev klikket |
 | to korte tryk på samme tast tæller som to (bane 11 og 46) | 2 af 40 | 40 af 40 |
 | pil eller joystick holdt i ca. 1 sekund: sprite står stille højst | 26-29 billeder | 0 |
 | største spring | 32 punkter | 5 |
