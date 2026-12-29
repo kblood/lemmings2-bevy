@@ -35,7 +35,7 @@ Derfor ligger **hele spillet i ét REU-billede**, og disketten bruges kun til fr
     sh c64/build.sh && python3 c64/pack.py
     cd c64/samlet && cargo run --release        # skriver c64/build/mister/
 
-Det tager ca. 15 s og giver en mappe, hvis indhold kopieres til roden af SD-kortet:
+Det tager under et minut og giver en mappe, hvis indhold kopieres til roden af SD-kortet:
 
 | Fil | |
 |---|---|
@@ -65,9 +65,9 @@ D81 kan bruges i stedet for D64.
 **Hvad der er prøvet** (`test/samlet.py`: VICE med REU-billedet, ingen datamappe, ingen virtuelle drev,
 fuld efterligning af 1541-II og 1581): menuer,
 kort og intro vises; baner fra Classic, Polar og Sports hentes og spiller; SAVE skrives til disketten, også oven i en
-fil, der findes, og læses igen efter en ny start (D64 og D81); uden diskettedrev og uden REU-billede kommer
-spillet igennem hhv. med fejlbesked. `cargo run --release -- --tjek` i `samlet/` kører desuden udpakkeren selv
-på en lille efterlignet 6502 for alle 120 baner og sammenligner med datamappen, byte for byte.
+fil, der findes, og læses igen efter en ny start (D64 og D81); uden diskettedrev spiller
+det uden at gemme, og uden REU-billede kommer der en fejlbesked. Værktøjet slutter desuden med at køre udpakkeren
+selv på en lille efterlignet 6502 for alle baner og sammenligner med datamappen, byte for byte (`--tjek` alene).
 
 **Ikke prøvet:** en rigtig MiSTer. Fra kernens kildekode ved vi: REU-filen skrives lige i REU'ens
 hukommelse, en `.prg` nulstiller uden at røre den, og REU'en tæller som standard rundt inden for
@@ -84,10 +84,11 @@ farten med 4x og musen er uprøvede.
 | en tom bank à 512 KB | stammens fælles billede, udpakket |
 
 Banerne i en stamme har næsten alt fælles. Hver stamme har derfor ét fælles billede, og en bane er
-forskellen fra det, pakket med et ZX0-lignende format (`samlet/src/pak.rs`). Værktøjet pakker alt ud
-igen og sammenligner. Der er 0,6 MB ledigt; bliver der for lidt, pakkes der hårdere (så tager det lidt
+forskellen fra det, pakket med et ZX0-lignende format (`samlet/src/pak.rs`).
+Der er 0,6 MB ledigt; bliver der for lidt, pakkes der hårdere (så tager det lidt
 længere tid at pakke ud), og først da falder den tomme bank væk. En gruppe i `l2data/`, der deler plads med
-en anden, lægges også pakket ned. Nye baner og grupper kommer med af sig selv.
+en anden (slutningen på introens plads), lægges også pakket ned. Efter en nulstilling er introen derfor væk, til
+billedet hentes igen, hvis slutningen har været vist. Nye baner og grupper kommer med af sig selv.
 
 ## Turbo
 
