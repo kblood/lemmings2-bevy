@@ -72,22 +72,18 @@ Et skud eller en kilde, der lever videre, sætter `fx_live`.
 En overførsel på 0 byte er 64 KB for REU'en: spring over, når et antal er 0 (et
 reb uden punkter væltede spillet, da `fx.c` blev hentet et trin tidligere).
 
-To opgaver er ikke effekter, men ligger i vinduet, fordi det intet fast koster:
-
-- `fx_fresh = FX_START` (2): `viewinit.h` laver `bob.s`' tabeller og sigtekornet.
-- Hændelsen `FX_TILE` (fra `objects.s`): en stillestående objektdel er tilbage på
-  billede 0. Som på pc'en skrives felterne ind i banebilledet igen, også over
-  gravet jord.
+En opgave er ikke en effekt, men ligger i vinduet, fordi det intet fast koster:
+`fx_fresh = FX_START` (2): `viewinit.h` laver `bob.s`' tabeller og sigtekornet.
 
 **Pris** (byggene 29/12; cyklustallene er beregnet, ikke målt):
 
 | Hvad | Pris |
 |---|---|
 | fast i program og kerne | mindre end før: tabellerne og sigtekornet laves nu i vinduet |
-| `fx.c` i vinduet, med alt | 8702 byte; 106 byte fri op til `bob_draw` |
+| `fx.c` i vinduet, med alt | 8056 byte; 763 byte fri op til `bob_draw` |
 | `.fxstate` | 161 byte |
 | intet at tegne | testene i `effects()`: et opslag pr. figur |
-| et billede med effekter | ca. 18.000 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
+| et billede med effekter | ca. 17.000 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
 | et felt (24x21) | 64 byte DMA og ét `bob_draw`; med egne farver også et kald af `paint` pr. punkt |
 | en prik | en adresseberegning og en skrivning |
 
@@ -103,7 +99,8 @@ figur og effekt, hvor meget af pc'ens form C64'en dækker, og hvad den tegner ud
     python3 c64/test/billede.py 79 --skills 28 --trin 60-459@12   # kameraet på lemming 12
     python3 c64/test/billede.py 56/SCRIPT --ark "474@116,42"
 
-`maal.png` har de dårligste billeder side om side. Linjen `KUN PAA C64` er punkter, som
+`maal.png` har de dårligste billeder side om side. `JORD KUN PAA C64` er jord i
+C64'ens billede, hvor pc'en intet har (hele felter, der løber, er et trin forud). Linjen `KUN PAA C64` er punkter, som
 pc'en ikke har; et enkelt trin i enden af et skud er forskellen på ét trin (se Objekter).
 
 ## Prøvet gennem styringen (VICE, 29/12)
@@ -370,9 +367,15 @@ ca. 78.800). Ved 1 MHz sakker de baner mere end før.
 Lyse farver i de flyttelige sprites får figurernes lyseste farve, og på sort
 baggrund bliver de mørke i kanoner og katapulter til huller, så formen kan ses.
 
-Felter uden fast jord (lugen, `NOT_SOLID`) har `$80` i flagtabellen `$26700`
-(stål har 1): et stempel, der sletter, rører dem ikke i billedet, for pc'en
-tegner dem igen.
+Et stempel, der sletter, fjerner kun de punkter i billedet, hvor der er fast jord
+(`erase_word`). Felter uden fast jord (`NOT_SOLID`: lugen, fælderne, kulisser) tegner
+pc'en igen, også når en objektdel er tilbage på billede 0, så dér må intet blive væk.
+Ingen bane har en felt-del, der kan graves i; kun teleporterne på bane 111 og 115
+(sprites) står i jord, der kan. Mens de kører, viser C64'en jorden omkring dem ugravet
+(billederne har den med); pc'en viser hullet.
+
+Kendt forskel: graves en bro væk foran en kulisse, viser pc'en kulissen igen, C64'en
+baggrundsfarven.
 
 Kendt forskel: pc'en viser ændringer i jorden og dens animerede felter ét trin
 senere end figurerne; C64'en viser dem i samme trin.

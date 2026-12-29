@@ -505,15 +505,6 @@ advance:
     dec parts
     bne 1b
 9:  lda last
-    ora sprites
-    bne 91f
-    lda obj             /* tilbage paa billede 0: fx.c laegger det i jorden */
-    sta t_x
-    lda obj+1
-    sta t_x+1
-    lda #2              /* FX_TILE */
-    jsr fx_add
-91: lda last
     rts
 
 /* Dele, der selv loeber (billedordets bit 12). */

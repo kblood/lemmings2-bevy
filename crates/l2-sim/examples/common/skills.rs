@@ -3,12 +3,11 @@ use l2_sim::Sim;
 
 pub fn write(s: &Sim, reu: &mut [u8]) {
     use l2_sim::terrain::{NOT_SOLID, STEEL};
-    // Ét flag pr. felt (1 stål, $80 ikke fast: billedet dér graves ikke væk) med
-    // samme rækkeskridt som i assembleren (cols*2).
+    // Ét stålflag pr. felt med samme rækkeskridt som i assembleren (cols*2).
     for y in 0..s.rows {
         for x in 0..s.cols {
             let cell = s.cell((x * 16) as i16, (y * 8) as i16);
-            reu[0x26700 + y * s.cols * 2 + x] = u8::from(cell & (NOT_SOLID | STEEL) == STEEL) | u8::from(cell & NOT_SOLID != 0) << 7;
+            reu[0x26700 + y * s.cols * 2 + x] = u8::from(cell & (NOT_SOLID | STEEL) == STEEL);
         }
     }
     // Masker på 16 pixel i blokke på 64 byte efter testsporet.

@@ -274,7 +274,6 @@ row_in:
     sta reu_cmd
     jsr reu_transfer
     lda so_res
-    and #1              /* 0x80: feltet er ikke fast (erase_word) */
 steel_done:
     rts
 .globl flush_digs
@@ -405,28 +404,33 @@ erase_word:
     ldx t_y+1
     jsr steel_row
     bne clipped
-    lda so_res          /* billeder uden fast jord (lugen): pc'en tegner dem igen */
-    bne unseen
 writable:
-    lda word_mask+1
-    jsr gfx_byte8
-    lda t_x
-    ora #8
-    sta t_x
-    lda word_mask
-    jsr gfx_byte8
-unseen:
-    lda t_x
-    and #0xf0
-    sta t_x
-    tax
+    ldx t_x             /* delelig med 16 */
     ldy #16
     lda #0
 1:  sta flat_y,x
     inx
     dey
     bne 1b
-    jsr solid_at        /* t_at */
+    jsr solid_at        /* t_at og so_word */
+    /* Kun fast jord graves vaek i billedet. Billeder uden (lugen, faelder,
+     * kulisser) tegner pc'en igen, ogsaa bag en bro, der graves vaek. */
+    lda word_mask+1
+    ldy paint
+    bne 2f
+    and so_word+1
+2:  jsr gfx_byte8
+    lda t_x
+    ora #8
+    sta t_x
+    lda word_mask
+    ldy paint
+    bne 3f
+    and so_word
+3:  jsr gfx_byte8
+    lda t_x
+    and #0xf0
+    sta t_x
     lda word_mask
     sta t_mask
     lda word_mask+1

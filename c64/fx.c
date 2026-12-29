@@ -21,11 +21,6 @@ typedef uint16_t u16;
 
 #define R_OBJECTS 0x40000ul
 #define R_LINKS 0x41000ul   /* 64 a 6 byte: adresse (to ord), art */
-/* c64-gfx */
-#define R_COLS 0x30004ul
-#define R_ANIMHEAD 0x30c00ul
-#define R_BITMAP 0x32000ul
-#define R_SCREEN 0x3a000ul
 #define R_XREC 0x54000ul
 #define R_PROG 0x4a000ul    /* programmets $4000-$CFFF */
 #define R_PATHS 0x53100ul   /* pc $386e6 */
@@ -273,42 +268,6 @@ NOINLINE static void start(u8 what, int x, int y)
     timed[i].y = y;
 }
 
-NOINLINE static void stash(const void *from, unsigned long to, u16 len)
-{
-    reu_c64 = (u16)from;
-    reu_addr[0] = (u8)to;
-    reu_addr[1] = (u8)(to >> 8);
-    reu_addr[2] = (u8)(to >> 16);
-    reu_len = len;
-    reu_cmd = 0x90;
-    reu_transfer();
-}
-
-/* Et objekts stille dele er tilbage paa billede 0: pc'en tegner felterne ind i
-   jorden (advance, animate_part), saa gravet jord gror ud. anim.s viser
-   banebilledet ved billede 0, saa felterne laegges ind i det (tabellen: anim.s). */
-static void ground(u16 object)
-{
-    static u8 h[10], e[10];
-    static u16 size[2], blob;
-    u8 cols, i;
-    unsigned long at;
-    fetch(h, R_ANIMHEAD, sizeof h);
-    fetch(size, R_OBJECTS + object, 4);         /* antal dele, laengde */
-    fetch(&cols, R_COLS, 1);
-    at = h[6] | (u16)h[7] << 8 | (unsigned long)h[8] << 16;
-    for (i = h[4]; i; --i, at += 10) {
-        u16 cell;
-        fetch(e, at, 10);
-        if (e[1] == 0xff || e[2] != 1 || (u16)(*(u16 *)&e[6] - object) >= size[1]) continue;
-        fetch(&blob, (unsigned long)h[9] << 16 | *(u16 *)&e[8], 2);
-        fetch(buf, (unsigned long)h[5] << 16 | blob, 18);
-        cell = (u16)e[1] * cols + e[0];
-        stash(buf, R_BITMAP + (unsigned long)cell * 8, 16);
-        stash(buf + 16, R_SCREEN + cell, 2);
-    }
-}
-
 static void events(void)
 {
     u8 i, passed = (u8)(fx_clock - clock);
@@ -323,8 +282,7 @@ static void events(void)
     for (i = 0; i < fx_count; ++i) {
         int x = (int)fx_x[i], y = (int)fx_y[i];
         /* stedet er stemplets hjoerne (eksplosion) eller skuddet (plask) */
-        if (fx_type[i] == FX_TILE) ground((u16)x);
-        else if (fx_type[i] == FX_EXPLODE) start(BOOM, x - 6, y - 5);
+        if (fx_type[i] == FX_EXPLODE) start(BOOM, x - 6, y - 5);
         else start(SPLASH, x - 7, (y & ~7) - 20);
     }
     fx_count = 0;
