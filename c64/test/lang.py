@@ -202,8 +202,7 @@ class Lang:
         self.now = f"runde {number}, bane {level + 1}"
         self.say(self.now + (" (loesningen)" if winner else ""))
         if g.byte("screen") != S_MAIN and r.random() < 0.5:
-            g.tap("m")
-            g.wait_front(S_MAIN)
+            g.to_main()
         if g.byte("screen") == S_MAIN and r.random() < 0.4:
             if self.kept and r.random() < 0.5:
                 g.menu_click(280, 152, S_MAIN)
@@ -232,8 +231,7 @@ class Lang:
             self.expect(g.read("mtail")[0] != tune, "musikken staar stille")
             way = r.choice(["R", "R", "M", "giv op"])
             if way == "M":
-                g.tap("m")
-                g.wait_front(S_MAIN)
+                g.to_main()
                 self.did("menu fra banen")
                 self.menu()
                 return
@@ -243,12 +241,22 @@ class Lang:
                 g.wait_front(S_RESULT)
                 self.did("givet op")
                 break
+            # stands ved hvert trin, saa de foerste 60 ikke loeber forbi
+            g.pause(0)
+            before, stop = g.passes(), g.stop_at("fx_clock", 2)
+            try:
+                g.x("keydown", "r")
+                for _ in range(200):
+                    self.expect(g.until_stop(60) is not None, "spillet staar stille efter R")
+                    if g.passes() < before:
+                        break
+                    time.sleep(0.01)
+                else:
+                    self.expect(False, "R genstartede ikke")
+            finally:
+                g.x("keyup", "r")
+                g.drop_stop(stop)
             g.warp(False)
-            g.tap("r")
-            end = time.monotonic() + 60
-            while g.passes() > 20 or not g.byte("showing") or g.byte("starting"):
-                self.expect(time.monotonic() < end, "R genstartede ikke")
-                time.sleep(0.005)
             self.begin(level, "R")
             winner = False
         g.wait_front(S_RESULT)

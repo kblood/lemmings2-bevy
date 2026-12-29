@@ -102,11 +102,20 @@ class Spil(Vice):
         raise Fejl("panelets data findes ikke")
 
     # ---------- styring ----------
-    def tap(self, key):
-        self.x("keydown", key)
-        self.settle()
-        self.x("keyup", key)
-        self.settle()
+    def tap(self, key, done=None):
+        """Et tryk; med `done` holdt, til det er sket, og proevet igen, hvis VICE tabte det."""
+        for _ in range(4 if done else 1):
+            self.x("keydown", key)
+            self.until(done, 200, 3) if done else self.settle()
+            self.x("keyup", key)
+            self.settle()
+            if not done or done():
+                return
+        raise Fejl(f"tasten {key} virker ikke")
+
+    def to_main(self):
+        self.tap("m", lambda: self.byte("screen") == S_MAIN and not self.playing())
+        self.wait_front(S_MAIN)
 
     def settle(self):
         """VICE's vindue skal naa at give trykket videre, ogsaa naar maskinen koerer hurtigt."""
@@ -183,8 +192,7 @@ class Spil(Vice):
     def to_preview(self, level):
         """Fra hovedmenuen gennem kortet og pilene til bane `level` (0-119)."""
         if self.byte("screen") != S_MAIN:
-            self.tap("m")
-            self.wait_front(S_MAIN)
+            self.to_main()
         self.menu_click(30, 152, S_MAP)
         self.menu_click(*self.points[level // 10], S_PREVIEW)
         self.arrows(level)

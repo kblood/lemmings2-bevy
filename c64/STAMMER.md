@@ -311,6 +311,21 @@ samtidig i samme worktree (fælles byggemappe); giv den i stedet flere baner.
 Før commit: `sh c64/build.sh test`, `c64/test/m3.sh all`, `c64/test/plan.sh`,
 `c64/test/blandet.sh`, `c64/test/stammer.sh`.
 
+Eller det hele på én gang, side om side i hver sit træ, med én dom og slutkode:
+
+```sh
+c64/test/alt.sh                                  # --kun byg,test,m3,plan,blandet,stammer --baner 1-3,11-14
+```
+
+Med rigtig mus og rigtige taster (VICE uden vindue; monitoren læser kun):
+
+```sh
+cargo run --release -p l2-sim --example spil-loes -- c64/build/spil 60 21 22   # find løsninger (sekunder, baner)
+python3 c64/test/loesninger.py 21 22             # samme løsninger, trin for trin mod kernen
+python3 c64/test/spil.py --jobs 4 21 22          # gennem menuerne, klik, resultat, medalje, gemt fil
+python3 c64/test/lang.py --runder 30 --jobs 2    # på må og få: baneskift, genstart, gem og hent
+```
+
 Et nyt worktree mangler den ignorerede mappe `c64/build` (spildata; må aldrig i
 git). Kopiér den fra hovedudtjekningen (uden at skrive i den), og lav så
 banebillederne forfra: `cargo run --release -p l2-sim --example c64-reu -- 120`
