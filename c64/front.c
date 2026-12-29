@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "reu.h"
+#include "snd.h"
 #include "uci.h"
 #include "load.h"
 #include "front.h"
@@ -22,7 +23,7 @@ typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 sfx, mouse_moved, spr_on, cury;
+extern volatile u8 mouse_moved, spr_on, cury;
 extern volatile u16 curx;
 
 /* numrene i front.bin, som i c64-front.rs */
@@ -521,7 +522,7 @@ void front_result(uint8_t n, uint8_t saved, uint8_t total, int gold_loss)
     res_medal = !saved ? 0 : lost <= gold_loss ? 3 : lost > total / 2 ? 1 : 2;
     /* gem resultatet, medmindre et tidligere reddede flere */
     if (res_medal) {
-        sfx = 4;
+        snd((u8)(SND_MEDAL + res_medal - 1));
         if (res_saved >= SAVE->now.saved[n]) {
             SAVE->now.saved[n] = res_saved;
             SAVE->now.medal[n] = res_medal;
@@ -549,7 +550,7 @@ static int click(u16 x, u8 y)
             if (corners == 15) {
                 corners = 0;
                 SAVE->all_open = 1;
-                sfx = 2;
+                snd(SND_CHEAT);
                 store();
             }
             return -1;
@@ -583,7 +584,7 @@ static int click(u16 x, u8 y)
             if (lev != LEVELS - 1 && level_open((u8)(level_no + 1)))
                 preview((u8)(level_no + 1));
         } else {
-            sfx = 1;
+            snd(SND_MENU);
             return level_no;
         }
         break;
@@ -605,7 +606,7 @@ static int click(u16 x, u8 y)
         else return -1;
         break;
     }
-    sfx = 1;
+    snd(SND_MENU);
     return -1;
 }
 

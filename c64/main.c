@@ -7,6 +7,7 @@
 #include "intro/intro.h"
 #include "core.h"
 #include "reu.h"
+#include "snd.h"
 #include "view.h"
 #include "fx.h"
 #include "start.h"
@@ -20,7 +21,7 @@ typedef uint32_t u32;
 
 /* ---------- irq.s og sound.s ---------- */
 /* irq.s: musik, lydeffekter og mus */
-extern volatile u8 sfx, mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_on, cury;
+extern volatile u8 mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_on, cury;
 extern volatile u16 curx;
 extern u8 ktap[9];            /* tastaturet, se irq.s */
 extern u8 mring[1024];    /* i RAM under I/O: kun DMA med reu_transfer_ram */
@@ -54,7 +55,8 @@ u8 tune = SILENT;
 
 static void music_fill(void)
 {
-    if (!tune_len) return;
+    snd_pump();
+    if (!tune_len || tune == SILENT) return;
     for (;;) {
         u8 h = mhead;
         u16 n = (u8)(mtail - h - 1) & 63, left = tune_len - tune_pos;
@@ -171,6 +173,7 @@ static u16 read_input(void)
         }
         key_held = in;
     }
+    snd_keys();
     for (i = 0; i < 9; ++i) ktap[i] = 0;
     __asm__ volatile("cli");
     return joy;
@@ -314,11 +317,17 @@ static void pointer(void)
     pointer_hit = 0;
 }
 
+/* Det valgte paa panelet: aendres det, klikker det som paa pc'en. */
+static u8 choice(void)
+{
+    return (u8)(skill | paused << 3 | fast << 4 | fan_mode << 5 | (armed ? 64 : 0));
+}
+
 /* Sigtekorn, scrolling, evner og knapper. Returnerer 1, hvis billedet skal
    tegnes om. */
 static u8 control(u16 held, u16 pressed, u8 frames)
 {
-    u8 redraw = 0, can = 0, i;
+    u8 redraw = 0, can = 0, i, was = choice();
     int target;
     int8_t sx = 0, sy = 0;
 
@@ -378,7 +387,7 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         else if (button == HIT_FAN) fan_mode = (u8)(tribe && !fan_mode);
         else if (button == HIT_NUKE) {
             /* som i originalen skal der to tryk til */
-            if (armed) { sfx = 3; end_level(); }
+            if (armed) end_level();
             else armed = 100;
         } else if (button >= 0) {
         } else if (tribe && (fan_mode || aiming != 0xff)) {
@@ -386,12 +395,12 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         } else if (target >= 0 && can && !pending && !(tribe && aim_lock) && view_take(skill)) {
             core_give((u8)target, skill);
             pending = 1;            /* een evne pr. trin */
-            sfx = 1;
             GAVE(skill);
         } else pointer_hit = 1;     /* gynger, kanoner og kontakter */
     }
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     pointer_held = (u8)((held & IN_FIRE || mouse_held) && cury < 160);
+    if (choice() != was) snd(SND_PANEL);
     armed = (u8)(armed > frames ? armed - frames : 0);
     view_cursor(curx, cury, (u8)(target >= 0));
     return redraw;
@@ -415,6 +424,7 @@ static void play(u16 held, u16 pressed, u8 frames)
 #ifdef AUTOTEST
         ++passes;
 #endif
+        if (snd_frame == 45 && tune == SILENT) music_start(level / 10);     /* som pc'en */
         music_fill();
         ++steps;
         acc -= per;
@@ -508,7 +518,7 @@ int main(void)
             cury = 80;
             turbo(1);
             spr_on = 1;
-            music_start(level / 10);      /* banens stamme (start.c) */
+            /* banens musik (start.c) begynder foerst i trin 45 (play) */
             last = frame_count();
 #ifdef SCRIPT
             script_zero = last;
