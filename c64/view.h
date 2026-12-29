@@ -41,21 +41,27 @@ void view_first(void);
 void view_number(uint8_t col, uint8_t row, uint8_t n, uint8_t digits);
 /* Flytter udsnittet (celler). 1, hvis det flyttede sig. */
 uint8_t view_scroll(int8_t dx, int8_t dy);
+/* Saa punktet paa banen kommer til at staa midt i billedet. */
+uint8_t view_centre(uint16_t x, uint16_t y);
 /* Tegner udsnit og lemminger i det skjulte billede og skifter til det. */
 void view_render(void);
 /* Har gravning eller byggeri aendret banen siden sidste billede? */
 uint8_t view_dirty(void);
 void view_panel(uint8_t skill, uint8_t say);
-/* Sigtekornet: (x, y) er skaermpunkter; over = det peger paa en lemming. */
-void view_cursor(uint16_t x, uint8_t y, uint8_t over);
-/* Lemmingen under skaermpunktet, helst en der kan faa evnen; -1 = ingen.
-   *can saettes til, om den kan. */
-int view_pick(uint16_t x, uint8_t y, uint8_t skill, uint8_t *can);
+/* Billedet, der vises (0-15); irq.s gemmer det med hvert tryk. */
+extern volatile uint8_t view_pic;
+#define LIVE 0xff               /* i stedet for et billede: tilstanden nu */
+/* Sigtekornet (irq.s flytter det): over = det peger paa en lemming. */
+void view_cursor(uint8_t over);
+/* Lemmingen, der var under skaermpunktet paa billedet pic, helst en der kan faa evnen
+   nu; -1 = ingen. *can saettes til, om den kan. */
+int view_pick(uint16_t x, uint8_t y, uint8_t skill, uint8_t *can, uint8_t pic);
 /* Panelets knap under skaermpunktet. */
 int view_button(uint16_t x, uint8_t y);
 uint8_t view_skill(uint8_t slot);
-/* Skaermens oeverste venstre hjoerne i banens punkter. */
-void view_origin(int *x, int *y);
+/* Saetter view_ox og view_oy til billedets oeverste venstre hjoerne i banens punkter. */
+void view_origin(uint8_t pic);
+extern int view_ox, view_oy;
 /* Traekker en evne fra lageret. 0 = der er ikke flere. */
 uint8_t view_take(uint8_t skill);
 void view_off(uint8_t d011, uint8_t d016);

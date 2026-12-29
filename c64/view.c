@@ -14,6 +14,7 @@
 #include "reu.h"
 #include "view.h"
 #include "fx.h"
+#include "start.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -163,10 +164,41 @@ void view_panel(u8 selected, u8 say)
     view_number(30, 20, now[4], 2);
 }
 
-void view_origin(int *x, int *y)
+/* Et klik behandles foerst, naar hovedloekken naar til det, og gaelder det billede, der
+   blev vist, da det blev gjort. Derfor gemmes figurernes steder og udsnittet for de
+   seneste 16 billeder i REU'en. */
+#define SEEN_CAM 0x7f0
+int view_ox, view_oy;
+
+static void seen(u8 cmd, const void *at, u8 pic, u16 off, u16 len)
 {
-    *x = camx * 8;
-    *y = camy * 8;
+    reu_cmd = cmd;
+    reu_c64 = (u16)at;
+    off += 0x8000;          /* REU $5F8000, 2 KB pr. billede */
+    reu_addr[0] = (u8)off;
+    reu_addr[1] = (u8)((off >> 8) + (u8)(pic << 3));
+    reu_addr[2] = 0x5f;
+    reu_len = len;
+    reu_transfer();
+}
+
+static void keep(u8 pic)
+{
+    view_origin(LIVE);
+    seen(STASH, &view_ox, pic, SEEN_CAM, 2);
+    seen(STASH, &view_oy, pic, SEEN_CAM + 2, 2);
+    if (core_state[8]) seen(STASH, lems, pic, 0, (u16)core_state[8] * 16);
+}
+
+void view_origin(u8 pic)
+{
+    if (pic == LIVE) {
+        view_ox = camx * 8;
+        view_oy = camy * 8;
+    } else {
+        seen(FETCH, &view_ox, pic, SEEN_CAM, 2);
+        seen(FETCH, &view_oy, pic, SEEN_CAM + 2, 2);
+    }
 }
 
 uint8_t view_skill(uint8_t slot)
@@ -206,6 +238,11 @@ u8 view_scroll(int8_t dx, int8_t dy)
     camy = y;
     colour_stale = 1;
     return 1;
+}
+
+u8 view_centre(u16 x, u16 y)
+{
+    return view_scroll((int8_t)((x >> 3) - camx - VIEW_COLS / 2), (int8_t)((y >> 3) - camy - VIEW_ROWS / 2));
 }
 
 u8 view_dirty(void)
@@ -289,6 +326,8 @@ void view_render(void)
     }
 #endif
     lemmings();
+    r = (u8)((view_pic + 1) & 15);
+    keep(r);
     while (P8(0xD012) != 251) ;
     if (hidden) {
         P8(0xDD00) = P8(0xDD00) & 0xfc;         /* bank 3 */
@@ -297,6 +336,7 @@ void view_render(void)
         P8(0xDD00) = (P8(0xDD00) & 0xfc) | 1;   /* bank 2 */
         P8(0xD018) = 0x38;
     }
+    view_pic = r;               /* det, klik fra nu af gaelder (irq.s) */
     shown = hidden;
     if (colour_stale) {
         colour_stale = 0;
@@ -306,15 +346,11 @@ void view_render(void)
 }
 
 /* ---------- sigtekornet og lemmingen under det ---------- */
-void view_cursor(u16 x, u8 y, u8 over)
+void view_cursor(u8 over)
 {
-    u16 sx = x + 24 - 11;
     u8 i;
     for (i = 0; i < 2; ++i)
         P8(screen_at[i] + 0x3f8) = (u8)(((cursor_at[i] & 0x3fff) >> 6) + (over ? 1 : 0));
-    P8(0xD000) = (u8)sx;
-    P8(0xD010) = (u8)(sx >> 8);
-    P8(0xD001) = (u8)(y + 50 - 10);
     P8(0xD015) = 1;
 }
 
@@ -340,19 +376,28 @@ static u8 takes(u8 i, const u8 *l, u8 skill)
     return (u8)(state == 0 || state == 0x7b || state == 0x11 || (state >= 0x13 && state < 0x16));
 }
 
-int view_pick(u16 x, u8 y, u8 skill, u8 *can)
+int view_pick(u16 x, u8 y, u8 skill, u8 *can, u8 pic)
 {
-    int lx = camx * 8 + (int)x, ly = camy * 8 + y, best = -1;
+    int lx, ly, best = -1;
     u8 i, best_rank = 0;
     const u8 *l = lems;
     *can = 0;
     if (y >= VIEW_ROWS * 8) return -1;
+    view_origin(pic);
+    lx = view_ox + (int)x;
+    ly = view_oy + y;
     for (i = 0; i < core_state[8]; ++i, l += 16) {
         int dx, dy;
         u8 ok, rank;
+        static u16 at[2];
+        const u16 *was = (const u16 *)l;
         if (l[13]) continue;
-        dx = lx - (int)*(const u16 *)l;
-        dy = ly - (int)*(const u16 *)(l + 2);
+        if (pic != LIVE) {      /* der, hvor den stod paa det billede */
+            seen(FETCH, at, pic, (u16)i * 16, sizeof at);
+            was = at;
+        }
+        dx = lx - (int)was[0];
+        dy = ly - (int)was[1];
         if (dx < -6 || dx > 6 || dy < -13 || dy > 2) continue;
         /* helst en der kan, og blandt dem en gaaende */
         ok = takes(i, l, skill);

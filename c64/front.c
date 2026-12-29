@@ -22,7 +22,7 @@ typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 sfx, mouse_moved, spr_on, cury;
+extern volatile u8 sfx, spr_on, cury, cur_top;
 extern volatile u16 curx;
 
 /* numrene i front.bin, som i c64-front.rs */
@@ -80,7 +80,7 @@ static int res_gold;
 static u8 front_hidden;         /* 0 = tegn i A, 1 = tegn i B */
 static u8 hover;                /* stammen, kortet viser navnet paa */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
-static u8 corners, speed, no_data;
+static u8 corners, no_data;
 uint8_t front_ending;
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
@@ -612,27 +612,14 @@ static int click(u16 x, u8 y)
 int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
 {
     int play = -1;
-    u8 i;
-    /* joystick og taster: langsomt i starten, saa hurtigere */
-    if (held & (IN_UP | IN_DOWN | IN_LEFT | IN_RIGHT)) {
-        for (i = 0; i < frames; ++i) {
-            u8 step;
-            if (speed < 24) ++speed;
-            step = (u8)(1 + speed / 6);
-            if (held & IN_LEFT) curx = curx > step ? curx - step : 0;
-            if (held & IN_RIGHT) curx = curx + step < 319 ? curx + step : 319;
-            if (held & IN_UP) cury = cury > step ? cury - step : 0;
-            if (held & IN_DOWN) cury = cury + step < 199 ? (u8)(cury + step) : 199;
-        }
-    } else speed = 0;
-    mouse_moved = 0;
-    if (screen == S_PREVIEW && cury < 64) cury = 64;
+    cur_top = screen == S_PREVIEW ? 64 : 0;
+    if (cury < cur_top) cury = cur_top;
 
     if (!redraw) {
         /* hoejre museknap (og mellemrum) virker ogsaa som tilbage */
         if ((pressed & (IN_MENU | IN_PAUSE)) && screen != S_MAIN) go(S_MAIN);
         else if ((pressed & IN_AGAIN) && screen == S_RESULT) play = level_no;
-        else if (pressed & IN_FIRE) play = click(curx, cury);
+        else if (pressed & IN_FIRE) play = click(click_x, click_y);
         else if (screen == S_MAP) {
             u8 t = tribe_under(curx, cury);
             if (t != hover) rename_map(t);
@@ -657,6 +644,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
         }
         use_palette(screen == S_MAIN ? 0 : screen == S_MAP ? 1 : 2);
         flip();
+        events_clear();
     }
     if (play >= 0) use_palette(255);    /* banerne er regnet til de normale farver */
     pointer_place();

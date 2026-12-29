@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-/* joystick, mus og taster, som read_input() i main.c giver dem */
+/* Tryk, som main.c giver dem; markoeren flyttes i irq.s */
 #define IN_UP     0x0001
 #define IN_DOWN   0x0002
 #define IN_LEFT   0x0004
@@ -15,6 +15,11 @@
 #define IN_AGAIN  0x0040
 #define IN_MENU   0x0080
 #define IN_FAN    0x0100         /* F: viften (kun i spillet) */
+
+/* main.c: */
+extern uint16_t click_x;        /* der, hvor det seneste tryk blev gjort */
+extern uint8_t click_y;
+void events_clear(void);        /* glem tryk, der hoerer til den gamle skaerm */
 
 /* Saettes, naar kortet vises efter at alle 120 baner er vundet med guld: main.c
    spiller saa slutmelodien. Originalen starter her sin slutsekvens ($1721c),

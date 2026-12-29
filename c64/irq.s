@@ -1,14 +1,21 @@
 ; Raster-afbrydelsen, een gang pr. billede uanset hvor travlt hovedloekken har:
 ; musik (registre fra en ring, som main.c fylder fra REU'en), lydeffekter paa
-; stemme 3, en 1351-mus i port 1, der flytter sigtekornet, og tastaturet.
+; stemme 3 og al styring: mus, joystick og tastatur flytter sigtekornet her, og
+; hvert tryk laegges i en koe med stedet og billedet, det blev gjort paa. Hovedloekken
+; roerer ikke portene, saa intet afhaenger af, hvor laenge en omgang varer.
 
 .global irq_install
 .global sfx, mring, mhead, mtail
-.global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on
-.global ktap
+.global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on, buttons
+.global ev_head, ev_tail, ev_kind, ev_xlo, ev_line, ev_pic, view_pic, push, kdown, joy_more, cur_top
 
 .section .zp.bss,"aw",@nobits
 mptr:	.zero 2
+
+; Lige under billedet: spriten flyttes ikke, mens den tegnes, og view.c har skiftet
+; skaerm paa linje 251
+.global IRQ_LINE
+IRQ_LINE = 253
 
 .section .bss.irq,"aw",@nobits
 sfx:	.zero 1
@@ -16,16 +23,42 @@ mhead:	.zero 1			; naeste plads, main.c skriver (0-63)
 mtail:	.zero 1			; naeste billede, der spilles
 curx:	.zero 2
 cury:	.zero 1
-mouse_live: .zero 1		; musen maa flytte sigtekornet
-mouse_moved: .zero 1
-mouse_click: .zero 1		; bit 4: venstre trykket, bit 0: hoejre
-spr_on:	.zero 1
+mouse_live: .zero 1		; sigtekornet maa flyttes
+mouse_moved: .zero 1		; musen flyttede det sidst (ikke joystick eller taster)
+mouse_click: .zero 1		; proeverne: bit 4: et tryk paa fire, bit 0: paa hoejre knap
+spr_on:	.zero 1			; spriten foelger med; bit 7: under spillet
+view_pic: .zero 1		; billedet, der vises (0-15, view.c)
+push:	.zero 2			; billeder ved kanten, med fortegn, vandret og lodret (hoejst 16)
+cur_top: .zero 1		; saa hoejt oppe maa sigtekornet staa (forhaandsvisningen: 64)
+joy_more: .zero 1		; script-udgavens joystick
+; tryk, der ikke er behandlet: handlingen (keymap), stedet, billedet (bit 7: x > 255)
+EV = 16
+ev_head: .zero 1
+ev_tail: .zero 1
+ev_kind: .zero EV
+ev_xlo:	.zero EV
+ev_line: .zero EV
+ev_pic:	.zero EV
+
+port:	.zero 1			; porten paa SID'ens POT-indgange: $40 er 1, $80 er 2
+mport:	.zero 1			; porten med en mus, 0 = ingen fundet
 pot_x:	.zero 1
 pot_y:	.zero 1
+new_x:	.zero 1
+new_y:	.zero 1
 delta:	.zero 1
-buttons: .zero 1
-ktap:	.zero 9			; taster nede siden sidst, en byte pr. linje paa $DC01;
-				; byte 8: ikke 0, naar der er scannet siden sidst
+buttons: .zero 1		; bit 4: fire eller venstre nede, bit 0: hoejre
+before:	.zero 1			; og billedet foer
+dirs:	.zero 1			; joystick og cursortaster: 1 op, 2 ned, 4 venstre, 8 hoejre
+speed:	.zero 1
+step:	.zero 1
+base:	.zero 1			; kolonner, joystick 2 (eller en knap) holder lave
+mask:	.zero 1
+shift:	.zero 1			; $c0, naar SHIFT er nede
+kany:	.zero 1			; en tast er eller var nede
+kdown:	.zero 8			; tasterne, en byte pr. linje paa $DC01
+kold:	.zero 8			; billedet foer
+know:	.zero 8
 mframe:	.zero 16		; billedet, der spilles
 fxtime:	.zero 1
 fxhi:	.zero 1
@@ -71,7 +104,8 @@ irq_install:
 	sta $dc02
 	lda #$40
 	sta $dc00
-	lda #120		; langt fra linje 251, hvor view.c skifter skaerm
+	sta port
+	lda #IRQ_LINE
 	sta $d012
 	lda $d011
 	and #$7f
@@ -96,10 +130,11 @@ irq_kernal:			; KERNAL har allerede gemt A, X og Y
 	cld
 	lda #$01
 	sta $d019
+	lda #IRQ_LINE		; introen saetter sin egen
+	sta $d012
 	jsr music
 	jsr effect
-	jsr mouse
-	jsr keys
+	jsr input
 	pla
 	tay
 	pla
@@ -209,78 +244,317 @@ effect: ldx sfx
 	sta $d412
 8:	rts
 
-mouse:	lda #0			; knapperne laeses med port A som indgange, ellers
-	sta $dc02		; ses mellemrum som venstre knap og 1 som hoejre
-	lda $dc01		; et nyt tryk huskes
-	ldy #$c0
-	sty $dc02
+; ---------- styring ----------
+; SID'en maaler POT i perioder paa 512 cyklusser, og de to linjer i $DC00, der vaelger
+; porten, bruges ogsaa til tasterne. Derfor laeses POT foerst: linjerne har staaet stille
+; siden sidste afbrydelse, uanset turbo.
+input:	lda $d419
+	sta new_x
+	ldy $d41a
+	sty new_y
+	cmp #$ff
+	bne 1f
+	cpy #$ff
+	bne 1f
+	lda port		; ingen mus: proev den anden port til naeste gang
+	eor #$c0
+	sta port
+	lda #0
+	sta mport
+	beq 2f
+1:	lda mport
+	bne 2f
+	lda port		; en ny mus: den staar, hvor den staar
+	sta mport
+	lda new_x
+	sta pot_x
+	sty pot_y
+
+	; alt er indgange, ellers ses mellemrum som venstre knap og 1 som hoejre
+2:	lda #0
+	sta $dc02
+	sta $dc03
+	sta $dc01		; linjerne vaelges i $dc03 og er ellers aabne, saa et
+				; joystick i port 1 ikke kortsluttes af scanningen
+	jsr columns
+	sta base
+3:	lda $dc01
+	cmp $dc01
+	bne 3b
 	eor #$ff
-	and #$11
+	and #$1f
+	tax			; X = port 1
+	lda base
+	and #$1f
+	ora joy_more
+	tay			; Y = port 2
+	lda mport
+	bmi 4f
+	bne 5f
+	tya			; to joystick; holder det ene en linje, kan en tast ligne
+	bne 6f			; det andet
+	txa
+6:	tay
+	lda #0
+	beq 7f
+4:	stx mask		; musen er i port 2: byt om
+	tya
 	tax
-	eor buttons
-	stx buttons
-	and buttons
+	ldy mask
+5:	txa			; X = musen, Y = joysticket
+	and #$11
+	beq 7f
+	ldy #0			; som ovenfor
+7:	sta mask
+	tya
+	and #$0f
+	sta dirs
+	tya
+	and #$10
+	ora mask
+	tax
+	; en knap skal ses oppe to gange, foer den kan trykkes igen (prel)
+	lda buttons
+	ora before
+	eor #$ff
+	sta mask
+	lda buttons
+	sta before
+	txa
+	sta buttons
+	and mask
 	ora mouse_click
-	sta mouse_click
-	lda $d419
+	ldx #0
+	stx mouse_click
+	lsr
+	bcc 1f
+	ldy #RIGHT
+	jsr event
+1:	and #$10 >> 1
+	beq 2f
+	ldy #FIRE
+	jsr event
+2:
+
+; ---------- tastaturet ----------
+	lda #$ff		; alle linjer paa een gang: er der noget?
+	sta $dc03
+	jsr columns
+	eor base
+	ora kany
+	bne 1f
+	jmp nokeys
+1:	lda #$80
+	sta mask
+	ldx #7
+1:	lda mask
+	sta $dc03
+	jsr columns
+	sta know,x		; kolonner, der er lave i forvejen, siger intet: saa
+	lda base		; gaelder det, der blev set sidst
+	and kdown,x
+	sta delta
+	lda base
+	eor #$ff
+	and know,x
+	ora delta
+	sta know,x
+	lsr mask
+	dex
+	bpl 1b
+	lda know+7		; SHIFT
+	and #$02
+	sta shift
+	lda know+4
+	and #$40
+	ora shift
+	beq 2f
+	lda #$c0
+2:	sta shift
+	lsr			; cursortasterne: bit 0 i linje 2 og 7
+	sta mask
+	lda know+7
+	lsr
+	bcc 4f
+	lda #1			; SHIFT: op
+	bit mask
+	bvs 3f
+	asl
+3:	ora dirs
+	sta dirs
+4:	lda know+2
+	lsr
+	bcc 6f
+	lda #4			; venstre
+	bit mask
+	bvs 5f
+	asl
+5:	ora dirs
+	sta dirs
+6:	ldx #7
+	lda #0
+	sta kany
+7:	lda kdown,x		; nye tryk
+	ora kold,x
+	eor #$ff
+	and know,x
+	sta mask
+	lda kdown,x
+	sta kold,x
+	ora know,x
+	ora kany
+	sta kany
+	lda know,x
+	sta kdown,x
+	lda mask
+	beq 9f
+	stx delta
+	txa
+	asl
+	asl
+	asl
+	tax
+8:	lsr mask
+	bcc 2f
+	lda keymap,x
+	beq 2f
+	bpl 3f
+	and #$7f		; en F-tast: med SHIFT den naeste evne
+	bit shift
+	bpl 3f
+	clc
+	adc #1
+3:	tay
+	txa
+	pha
+	jsr event
+	pla
+	tax
+2:	inx
+	lda mask
+	bne 8b
+	ldx delta
+9:	dex
+	bpl 7b
+nokeys:	lda #0
+	sta $dc03
+	lda port		; POT-indgangene tilbage
+	sta $dc00
+	lda #$c0
+	sta $dc02
+
+; ---------- sigtekornet ----------
+	lda mouse_live
+	bne 1f
+	jmp place
+1:	lda dirs		; langsomt i starten, saa hurtigere
+	beq 8f
+	ldy #0
+	sty mouse_moved
+	ldy speed
+	cpy #32
+	bcs 2f
+	inc speed
+2:	tya
+	lsr
+	lsr
+	lsr
+	clc
+	adc #1
+	sta step
+	lda dirs
+	lsr
+	bcc 3f
+	pha
+	jsr minus
+	jsr go_y
+	pla
+3:	lsr
+	bcc 4f
+	pha
+	lda step
+	jsr go_y
+	pla
+4:	lsr
+	bcc 5f
+	pha
+	jsr minus
+	jsr go_x
+	pla
+5:	lsr
+	bcc 6f
+	lda step
+	jsr go_x
+	jmp 6f
+8:	sta speed
+
+6:	lda mport
+	beq 7f
+	lda new_x
 	ldy #0
 	jsr moved
-	beq 2f
-	jsr live
-	beq 2f
-	ldx #0
+	beq 1f
+	sta mouse_moved
 	lda delta
-	bpl 1f
-	dex
-1:	clc
-	adc curx
-	sta curx
-	txa
-	adc curx+1
-	sta curx+1
-	bpl 3f
-	lda #0			; til venstre for skaermen
-	sta curx
-	sta curx+1
-3:	lda curx+1
-	beq 2f
-	lda curx
-	cmp #64			; 319 er yderst
-	bcc 2f
-	lda #63
-	sta curx
-2:	lda $d41a
+	jsr go_x
+1:	lda new_y
 	ldy #1
 	jsr moved
 	beq 7f
-	jsr live
-	beq 7f
-	lda delta		; POT Y vokser opad
-	bmi 4f
-	lda cury
-	sec
-	sbc delta
-	bcs 6f
+	sta mouse_moved
+	sec			; POT Y vokser opad
 	lda #0
-	beq 6f
-4:	lda cury
-	sec
-	sbc delta		; minus et negativt tal
-	bcs 5f			; laan betyder her: under 256
-	cmp #200
-	bcc 6f
-5:	lda #199
-6:	sta cury
-7:	lda spr_on
+	sbc delta
+	jsr go_y
+
+	; billeder ved kanten; main.c scroller saa langt, som tiden svarer til
+7:	lda curx+1
+	bne 1f
+	lda curx
+	bne 2f
+	lda #4
+	ldx #0
+	ldy #$ff
+	jsr edge
+	jmp 2f
+1:	lda curx
+	cmp #63
+	bne 2f
+	lda #8
+	ldx #0
+	ldy #1
+	jsr edge
+2:	ldx #1
+	lda cury
+	bne 3f
+	lda #1
+	ldy #$ff
+	jsr edge
+3:	cmp #199
+	bne place
+	lda #2
+	ldy #1
+	jsr edge
+
+place:	lda spr_on
 	beq 9f
-	lda curx		; som view_cursor i view.c
+	bpl 1f
+	ldx #1			; hvidt; gult, saa laenge et tryk venter
+	lda ev_head
+	cmp ev_tail
+	beq 2f
+	ldx #7
+2:	stx $d027
+1:	lda curx		; midten er punkt (11, 10)
 	clc
 	adc #13
 	sta $d000
 	sta $d002		; menuernes haand er to sprites
 	lda curx+1
 	adc #0
-	sta $d010
+	beq 3f
+	lda #3
+3:	sta $d010
 	lda cury
 	clc
 	adc #40
@@ -288,45 +562,102 @@ mouse:	lda #0			; knapperne laeses med port A som indgange, ellers
 	sta $d003
 9:	rts
 
-; Hovedloekken kan vaere over et halvt sekund om en omgang ved 1 MHz, saa korte
-; tryk samles op her. Med museknap eller joystick nede scannes der ikke: de deler
-; linjer med tastaturet.
-keys:	sec			; bit 7: scannet (en taeller ville loebe rundt)
-	ror ktap+8
-	lda buttons		; mouse har lige laest dem
-	bne 9f
-	sta $dc02		; A = 0: port A er indgange
-	lda #$ff
-	sta $dc01
-	lda $dc00
-	ora #$e0
-	cmp #$ff
-	bne 8f
-	lda #$7f
-	sta delta		; linjen, der vaelges (moved er faerdig med den)
-	ldx #7
-1:	lda delta
-	sta $dc01
-	lda $dc00
+; de lave kolonner paa $DC00, naar de har lagt sig. Et par laesninger foerst: med turbo
+; er det dem, der giver linjerne tid.
+columns:
+	bit $dc00
+	bit $dc00
+1:	lda $dc00
+	cmp $dc00
+	bne 1b
 	eor #$ff
-	ora ktap,x
-	sta ktap,x
-	sec
-	ror delta
-	dex
-	bpl 1b
-	lda #$ff
-	sta $dc01
-8:	lda #$c0		; POT-indgangene tilbage til port 1
-	sta $dc02
-	lda #$40
-	sta $dc00
-9:	rts
+	rts
 
-live:	lda mouse_live
+; Y = handlingen: i koeen med stedet, som det ses paa skaermen, og billedet. Bevarer A.
+event:	pha
+	ldx ev_head
+	tya
+	sta ev_kind,x
+	lda curx
+	sta ev_xlo,x
+	lda cury
+	sta ev_line,x
+	lda curx+1
+	lsr
+	lda #0
+	ror
+	ora view_pic
+	sta ev_pic,x
+	inx
+	txa
+	and #EV-1
+	cmp ev_tail
+	beq 1f			; fuld: det nye glemmes
+	sta ev_head
+1:	pla
+	rts
+
+minus:	sec
+	lda #0
+	sbc step
+	rts
+
+; A = punkter med fortegn
+go_x:	ldy #0
+	tax
+	bpl 1f
+	dey
+1:	clc
+	adc curx
+	sta curx
+	tya
+	adc curx+1
+	sta curx+1
+	bpl 2f
+	lda #0
+	sta curx
+	sta curx+1
+2:	beq 3f
+	lda curx
+	cmp #64			; 319 er yderst
+	bcc 3f
+	lda #63
+	sta curx
+3:	rts
+
+go_y:	tax
+	clc
+	adc cury
+	cpx #$80
+	bcs 1f
+	cmp #200		; ned
+	bcc 2f
+	lda #199
+	bcs 2f
+1:	cmp #200		; op: uden mente gik det under 0
+	bcc 2f
+	lda #0
+2:	cmp cur_top
+	bcs 3f
+	lda cur_top
+3:	sta cury
+	rts
+
+; A = retningens bit, X = akse, Y = 1 eller -1. Med joystick og taster skal der trykkes
+; mod kanten; musen skal bare blive der. Giver A = cury.
+edge:	and dirs
+	ora mouse_moved
 	beq 1f
-	sta mouse_moved
-1:	rts
+	tya
+	clc
+	adc push,x
+	cmp #17
+	beq 1f
+	cmp #$ef
+	beq 1f
+	sta push,x
+1:	lda cury
+	rts
 
 ; A: POT-vaerdien, Y: akse. Halve skridt modulo 64; returnerer Z=1, naar
 ; musen ikke har flyttet sig, ellers afstanden i `delta`.
@@ -353,6 +684,30 @@ moved:	tax
 	rts
 
 .section .rodata.irq,"a",@progbits
+; handlingerne: 1-8 vaelger evnen; resten er de samme tal som i main.c. Bit 7: en F-tast
+FIRE = 9
+RIGHT = 10
+PAUSE = 11
+FAN = 12
+AGAIN = 13
+ESCAPE = 14
+MENU = 15
+FAST = 16
+CENTRE = 17
+MUSIC = 18
+LOCK = 19
+LEAVE = 20
+NEXT = 21
+PREV = 22
+; en linje pr. bit i $DC01, otte kolonner fra bit 0 i $DC00
+keymap:	.byte LEAVE, 3, 5, 7, 0, NEXT, 0, 1		; DEL 3 5 7 9 + pund 1
+	.byte FIRE, 2, AGAIN, 0, 0, PAUSE, 0, ESCAPE	; RETURN W R Y I P * pil
+	.byte 0, 5, 6, 0, 0, LOCK, 0, 0			; hoejre A D G J L ; CTRL
+	.byte $87, 4, 6, 8, 0, PREV, 0, 2		; F7 4 6 8 0 - HOME 2
+	.byte $81, 7, CENTRE, 0, MENU, 0, 0, PAUSE	; F1 Z C B M . SHIFT mellemrum
+	.byte $83, 0, FAN, 0, 0, 0, 0, 0		; F3 S F H K : = C=
+	.byte $85, 3, FAST, 0, 0, 0, 0, 1		; F5 E T U O @ pil-op Q
+	.byte 0, 0, 8, 0, MUSIC, 0, 0, MENU		; ned SHIFT X V N , / STOP
 ; evne, hjemme, fald, vundet
 fxlen:	.byte 6, 14, 18, 40
 fxfreq:	.byte $20, $28, $18, $20
