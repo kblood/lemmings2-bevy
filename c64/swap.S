@@ -1,16 +1,9 @@
-; Kode, der ikke er i RAM hele tiden (link.ld, STAMMER.md "RAM"). Stykkerne ligger i
-; prg'en og gemmes i REU'en ved start, foer bss nulstilles; rutinerne her henter det,
-; der skal bruges. De forbliver selv i programmet.
+; Kode, der ikke er i RAM hele tiden (link.ld, STAMMER.md "RAM"). Stykkerne ligger pakket
+; efter programmet i prg'en (prg.py) og pakkes ud i REU'en ved start, foer bss nulstilles;
+; rutinerne her henter det, der skal bruges. De forbliver selv i programmet.
 .include "layout.inc"
 
-.equ BANK, 0x5e			; alle stykkerne ligger i denne REU-bank
-.equ REU_KERN,  0x0000
-.equ REU_FRONT, 0x8000
-.equ REU_LOAD,  0xc000
-.equ REU_HIGH,  0xd000
-.equ REU_FX,    0x5000		; hoejst 10 KB
-.equ REU_MSG,   0xe000		; hoejst 8 KB
-.equ REU_START, 0x3000		; efter kernen: hoejst 8 KB
+.equ BANK, 0x5e			; alle stykkerne ligger i denne REU-bank; pladserne staar i link.ld
 
 .global swap_front, swap_kernel, loader_in, start_in, message_in, fx_draw
 
@@ -23,42 +16,6 @@
 once:
 	lda #0
 	sta 0xDF0A		; begge adresser taeller op (reu.s roerer den ikke)
-#ifdef AUTOTEST
-	; autoplay koerer uden menuer og med kun 512 KB REU: intet at gemme, og
-	; startstykket skal bare paa plads
-	lda #1
-	sta reu_len
-	lda #0
-	sta reu_len+1
-	lda #<swap_probe
-	sta reu_c64
-	lda #>swap_probe
-	sta reu_c64+1
-	lda #0x40
-	sta reu_addr
-	lda #0xf0
-	sta reu_addr+1
-	lda #7
-	sta reu_addr+2
-	lda #0x91
-	sta reu_cmd
-	jsr reu_transfer
-	lda swap_probe
-	cmp #1
-	bne 3f
-	ldy #0
-	ldx #>__start_size+255
-1:	lda __start_load,y
-2:	sta 0xa000,y
-	iny
-	bne 1b
-	inc 1b+2
-	inc 2b+2
-	dex
-	bne 1b
-	rts
-3:
-#endif
 retry:	jsr reu_size
 	cpx #SIZES
 	bne no_reu
@@ -67,30 +24,21 @@ retry:	jsr reu_size
 	and #$f8
 	ora #$36
 	sta $01
-	ldy #0
-save:	sty saved
-	ldx saves,y		; stykkets post, og hvor det ligger i prg'en
-	bmi 1f
-	lda saves+1,y
-	pha
-	lda saves+2,y
-	pha
-	jsr piece
+	lda #<__packed
+	sta __rc2
+	lda #>__packed
+	sta __rc3
+	lda #0
+	sta boot_upk_dst
+	sta boot_upk_dst+1
+	lda #BANK
+	sta boot_upk_dst+2
+	jsr boot_unpack
 	pla
-	sta reu_c64+1
-	pla
-	sta reu_c64
-	lda #0x90
-	sta reu_cmd
-	jsr reu_transfer
-	lda saved
-	clc
-	adc #3
-	tay
-	bne save
-1:	pla
 	sta $01
-	rts
+	; programmet begynder med kernen paa plads
+	ldx #P_KERN
+	jmp fetch
 
 ; skriver, hvad der blev fundet, og hvad der skal til; en tast proever igen
 no_reu:	txa
@@ -193,25 +141,8 @@ sizes:	.ascii "    ENON"
 	.ascii "    BM 2"
 	.ascii "    BM 4"
 	.ascii "    BM 8"
-saved:	.byte 0
 expect:	.byte 0
 swap_probe: .byte 0
-saves:
-	.byte P_KERN
-	.word KERN
-	.byte P_FRONT
-	.word __front_load
-	.byte P_LOAD
-	.word __load_load
-	.byte P_HIGH
-	.word __high_load
-	.byte P_FX
-	.word __fx_load
-	.byte P_START
-	.word __start_load
-	.byte P_MSG
-	.word __msg_load
-	.byte 0xff
 ; PETSCII: store bogstaver, som de staar
 text:	.byte 147
 	.ascii "LEMMINGS 2 NEEDS A RAM EXPANSION (REU)"
@@ -238,30 +169,30 @@ found:	.ascii "        "
 
 ; ---------- stykkerne ----------
 .section .text.swap,"ax",@progbits
-; adresse i C64'en, REU-side, laengde
+; adresse i C64'en, i REU'en og laengde
 .macro entry c64, reu, len
 	.word \c64
-	.byte >(\reu)
+	.word \reu
 	.word \len
 .endm
 pieces:
 .equ P_KERN, 0
 	entry KERN, REU_KERN, __kern_size
-.equ P_FRONT, 5			; med menuernes variable
+.equ P_FRONT, 6			; med menuernes variable
 	entry KERN, REU_FRONT, __front_size
-.equ P_LOAD, 10
+.equ P_LOAD, 12
 	entry 0x9000, REU_LOAD, __load_size
-.equ P_HIGH, 15
+.equ P_HIGH, 18
 	entry __high_at, REU_HIGH, __high_size
-.equ P_FX, 20
+.equ P_FX, 24
 	entry KERN, REU_FX, __fx_size
-.equ P_FXSTATE, 25
+.equ P_FXSTATE, 30
 	entry KERN, REU_FX, __fx_state
-.equ P_UNFX, 30			; kernen, hvor effekterne laa
+.equ P_UNFX, 36			; kernen, hvor effekterne laa
 	entry KERN, REU_KERN, __fx_size
-.equ P_START, 35
+.equ P_START, 42
 	entry 0xa000, REU_START, __start_size
-.equ P_MSG, 40
+.equ P_MSG, 48
 	entry 0xe000, REU_MSG, __msg_size
 
 ; X = stykket: saetter overfoerslen op
@@ -270,15 +201,15 @@ piece:	lda pieces,x
 	lda pieces+1,x
 	sta reu_c64+1
 	lda pieces+2,x
-	sta reu_addr+1
-	lda pieces+3,x
-	sta reu_len
-	lda pieces+4,x
-	sta reu_len+1
-	lda #0
 	sta reu_addr
+	lda pieces+3,x
+	sta reu_addr+1
 	lda #BANK
 	sta reu_addr+2
+	lda pieces+4,x
+	sta reu_len
+	lda pieces+5,x
+	sta reu_len+1
 	rts
 
 ; indlaeseren (load.c, uci.c) paa $9000 og $C480: hent den, foer den kaldes.

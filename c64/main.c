@@ -483,6 +483,7 @@ int main(void)
     /* test/autplay.sh: spil banen i REU'en uden billede, saa hurtigt det gaar */
     reu(FETCH, &core_fast, 0x7f040ul, 1);
     if (core_fast == 1) {
+        start_in();
         boot_first();
         P8(0xD011) &= 0xEF;
         state = S_PLAY;

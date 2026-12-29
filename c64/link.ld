@@ -20,8 +20,8 @@
    (build/ovl/ovl.ld, gives foer dette), og ovl.py tager dem ud af .elf-filen. */
 /* Kernen (asm/core, walk, terrain, tribe, flight) og menuerne (front.c) koerer
    aldrig samtidig. De deler omraadet fra KERN til $8800; swap.S gemmer begge i
-   REU'en ved start og skifter mellem dem. prg'en har kernen paa plads og
-   menuerne lige efter (kopieres vaek, foer bss nulstilles). */
+   REU'en ved start og skifter mellem dem. De
+   ligger pakket efter programmet i prg'en (prg.py) og pakkes ud i REU'en, foer bss nulstilles. */
 KERN = 0x5000;
 OVL3 = 0x7800;                  /* som i ovl.py og asm/tribe.inc */
 
@@ -39,7 +39,7 @@ MEMORY {
     load2   (rx) : ORIGIN = 0xC480, LENGTH = 0x0B80
     start   (rw) : ORIGIN = 0xA000, LENGTH = 0x1900   /* startstykket: bitmap A over panelet */
     msg     (rw) : ORIGIN = 0xE000, LENGTH = 0x1000   /* beskeden, naar noget er galt: bitmap B */
-    image   (r)  : ORIGIN = KERN, LENGTH = 0xD000 - KERN   /* det, prg'en har fra KERN */
+    image   (r)  : ORIGIN = KERN, LENGTH = 0xD000 - KERN   /* proeverne har kernen her i prg'en */
     gap     (rw) : ORIGIN = 0x8880, LENGTH = 0x0380
     underio (rw) : ORIGIN = 0xD000, LENGTH = 0x1000
 }
@@ -81,7 +81,7 @@ ASSERT(SIZEOF(.kern) <= OVL3 - KERN && SIZEOF(.fxov) <= OVL3 - KERN, "kernen ell
    og irq.s, der kun koerer da). Det ligger i bitmap A, over panelet, mens skaermen er
    sort. Proeverne har ingen swap.S: der ligger det paa plads i prg'en. */
 SECTIONS {
-    .startov 0xA000 : AT(DEFINED(swap_front) ? __hole + SIZEOF(.once) : 0xA000) {
+    .startov 0xA000 : AT(DEFINED(swap_front) ? 0x20000 : 0xA000) {
         *(.text.start.* .rodata.start.*)
         *start.o(.text .text.* .rodata .rodata.* .data .data.* .bss .bss.* .noinit .noinit.*)
         *start_intro.o(.text .text.* .rodata .rodata.* .data .data.* .bss .bss.* .noinit .noinit.*)
@@ -90,43 +90,35 @@ SECTIONS {
 /* Indlaeseren koerer kun uden for banetrinene; swap.S gemmer den i REU'en ved
    start og henter den, foer den bruges. */
 SECTIONS {
-    .loadov 0x9000 : AT(__load_low ? LOADADDR(.startov) + SIZEOF(.startov) + (__msg_low ? SIZEOF(.msgov) : 0)
-            : LOADADDR(.highov) + SIZEOF(.highov) + (__msg_low ? 0 : SIZEOF(.msgov))) {
+    .loadov 0x9000 : AT(0x30000) {
         *load.o(.text .text.load* .text.pak* .text.borrow .text.give_back
                 .text.fetch .text.hex .text.pressed .text.read_save .text.write_save .text.dma .text.slow .rodata .rodata.* .noinit .noinit.*)
     } > load1
-    .highov 0xC480 : AT(LOADADDR(.fxov) + SIZEOF(.fxov)) {
+    .highov 0xC480 : AT(0x40000) {
         *load.o(.text.*) *unpack.o(.text.*) *kio.o(.text.*) *uci.o(.text .text.* .rodata .rodata.* .noinit .noinit.*)
     } > load2
     /* besked.c med sine variable; koeres med $01 = $35 */
-    .msgov 0xE000 : AT(__msg_low ? LOADADDR(.startov) + SIZEOF(.startov) : LOADADDR(.highov) + SIZEOF(.highov)) {
+    .msgov 0xE000 : AT(0x50000) {
         *besked.o(.text .text.* .rodata .rodata.* .data .data.* .bss .bss.* .noinit .noinit.*)
     } > msg
 }
-/* Hullet: bss og stakken er tomme ved start. Dér ligger, i prg'en, koden, der koerer
-   een gang, foer bss nulstilles (swap.S: once), startstykket, og indlaeserens 1. del,
-   eller beskeden, hvis der er plads; ellers ligger de efter menuerne og effekterne. */
-__room = KERN - SIZEOF(.once) - SIZEOF(.startov) - ADDR(.data) - SIZEOF(.data);
-__load_low = __room >= SIZEOF(.loadov);
-__msg_low = __room - (__load_low ? SIZEOF(.loadov) : 0) >= SIZEOF(.msgov);
-__hole = KERN - SIZEOF(.once) - SIZEOF(.startov) - (__load_low ? SIZEOF(.loadov) : 0) - (__msg_low ? SIZEOF(.msgov) : 0);
-ASSERT(!DEFINED(swap_front) || __hole >= ADDR(.data) + SIZEOF(.data), "prg'en er fuld: startstykket kan ikke vaere, hvor bss og stakken er bagefter");
-/* uden for image falder stykkerne tavst ud af prg'en */
-ASSERT(LOADADDR(.highov) + SIZEOF(.highov) + (__msg_low ? 0 : SIZEOF(.msgov)) + (__load_low ? 0 : SIZEOF(.loadov)) <= 0xD000, "prg'en er fuld: den naar op i I/O");
-__start_load = LOADADDR(.startov);
 __start_size = SIZEOF(.startov);
-__load_load = LOADADDR(.loadov);
 __load_size = SIZEOF(.loadov);
-__msg_load = LOADADDR(.msgov);
 __msg_size = SIZEOF(.msgov);
 __high_at = ADDR(.highov);
-__high_load = LOADADDR(.highov);
 __high_size = SIZEOF(.highov);
 
+/* stykkernes pladser i REU-bank $5E (swap.S, prg.py) */
+REU_KERN = 0x0000;
+REU_START = 0x3000;             /* efter kernen: hoejst 8 KB */
+REU_FX = 0x5000;                /* hoejst 10 KB */
+REU_FRONT = 0x8000;
+REU_LOAD = 0xC000;
+REU_HIGH = 0xD000;
+REU_MSG = 0xE000;               /* hoejst 8 KB */
+
 __kern_size = SIZEOF(.kern);
-__front_load = LOADADDR(.frontov);
 __front_size = SIZEOF(.frontov);
-__fx_load = LOADADDR(.fxov);
 __fx_size = SIZEOF(.fxov);
 __fx_state = __fx_state_end - ADDR(.fxov) + 1;
 
@@ -134,9 +126,12 @@ INCLUDE commodore.ld
 
 /* efter commodore.ld: ellers regnes .basic_header og .text herfra */
 SECTIONS {
-    .once __hole : AT(__hole) { KEEP(*(BOOT)) }
+    /* koerer een gang, foer bss nulstilles: ligger efter .data, og derefter kommer de pakkede
+       stykker. bss og stakken er samme sted bagefter. */
+    .once (ADDR(.data) + SIZEOF(.data)) : AT(ADDR(.data) + SIZEOF(.data)) { KEEP(*(BOOT)) }
 }
 
+__packed = ADDR(.once) + SIZEOF(.once);
 INPUT(unmap-basic.o)
 
 __stack = KERN;

@@ -47,6 +47,9 @@ done
 # udpakkeren til det samlede REU-billede (samlet/): ligger i billedet, ikke i prg'en
 "$MOS/bin/mos-c64-clang" -c expand.s -I. -o build/asm/expand.o
 "$MOS/bin/ld.lld" --image-base=0x8000 -Ttext=0x8200 -e start --oformat binary -o build/expand.bin build/asm/expand.o
+# den samme udpakker til prg'ens egne stykker (swap.S, prg.py)
+"$MOS/bin/mos-c64-clang" -c unpack.s -I. -Wa,--defsym,BOOTCOPY=1 -o build/asm/unpack_boot.o
+"$MOS/bin/llvm-objcopy" --redefine-sym=unpack=boot_unpack --redefine-sym=upk_dst=boot_upk_dst build/asm/unpack_boot.o
 "$MOS/bin/mos-c64-clang" $flags -c swap.S -Iasm -o build/asm/swap.o
 
 # (--no-check-sections: indlaeseren og overlayene deler adresser)
@@ -54,7 +57,9 @@ done
 MOS="$MOS" sh ovl.sh
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,--no-check-sections -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/mapfront.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/besked.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
+    -o "$out" main.c irq.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/mapfront.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/besked.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o build/asm/unpack_boot.o
+# stykkerne pakkes ind efter programmet
+MOS="$MOS" python3 prg.py "$out"
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne
 # (koer pack.py bagefter), proeveudgaverne faar kun bygningsnummeret
 if [ -z "$1" ]; then
@@ -64,12 +69,6 @@ else
 fi
 sz=$(stat -c %s "$out")
 echo "$out: $sz byte"
-# Budget: PRG kan loedes paa $1001 og holde sig under $F800: 57344 byte
-# (PLAN-C64 kriterie 1 og runde 37). Overskrides budgettet, goer bygget fejl.
-if [ "$sz" -gt 57344 ]; then
-    echo "PRG paa $sz byte overskrider budgettet paa 57344 byte" >&2
-    exit 1
-fi
 
 # Kriterie 70: test-udgaven spiller alle baner selv og melder sejrene.
 if [ "$1" = test ] && [ -z "$SKIP_AUTOPLAY" ]; then

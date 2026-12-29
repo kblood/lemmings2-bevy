@@ -4,10 +4,15 @@
 ;
 ; unpack(src): src = stumperne (efter filens hoved), upk_dst = 24-bit
 ; REU-adresse.
+; Oversaettes to gange (build.sh): til indlaeseren (load.c), og med BOOTCOPY til swap.S, som
+; pakker prg'ens egne stykker ud, foer bss nulstilles (boot_unpack, boot_upk_dst).
 .global unpack, upk_dst
 
-.equ COPY, 0x0700		; en side til gentagelser: kernens raekketabeller, som
-				; foerst fyldes igen ved banestart
+.ifdef BOOTCOPY
+.equ COPY, 0xcf00		; en side til gentagelser: lige efter det, prg'en kan fylde
+.else
+.equ COPY, 0x0700		; kernens raekketabeller, som foerst fyldes igen ved banestart
+.endif
 .equ REU_CMD,  0xdf01
 .equ REU_C64,  0xdf02
 .equ REU_REU,  0xdf04
@@ -17,14 +22,20 @@
 .include "imag.inc"
 .equ upk_src, __rc2		; argumentet
 
+.ifdef BOOTCOPY
+.section BOOT,"ax",@progbits
+.else
 .section .bss.unpack,"aw",@nobits
+.endif
 upk_dst: .zero 3
 from:    .zero 3
 off:     .zero 2
 len:     .zero 2
 piece:   .zero 2
 
+.ifndef BOOTCOPY
 .section .text.unpack,"ax",@progbits
+.endif
 unpack:
 	lda #0
 	sta REU_CTRL
