@@ -76,7 +76,7 @@ Kanten blinker sort/grå under hentning. Introens hentning kan springes over med
 mellemrum.
 
 I pakken har alt fast plads. Det nyeste ligger sidst, så ældre pladser ikke flytter sig: figurbillederne
-på `0x4960000` og øvebanerne på `0x4A00000` (512 KB hver).
+på `0x5100000` og øvebanerne på `0x5180000` (512 KB hver). Hullet før dem er plads til mere musik.
 
 ### Fremgangen
 

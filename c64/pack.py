@@ -52,7 +52,7 @@ TUNES = [a + i * SLOT for a, n in ((0xB00000, 5), (0xB80000, 5), (0x500000, 2)) 
 # pakkens faste pladser (load.c)
 PAK_MUSIC, PAK_INTRO, PAK_TUNES = LEVELS * LEVEL, 0x4040000, 0x4840000
 # oevebanerne (120-123) og deres figurbilleder ligger sidst: de andre pladser er uaendrede
-PRACTICE, PAK_OEVE, PAK_PRACTICE = 4, 0x4960000, 0x4A00000
+PRACTICE, PAK_OEVE, PAK_PRACTICE = 4, 0x5100000, 0x5180000
 
 
 def pack_part(data, start, stop):

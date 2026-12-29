@@ -43,8 +43,8 @@ void unpack(const u8 *src);
 #define PAK_TUNES 0x4840000ul
 #define TUNE_SLOT 0x18000ul
 /* oevebanerne er kommet til sidst, saa det andet ligger, hvor det altid har ligget */
-#define PAK_OEVE 0x4960000ul
-#define PAK_PRACTICE 0x4a00000ul
+#define PAK_OEVE 0x5100000ul
+#define PAK_PRACTICE 0x5180000ul
 #define OEVE_REU 0xC0000ul
 #define OEVE_BYTES 0x40000ul
 

@@ -118,7 +118,7 @@ static u8 clock, step;          /* billeder siden siden blev vist, og animatione
 static u8 chosen[8], slot;      /* oevebanens evner (1-50) og pladsen, der vaelges til */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, speed, no_data;
-uint8_t front_ending;
+uint8_t front_ending, front_silent;
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
@@ -571,6 +571,7 @@ static void go(u8 to)
     redraw = 1;
     no_data = 0;
     front_ending = 0;
+    if (to <= S_MAP) front_silent = 0;
 }
 
 static void preview(u8 n)
@@ -606,6 +607,7 @@ void front_result(uint8_t n, uint8_t saved, uint8_t total, int gold_loss)
     }
     res_complete = (u8)(done(tribe) == LEVELS);
     go(S_RESULT);
+    front_silent = 1;
 }
 
 static void notice(u8 n)

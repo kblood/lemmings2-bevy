@@ -621,7 +621,7 @@ int main(void)
         mouse_live = 1;
         if (state != S_PLAY) {
             int n;
-            music_select(front_ending ? ENDING : TITLE);
+            music_select(front_silent ? SILENT : front_ending ? ENDING : TITLE);
             if (!front_on) {
                 front_on = 1;
                 turbo(1);
