@@ -542,6 +542,8 @@ Kun regelmotoren (`core_pass`), ikke tegningen, og uden prøvens hash. Ét trin 
 | 112 (sports 2) | 303.000 | 44.000 | 1.365.000 | 184.000 |
 
 \* fra emulatoren (`test/profil.py`, ca. 5 % lavt): VICE nåede ikke igennem før.
+Med effekterne, lydene og de sidste regler flettet ind er snittet det samme inden for
+4 % (målt igen i VICE og emulatoren).
 Snittet er nu under eller tæt på ét trin ved 12,5 Hz på 11 af de 13 baner; bane 71 og
 99 er det ikke, og de største trin varer stadig 2-5 trin.
 
