@@ -99,7 +99,7 @@ def vice(d, image, passes, script, dump, nohash=False):
     reu = d / "run.reu"
     reu.write_bytes(image)
     cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "1500000")) + 10_000_000
-    env = dict(os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw -debugcart")
+    env = dict({"VICE_TIMEOUT": "1800"}, **os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw -debugcart")
     sh(["sh", C64 / "test/run.sh", BUILD / "paritet.prg", d / "run.png", str(cycles), "1024"], env=env)
     out = reu.read_bytes()
     if out[0x5C006:0x5C008] != b"OK":
