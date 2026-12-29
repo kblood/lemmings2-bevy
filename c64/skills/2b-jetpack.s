@@ -1,5 +1,5 @@
 /* Raketrygsaekken (states_a.rs 0x2b, motion.rs wind_float): flyver 150 trin,
- * holdes svaevende over jorden og styres med viften. Roegen tegnes ikke. */
+ * holdes svaevende over jorden og styres med viften. Roegen tegner fx.c. */
 /* needs: lib/wind lib/drift */
 .include "layout.inc"
 .include "tribe.inc"

@@ -1,6 +1,6 @@
 /* Ballonen (states_a.rs 4, enter.rs 4): efter ni billeder stiger den en pixel
  * pr. trin og skubbes af viften. Ikke flyttet: pile og skud prikker ikke hul
- * (pc pricked); ballonen selv tegnes ikke. */
+ * (pc pricked); ballonen selv tegner fx.c. */
 /* needs: lib/wind lib/drift */
 .include "layout.inc"
 .include "tribe.inc"

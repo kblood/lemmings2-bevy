@@ -45,6 +45,12 @@ tribe_init:
     sta core_missing
     sta assigned
     sta tribe
+    sta fx_live             /* effekterne: overlayet saetter pegerne */
+    sta fx_count
+    ldx #5
+6:  sta fx_shots,x
+    dex
+    bpl 6b
     /* krogene: overlayet (common/) saetter sine egne ved banestart */
     ldx #hook_count*2-2
 8:  lda #<no_object
@@ -1239,3 +1245,41 @@ enter_lo: .space NSTATES
 .section ".bss.tape", "aw", @nobits
 cellrow_lo: .space CELL_ROWS
 cellrow_hi: .space CELL_ROWS
+
+/* ---------- effekterne (fx.c, STAMMER.md) ---------- */
+/* A = art (0 eksplosion, 1 plask), stedet i (t_x, t_y). Roerer A og X. Koen
+ * toemmes, naar billedet tegnes; er den fuld, tabes resten. */
+.section ".text.fxadd", "ax", @progbits
+.globl fx_add
+fx_add:
+    ldx fx_count
+    cpx #4
+    bcs 9f
+    sta fx_type,x
+    inc fx_count
+    txa
+    asl
+    tax
+    lda t_x
+    sta fx_x,x
+    lda t_x+1
+    sta fx_x+1,x
+    lda t_y
+    sta fx_y,x
+    lda t_y+1
+    sta fx_y+1,x
+9:  rts
+
+.section ".bss.fx", "aw", @nobits
+.globl fx_live
+fx_live: .space 1
+.globl fx_fresh, fx_clock, fx_shots, fx_ropes, fx_pour, fx_count, fx_type, fx_x, fx_y
+fx_fresh: .space 1
+fx_clock: .space 1
+fx_shots: .space 2
+fx_ropes: .space 2
+fx_pour: .space 2
+fx_count: .space 1
+fx_type: .space 4
+fx_x: .space 8
+fx_y: .space 8

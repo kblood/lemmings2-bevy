@@ -1,8 +1,8 @@
 /* Skuddene (pc: projectile.rs): 6 poster a 32 byte og det, alle skud deler.
  * Arterne ligger i hver sin fil, saa en bane kun faar dem, den har: granaten
  * i lib/bomb.s, bolden i skills/10, snurretoppen i skills/1b, spyd, pil og reb
- * i lib/rope.s. Skud i flugten tegnes ikke; det, der saetter sig i jorden,
- * tegnes (masker fra REU'en, image.rs shots()).
+ * i lib/rope.s. Skud i flugten tegner fx.c; det, der saetter sig i jorden,
+ * stemples (masker fra REU'en, image.rs shots()).
  *
  * Posten (ord med lav byte foerst, som pc'ens felter): 0 x, 2 y, 4/6 sted x8
  * eller maal, 8/10 fart, 12/14 taellere eller fortegn, 16/18 spidsen, 20
@@ -145,6 +145,10 @@ put_t:
 
 .section ".text.shinit", "ax", @progbits
 shot_init:
+    lda #<shots
+    sta fx_shots
+    lda #>shots
+    sta fx_shots+1
     lda #<limits
     sta reu_c64
     lda #>limits
@@ -718,6 +722,8 @@ sinks:
     cmp #1
     bne 1f
     jsr stop_shot
+    lda #1
+    jsr fx_add          /* plasket (fx.c) */
     sec
     rts
 1:  clc
@@ -758,7 +764,8 @@ shot_tick:
     bne 2f
     sta sv+S_SHOWN
     beq 4f
-2:  lda sv+S_SHOWN
+2:  sta fx_live         /* fx.c skal tegne */
+    lda sv+S_SHOWN
     cmp #5
     beq 3f
     lda sv+S_MOV

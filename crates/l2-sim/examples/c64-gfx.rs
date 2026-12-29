@@ -9,6 +9,8 @@ use std::sync::Arc;
 #[allow(dead_code)]
 #[path = "../../l2-app/src/art.rs"]
 mod art;
+#[path = "common/c64fx.rs"]
+mod c64fx;
 #[allow(dead_code)]
 #[path = "../../l2-app/src/canvas.rs"]
 mod canvas;
@@ -30,7 +32,8 @@ const SCREEN: usize = 0x3a000;
 const COLOUR: usize = 0x3b000;
 const ANIM_TABLE: usize = 0x5c000;
 const SPRITES: usize = 0x5c400;
-const SPRITES_END: usize = 0x7a400;
+/// Herfra ligger effekterne (common/c64fx.rs).
+const SPRITES_END: usize = c64fx::AT;
 /// Tilstandene i C64-kernen (tribe.inc NSTATES).
 const STATES: usize = 0x90;
 
@@ -352,7 +355,11 @@ fn main() {
             next_frames += frames.len() * 64;
             put(&mut reu, state, frames, anim.left);
         }
+        let rgbs: [[f32; 3]; 16] = std::array::from_fn(|i| rgb(colours[i]));
+        let ids = skills.map(|s| s as u8);
+        let tiles = c64fx::write(&prog, &s, &ids, &rgbs, lemming, bg as u8, &C64, |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
         std::fs::write(&path, &reu).unwrap();
+        println!("bane {n}: {tiles} effektfelter");
         println!("bane {n}: {}x{} tegn, baggrund {bg}, {next} lemmingbilleder, lemmingfarver {lemming:?}", s.cols * 2, s.rows);
 
         if let Some(dir) = &png {

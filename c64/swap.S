@@ -7,8 +7,9 @@
 .equ REU_SWAP_FRONT, 0x5e8000
 .equ REU_SWAP_LOAD,  0x5ec000
 .equ REU_SWAP_HIGH,  0x5ed000
+.equ REU_SWAP_FX,    0x5ee000
 
-.global swap_front, swap_kernel, loader_in
+.global swap_front, swap_kernel, loader_in, fx_draw
 
 ; .init.050 koeres foer stak og bss (.init.100 og frem)
 .section .init.050,"ax",@progbits
@@ -55,6 +56,7 @@ swap_save:
 	swap 0x90, __front_load, REU_SWAP_FRONT, __front_size
 	swap 0x90, __load_load, REU_SWAP_LOAD, __load_size
 	swap 0x90, __high_load, REU_SWAP_HIGH, __high_size
+	swap 0x90, __fx_load, REU_SWAP_FX, __fx_size
 	pla
 	sta $01
 1:	rts
@@ -64,6 +66,45 @@ swap_save:
 loader_in:
 	swap 0x91, 0x9000, REU_SWAP_LOAD, __load_size
 	swap 0x91, 0xc800, REU_SWAP_HIGH, __high_size
+	rts
+
+; effekterne (fx.c) deler adresser med kernen: hent dem, koer dem, gem det, de
+; husker, og hent kernen tilbage (kernen skriver aldrig i sin egen kode)
+fx_draw:
+	jsr fx_all
+	ldx #>REU_SWAP_FX
+	lda #0x91
+	jsr fx_dma
+	jsr fx_main
+	lda #<__fx_state
+	sta reu_len
+	lda #>__fx_state
+	sta reu_len+1
+	ldx #>REU_SWAP_FX
+	lda #0x90
+	jsr fx_dma
+	jsr fx_all
+	ldx #>REU_SWAP_KERN
+	lda #0x91
+	; A = kommandoen, X = REU-siden i bank $5e; reu_len er sat
+fx_dma:
+	stx reu_addr+1
+	pha
+	lda #0
+	sta reu_c64
+	sta reu_addr
+	lda #>KERN
+	sta reu_c64+1
+	lda #(REU_SWAP_FX >> 16)
+	sta reu_addr+2
+	pla
+	sta reu_cmd
+	jmp reu_transfer
+fx_all:
+	lda #<__fx_size
+	sta reu_len
+	lda #>__fx_size
+	sta reu_len+1
 	rts
 
 swap_front:

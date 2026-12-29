@@ -1,6 +1,6 @@
 /* Rebene (pc: launch_rope, run_ropes, line_points): 4 reb a hoejst 64 punkter.
  * Punkterne ligger i REU'en; rebet bliver til jord, naar spidsen har sat sig.
- * Det prikkede reb i luften tegnes ikke. */
+ * Det prikkede reb i luften tegner fx.c. */
 /* needs: lib/aim */
 .include "layout.inc"
 .include "tribe.inc"
@@ -32,6 +32,10 @@ slot: .byte 0
 
 .section ".text.ropeinit", "ax", @progbits
 rope_init:
+    lda #<r_used
+    sta fx_ropes
+    lda #>r_used
+    sta fx_ropes+1
     lda #<launch_rope
     sta rope_vec
     lda #>launch_rope

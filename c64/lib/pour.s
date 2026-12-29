@@ -48,6 +48,10 @@ pour_rts:
 
 /* banens graenser (venstre, top, hoejre, bund) fra banehovedet */
 pour_init:
+    lda #<src_n
+    sta fx_pour
+    lda #>src_n
+    sta fx_pour+1
     lda #<limits
     sta reu_c64
     lda #>limits
@@ -234,6 +238,7 @@ pour_tick:
 1:  ldx cur_s
     lda src_n,x
     beq 7f
+    sta fx_live         /* fx.c tegner draaberne */
     lda #0
     sta moving
     sta cur_i

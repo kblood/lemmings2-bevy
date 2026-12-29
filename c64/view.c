@@ -13,6 +13,7 @@
 #include "core.h"
 #include "reu.h"
 #include "view.h"
+#include "fx.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -57,11 +58,12 @@ static struct {
 /* billedtabellens post for den sidst tegnede tilstand: {foerste (u16), antal,
    foerste vendt mod venstre} */
 static u8 anim[4], anim_state;
-static int camx, camy;
+int camx, camy;          /* ogsaa til fx.c */
 static u8 shown;            /* 0 = A vises, 1 = B */
 static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
 static u8 fresh;            /* panellinjen skal skrives helt */
 static u8 was[7];
+static u8 fx_want;          /* en figur i forrige billede har en effekt */
 
 static void fetch(u16 to, u32 from, u16 len)
 {
@@ -221,6 +223,8 @@ u8 view_dirty(void)
    oven i flokken. */
 static void lemmings(void)
 {
+    /* en bit pr. tilstand: 04 0c 0f 17 18 1e 20 24 26 28 2b 5d 87 */
+    static const u8 special[18] = { 0x10, 0x90, 0x80, 0x41, 0x51, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00 };
     static u32 held;
     u8 pass, i, total = core_state[8];
     int left = camx * 8 + 12, top = camy * 8 + 18;
@@ -233,6 +237,10 @@ static void lemmings(void)
             u32 at;
             int x, y;
             if (l[13] || (state != 0) != pass) continue;
+            /* har figuren en effekt (fx.c)? */
+            if (fuses[i] || special[state >> 3] & (1 << (state & 7))) fx_want = 1;
+            /* en Classic-eksplosion: kun stumperne (fx.c) */
+            if (!tribe && state == 0x18 && l[8] >= 0x10) continue;
             x = ((int)*(const u16 *)l - left) >> 1;
             y = (int)*(const u16 *)(l + 2) - top;
             if (x <= -12 || x >= 160 || y <= -21 || y >= VIEW_ROWS * 8) continue;
@@ -277,6 +285,14 @@ void view_render(void)
         fetch(screen_at[hidden] + (u16)r * 40, R_SCREEN + c, VIEW_COLS);
     }
     bob_page = (u8)(bitmap_at[hidden] >> 8);
+#ifndef AUTOTEST    /* autoplay har ikke gemt kernen i REU'en */
+    /* Effekterne hentes kun, naar der er noget: en figur med en (set i
+       forrige billede), en haendelse, eller fx.c's eller lib'ernes besked. */
+    if (fx_fresh | fx_count | fx_live | fx_want) {
+        fx_want = 0;
+        fx_draw();
+    }
+#endif
     lemmings();
     while (P8(0xD012) != 251) ;
     if (hidden) {
@@ -443,6 +459,7 @@ u8 view_start(void)
     P8(0xD017) = 0; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;
     P8(0xD020) = 0; P8(0xD021) = head.bg;
     colour_stale = 1;
+    fx_fresh = 1;
     fresh = 1;
     was[5] = SAY_NOTHING;
     shown = 1;

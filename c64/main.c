@@ -10,6 +10,7 @@
 #include "core.h"
 #include "reu.h"
 #include "view.h"
+#include "fx.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -502,6 +503,7 @@ static void play(u16 held, u16 pressed, u8 frames)
 #endif
         if (tribe) pointer();
         core_pass(m1out);
+        ++fx_clock;
 #ifdef AUTOTEST
         ++passes;
 #endif

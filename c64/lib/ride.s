@@ -568,7 +568,7 @@ speeded:
 1:  jsr show_ride
     jmp stop_ride
 
-/* billedet efter farten og haeldningen (stiplede spor tegnes ikke) */
+/* billedet efter farten og haeldningen (skiloeberens stiplede spor tegner fx.c) */
 show_ride:
     jsr limit_speed
     jsr down

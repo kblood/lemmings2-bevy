@@ -40,6 +40,8 @@ blow_up:
     lda py+1
     sbc #0
     sta t_y+1
+    lda #0
+    jsr fx_add          /* lysglimtet (fx.c) */
     lda #2
     ldy #0
     jsr queue_stamp

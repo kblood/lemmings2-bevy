@@ -17,13 +17,75 @@ trin for trin, og samme faste jord.
 
 - Objekter (udgange, klapper, fælder) står stille; gynger og kanoner flytter
   sig i reglerne, men ikke på skærmen.
-- Skud, reb, stang, stråler, flammer, eksplosioner, dråber og sprøjt i flugten
-  tegnes ikke; det, der sætter sig i jorden, tegnes.
-- Ballon, faldskærm, røg og andet tilbehør ved siden af figuren tegnes ikke.
+- Effekterne tegnes (se "Effekter"), men ikke alle er set på skærmen, og
+  intet er prøvet på rigtig maskine.
 - Evnenavne afkortes til 10 tegn ("FLAME THRO").
 - Ved 1 MHz sakker tunge baner bagud (se "Kodestykker").
 - Uden Command Interface (VICE) har menuen kun Classic-banerne og den valgte.
 - Ikke prøvet på rigtig maskine efter dette.
+
+## Effekter
+
+Alt det, der tegnes ved siden af figurerne og jorden, ligger i `fx.c`: skud
+(spyd, pil, bold, bombe, snurretop, rebets krog), eksplosioner og Classic-stumper,
+lunten, flamme, stråle, reb, stang, skiens kurve, ballon og dens knald,
+faldskærm, raketrygsækkens røg, kølle, plask og dråber (lim, sand, sne m.m.).
+
+**Sådan virker det.** `view_render` kalder `fx_draw` (i `swap.S`) efter jorden og
+før figurerne, og kun hvis der kan være noget at tegne (`fx_fresh | fx_count |
+fx_live | fx_want`). `fx.c` er oversat uden LTO og ligger i `.fxov`, der deler
+adresser med kernen. `fx_draw` henter den fra REU `$5EE000` til `$5800`, kører
+`fx_main`, gemmer `.fxstate` igen og henter kernen tilbage. Derfor gælder:
+
+- `fx.c` må intet kalde i kernen ud over `bob_draw` (som ligger sidst i den;
+  `link.ld` fejler, hvis effekterne når dertil).
+- Det, der skal huskes fra billede til billede, skal stå i `STATE`
+  (`.fxstate`). Alt andet i `fx.c` er friskt hver gang.
+- Figurerne tegnes oven på effekterne.
+
+**Data.** `common/c64fx.rs` (kaldt fra `c64-gfx`) lægger billeder og tabeller på
+`$76800`-`$7A3FF` i hvert banebillede (figurbillederne slutter derfor ved
+`$76800`). Kun de billeder, banens evner kræver, kommer med; højst 168 felter a
+64 byte pr. bane i dag. Stumperne ligger på `$77C00` i Classic.
+
+**Tre slags effekter, og hvordan man tilføjer en ny:**
+
+1. *Udledt af en figurs tilstand* (det normale). Tilføj en `case` i `lemmings()`
+   i `fx.c` (tilstand `l[6]`, billede `l[8]`, retning `way`; `record(i)` henter
+   figurens xrec til `xr`), sæt `gx`, `gy` og kald `draw(NR, billede, dx, dy)`
+   eller `dot(x, y)`. Sæt også tilstandens bit i `special[]` i `view.c`
+   (byte `tilstand >> 3`, bit `tilstand & 7`), ellers bliver `fx.c` ikke hentet.
+   `case` i `switch` kører kun på stammebaner (`if (!tribe) continue` før den).
+2. *Et nyt billede*. Tilføj animationens nummer i fællesbanken sidst i `IMAGES`
+   i `common/c64fx.rs`, evnen i `wanted()`, og samme plads i `enum` i `fx.c`
+   (der er plads til 16; 15 er brugt). Står det i `HOT`, får det egne
+   skærmfarver i tomme celler. Kør `c64-gfx` og `build.sh` igen.
+3. *En hændelse*, der ikke kan ses af tilstanden. Læg et nummer til `enum` i
+   `fx.h`, sæt `t_x`, `t_y` og kald `fx_add` (A = nummeret; bruger A og X; højst
+   4 mellem to billeder) fra overlayet, og tag imod det i `events()`. Skal det
+   vare flere billeder, så brug `start()`, og giv levetiden i `events()`.
+
+Et skud eller en kilde, der lever videre, sætter `fx_live`.
+
+**Pris** (målt på byggene 29/12, cyklustallene er beregnet, ikke målt):
+
+| Hvad | Pris |
+|---|---|
+| fast i program og kerne (med 40 byte bss) | 495 byte af de 500 |
+| `fx.c` i REU-vinduet | 6257 byte; 2398 byte fri op til `bob_draw` |
+| `.fxstate` | 162 byte |
+| intet at tegne | kun testene i `view.c` |
+| et billede med effekter | ca. 12.700 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
+| et felt (24x21) | 64 byte DMA og ét `bob_draw`; med egne farver også et kald af `paint` pr. punkt |
+| en prik | en adresseberegning og en skrivning |
+
+En ny effekt udledt af en tilstand koster skønsmæssigt 40-150 byte i REU-vinduet og
+intet fast. Der er kun **5 byte** tilbage af det faste loft.
+
+**Ikke set på skærmen:** rebet (punkterne kom aldrig i REU'en i de scriptede
+afprøvninger; pariteten for rebkasteren holder), faldskærm, røg, kølle,
+ballonens knald, snurretop og morter. `build.sh script` har kun ca. 135 byte til
+stak (`__stack_min=0x60`).
 
 ## Det fælles grundlag
 
@@ -259,14 +321,15 @@ overlayenes assertions skrives af `ovl.py`).
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
 Hver bane har ca. **10100 byte** til sit overlay; resten deles (se
-"Kodestykker"). Spillet har 1068 byte til stak og ny
-resident kode (målt 29/12 efter den fælles indlæser; ca. 670 før). Den bløde stak bruges ikke i dag (llvm-mos
+"Kodestykker"). Spillet havde 1068 byte til stak og ny
+resident kode (målt 29/12 efter den fælles indlæser; ca. 670 før); effekterne
+har brugt 495 af dem. Den bløde stak bruges ikke i dag (llvm-mos
 giver funktionerne faste pladser); `link.ld` kræver mindst 256 byte.
 
 Regler:
 
 - **Kerne og menuer** ligger på samme adresser. `swap.S` gemmer begge i REU'en
-  (`$5E0000`, `$5E8000`, og indlæserens to dele på `$5EC000` og `$5ED000`), før bss nulstilles; `main.c` kalder `swap_front()` og
+  (`$5E0000`, `$5E8000`, indlæserens to dele på `$5EC000` og `$5ED000`, og effekterne på `$5EE000`), før bss nulstilles; `main.c` kalder `swap_front()` og
   `swap_kernel()`, før den anden bruges. Intet i kernen må kaldes, mens menuerne
   ligger der (heller ikke `core_status`), og omvendt.
 - **Indlæseren** (`load.c`, `unpack.s`, `kio.s`) ligger dér, hvor banens overlay ligger under
@@ -414,8 +477,8 @@ Ikke begyndt.
 
 #### 2. Skud og ødelæg
 
-Flyttet 29/12: 21, 1a, 10, 1b, 05, 2d (før: 07, 17, 24, 2e). Ikke tegnet: skud i
-flugten, det prikkede reb og sprøjt; det, der sætter sig i jorden, tegnes.
+Flyttet 29/12: 21, 1a, 10, 1b, 05, 2d (før: 07, 17, 24, 2e). Skud i
+flugten, det prikkede reb og sprøjt tegnes af `fx.c` (se "Effekter").
 
 | Fil | Indhold |
 |---|---|
@@ -472,14 +535,14 @@ Retningen er at skrive `scroll + 16` i `mouse.bin` i `c64-paritet.rs`, naar der
 ingen mus er.
 
 Mangler: pile og skud prikker ikke hul paa ballonen; superlemmen taeller ikke de
-andres skud blandt de seks pladser; skaerm, ballon og roeg tegnes ikke; spillet
+andres skud blandt de seks pladser; skaerm, ballon og roeg tegnes af `fx.c`; spillet
 saetter stadig ikke `kmouse_*` og har ingen vifteknap. Gynger, kontakter og
 kanoner: ikke i denne omgang.
 
 **Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) og tegning af faldende dråber mangler.
 
-**Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`, `xrec` byte 13-14. Stangen tegnes ikke.
+**Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`, `xrec` byte 13-14. Stangen tegnes af `fx.c`.
 
-**Flyttet 28/12, ødelæggere:** 07, 17, 24, 2e. `common/crater.s` deles med lunten. Twisterens vind venter på `lib/wind.s`; stråle, flamme og eksplosion tegnes ikke; laser, flamme og twister er langsomme ved 1 MHz.
+**Flyttet 28/12, ødelæggere:** 07, 17, 24, 2e. `common/crater.s` deles med lunten. Twisterens vind venter på `lib/wind.s`; stråle, flamme og eksplosion tegnes af `fx.c`; laser, flamme og twister er langsomme ved 1 MHz.
 
 **Flyttet 28/12, vand og resten:** 0c, 0b, 26, 23, 1e, 0d, 19, 06. `lib/water.s`, `lib/ride.s`; attractorens hørerum på REU `$53F00`. Surferens vind venter på `lib/wind.s`.

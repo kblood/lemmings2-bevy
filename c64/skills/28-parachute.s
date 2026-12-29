@@ -1,6 +1,6 @@
 /* Faldskaermen (states_a.rs 0x28, enter.rs 0x28, motion.rs wind_drop). Evnen
  * er varig (abilities $40); kernens fald og kast aabner skaermen. Skaermen
- * tegnes ikke. */
+ * tegner fx.c. */
 /* needs: lib/wind lib/drift */
 .include "layout.inc"
 .include "tribe.inc"

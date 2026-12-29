@@ -66,7 +66,9 @@ run_bomb:
     sta t_y
     bcs 2f
     dec t_y+1
-2:  lda #2
+2:  lda #0
+    jsr fx_add          /* lysglimtet (fx.c) */
+    lda #2
     ldy #0
     jsr queue_stamp
     jmp blast_all
