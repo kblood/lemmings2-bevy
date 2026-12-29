@@ -190,7 +190,7 @@ pieces:
 .equ P_FXHOT, 42
 	entry __fx_hot, REU_FX_HOT, __fx_hot_size
 .equ P_UNHOT, 48
-	entry __fx_hot, REU_UNHOT, __fx_hot_size
+	entry __fx_hot, REU_UNHOT, __unhot_size
 .equ P_FXRARE, 54
 	entry __fx_at, REU_FX, __fx_rare_size
 .equ P_UNRARE, 60

@@ -75,34 +75,39 @@ SECTIONS {
         }
     } > kern
 }
-/* Effekterne (fx.c) ender, hvor kernens plads ender. Det, der ligger efter kernen, bliver i
-   RAM hele banen (swap_kernel): altid variablerne, og saa meget kode, som kernen lader vaere
-   plads til. Resten hentes ind over kernen, mens de tegner; de sjaeldne funktioner, som
-   ligger foerst, kun naar de skal bruges (swap.S: fx_draw, fx_more). */
+/* Effekterne (fx.c) ender, hvor kernens plads ender, med variablerne sidst. Det, der ligger
+   efter kernen, bliver i RAM hele banen (swap_kernel): altid variablerne, og saa meget kode,
+   som kernen lader vaere plads til. Resten hentes ind over kernen, mens de tegner; de sjaeldne
+   funktioner, som ligger foerst, kun naar de skal bruges (swap.S: fx_draw, fx_more).
+   Variablerne er ikke i prg'en og nulstilles ikke: fx_fresh saetter dem ved banestart. */
 SECTIONS {
-    .fxov (OVL3 - SIZEOF(.fxov)) : AT(LOADADDR(.frontov) + SIZEOF(.frontov)) {
+    .fxvars (OVL3 - SIZEOF(.fxvars)) (NOLOAD) : {
+        *fx.o(.bss.fx_buf)      /* huskes ikke fra billede til billede: kernen maa naa hertil */
+        __fx_vars = .;
+        *fx.o(.bss .bss.* .noinit .noinit.*)
+    } > kern
+    .fxov (ADDR(.fxvars) - SIZEOF(.fxov)) : AT(LOADADDR(.frontov) + SIZEOF(.frontov)) {
         *fx.o(.text.rare)
         __fx_hot = .;
-        *fx.o(.text .text.* .rodata .rodata.*)
-        *fx.o(.bss.fx_buf)      /* huskes ikke fra billede til billede */
-        __fx_vars = .;
-        *fx.o(.data .data.* .bss .bss.* .noinit .noinit.*)
-        BYTE(0)
+        *fx.o(.text .text.* .rodata .rodata.* .data .data.*)
     } > kern
 }
 NOCROSSREFS(.kern .fxov)
+NOCROSSREFS(.kern .fxvars)
 __fx_at = ADDR(.fxov);
+__fx_end = ADDR(.fxvars);
 __kern_end = KERN + SIZEOF(.kern);
-__fx_keep = MAX(__kern_end, __fx_hot);
-__fx_keep_size = OVL3 - __fx_keep;
+__fx_keep = MIN(MAX(__kern_end, __fx_hot), __fx_end);
+__fx_keep_size = __fx_end - __fx_keep;
 __fx_hot_size = __fx_keep - __fx_hot;
+__unhot_size = MAX(__kern_end, __fx_hot) - __fx_hot;
 __fx_rare_size = __fx_hot - __fx_at;
 REU_FX = 0x5000;                /* i bank $5E (swap.S) */
 REU_FX_HOT = REU_FX + __fx_hot - __fx_at;
 REU_FX_KEEP = REU_FX + __fx_keep - __fx_at;
 REU_UNHOT = __fx_hot - KERN;    /* kernen ligger fra 0 */
 REU_UNRARE = __fx_at - KERN;
-ASSERT(SIZEOF(.kern) <= OVL3 - KERN && SIZEOF(.fxov) <= OVL3 - KERN, "kernen eller effekterne (fx.c) naar ind i overlayets 3. del");
+ASSERT(SIZEOF(.kern) <= OVL3 - KERN && SIZEOF(.fxov) + SIZEOF(.fxvars) <= OVL3 - KERN, "kernen eller effekterne (fx.c) naar ind i overlayets 3. del");
 ASSERT(__kern_end <= __fx_vars, "kernen rammer effekternes variable (fx.c), som skal huskes: saenk KERN");
 
 /* Startstykket: programstart og banestart (start.c, intro/load.c og de dele af kernen

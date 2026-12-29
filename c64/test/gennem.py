@@ -223,4 +223,5 @@ def main():
             os.killpg(v.p.pid, signal.SIGTERM)
 
 
-main()
+if __name__ == "__main__":
+    main()

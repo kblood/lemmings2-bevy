@@ -8,12 +8,14 @@
  * en DMA og 23 cyklusser pr. byte. En gaaende figur er ca. 12 byte.
  *
  * REU $600000 + (billede * 4 + forskydning) * 256: to lister a 128 byte (den
- * anden, naar der er over 19 byte; over 38 gemmes de ikke). En figur med en blivende
- * evne har haar og dragt byttet (dye); dens lister ligger for sig paa $800000:
+ * anden, naar der er over 19 byte). Taette billeder (gyngeled) har to til i en side for
+ * sig fra $7C0000 (hoejst 254 pr. bane, bob_extra); over 76 byte gemmes de ikke. En figur
+ * med en blivende evne har haar og dragt byttet (dye); dens lister ligger for sig paa
+ * $800000, men deler siderne fra $7C0000:
  *   +0  bob_gen, naar listen gaelder (banens nummer; bob_init), ellers andet
  *   +1  laengden af koden i bob_run, der tegner den: 13 pr. byte
  *   +2  28 byte: det samme for de linjer, der er over linje 1, 2 ... 28
- *   +30 1: der er en liste til
+ *   +30 naeste liste: 0 ingen, 1 sidens anden halvdel, ellers siden i $7C0000
  *   +31 {plads (linje + 8 * soejle), maske, punkter}, hoejst 19
  *
  * bob_put tegner billede bob_ix (fra R_SPRITES, som ogsaa naar effekternes)
@@ -33,6 +35,7 @@
 .equ REU_XREC, 0x54000      /* som i tribe.inc */
 .equ REU_LISTS, 0x600000
 .equ REU_DYED, 0x800000
+.equ REU_EXTRA, 0x7c0000    /* billede 1792 og frem: saa mange er der ikke */
 .equ MAXN, 19               /* 13 * 19 = 247: pladserne i koden er een byte */
 .equ MORE, 30
 .equ LIST, 31               /* den foerste byte i listen */
@@ -64,7 +67,7 @@ regs:
     sta 0xDF04
     rts
 
-/* for fx.c og common/anim.s */
+/* for fx.c og asm/anim.s */
 .globl bob_put
 bob_put:
     jsr regs
@@ -96,7 +99,9 @@ put:                        /* A = xx */
     sta 0xDF06
     lda xx
     cmp #148                /* 37 celler: der er plads til fire */
-    bcs miss
+    bcc 1f
+    jmp at_edge
+1:
     lda #0xB1
     sta 0xDF01
     lda ebuf
@@ -104,16 +109,30 @@ put:                        /* A = xx */
     bne miss
     lda ebuf+MORE
     beq blit                /* det almindelige */
-    jsr blit
-    lda #0x80
-    sta 0xDF04
+2:  jsr blit
+    jsr next_list
+    bne 2b
+    jmp blit
+miss:
+    jmp build
+/* ebuf = den naeste liste (ebuf+MORE er ikke 0). Z: den er den sidste */
+next_list:
+    lda ebuf+MORE
+    cmp #1
+    beq 1f
+    sta 0xDF05
+    lda #(REU_EXTRA >> 16)
+    sta 0xDF06
+    lda #0
+    beq 2f
+1:  lda #0x80
+2:  sta 0xDF04
     lda #0xB1
     sta 0xDF01
     lda #0
     sta 0xDF04
-    beq blit
-miss:
-    jmp build
+    lda ebuf+MORE
+    rts
 
 /* ebuf tegnes i (xx, yy). dst peger, saa en bytes plads altid er linje + 8 *
  * soejle: en tegnraekke laengere nede er 320 - 8 byte laengere fremme. */
@@ -194,6 +213,120 @@ above:
 out:
     rts
 
+/* ved kanten: soejlerne udenfor tages ud af listen, foer den tegnes. Er den der ikke,
+ * laves den foerst uden at tegne; kan den ikke gemmes, tegnes den, mens den laves. */
+at_edge:
+    lda #0xB1
+    sta 0xDF01
+    lda ebuf
+    cmp bob_gen
+    beq 2f
+    ldx #1
+1:  stx side
+    jsr build
+    ldx side
+    lda #0
+    sta side
+    dex
+    bne out
+    lda #0xB1
+    sta 0xDF01
+    lda ebuf
+    cmp bob_gen
+    beq 2f
+    ldx #2
+    bne 1b
+2:  lda xx
+    cmp #160
+    bcs 3f
+    lsr                     /* 37-39: soejlerne foer celle 40 */
+    lsr
+    eor #0xff
+    sec
+    adc #40
+    asl
+    asl
+    asl
+    tax
+    lda #0
+    tay
+    beq 4f
+3:  sec                     /* -12..-1: soejlerne fra celle 0 */
+    ror
+    sec
+    ror
+    asl
+    asl
+    asl
+    tay
+    eor #0xff
+    clc
+    adc #1
+    pha
+    lda xx
+    and #3
+    sta xx
+    pla
+    ldx #32
+4:  sta col_min
+    stx col_max
+    sty col_add
+5:  jsr clip
+    lda ebuf+MORE
+    bne 6f
+    rts
+6:  jsr next_list
+    jmp 5b
+clip:
+    ldy #0                  /* Y: hvor der skrives */
+    sty ln
+    sty src                 /* hvor der laeses */
+    sty o0                  /* laengden af koden, laest og skrevet */
+    sty o1
+1:  ldx ln
+    lda ebuf+2,x
+    sta o2
+2:  lda o0
+    cmp o2
+    beq 4f
+    adc #13                 /* C = 0 */
+    sta o0
+    ldx src
+    lda ebuf+LIST,x
+    sec
+    sbc ln                  /* 8 * soejle */
+    cmp col_min
+    bcc 3f
+    cmp col_max
+    bcs 3f
+    lda ebuf+LIST,x
+    adc col_add             /* C = 0 */
+    sta ebuf+LIST,y
+    lda ebuf+LIST+1,x
+    sta ebuf+LIST+1,y
+    lda ebuf+LIST+2,x
+    sta ebuf+LIST+2,y
+    iny
+    iny
+    iny
+    clc
+    lda o1
+    adc #13
+    sta o1
+3:  inx
+    inx
+    inx
+    stx src
+    bne 2b                  /* altid */
+4:  ldx ln
+    lda o1
+    sta ebuf+2,x
+    inx
+    stx ln
+    cpx #28
+    bne 1b
+    sta ebuf+1
+    jmp blit
 /* Figurer med en blivende evne (pc level_view.rs lemming): koderne 01 og 10 bytter plads */
 dye:
     ldx #62
@@ -254,12 +387,8 @@ build:
     lda lists
     bpl 1f
     jsr dye
-1:  jsr regs                /* listens plads igen (0xDF04 = 0) */
-    lda mid
-    sta 0xDF05
-    lda ix+1
-    ora lists
-    sta 0xDF06
+1:  jsr regs                /* listens plads igen */
+    jsr slot
 
     lda #0
     sta part
@@ -273,12 +402,13 @@ build:
     lda xx
     and #3
     sta shift
-    lda xx
-    cmp #148
+    ldx side
+    cpx #2
     bcc 5f
     /* ved kanten: soejler udenfor er $80, og listen gemmes ikke */
-    ldx #2
-    stx part
+    lda #4
+    sta part
+    lda xx
     cmp #160
     bcs 3f
     lsr
@@ -395,34 +525,59 @@ flush:
     iny
     cpy #28
     bne 1b
-    ldx part                /* 0, 1; 2: gemmes ikke */
-    cpx #2
+    ldx part                /* 0-3; 4: gemmes ikke */
+    cpx #4
     bcs 4f
-    lda place,x
-    sta 0xDF04
-    lda ebuf+MORE             /* den foerste gaelder foerst, naar den anden er der */
+    lda ebuf+MORE
     beq 2f
-    lda #0
-    beq 21f
-2:  lda bob_gen
+    cpx #1
+    bcc 2f
+    beq 1f
+    cpx #3
+    bne 2f
+    dec bob_extra           /* fem: gemmes slet ikke */
+    jmp 12f
+1:  lda bob_extra           /* C = 1 */
+    beq 12f                 /* ikke flere sider */
+    sta ebuf+MORE
+    inc bob_extra
+    bcs 2f
+12: lda #4
+    sta part
+    bne 4f
+2:  lda place,x
+    sta 0xDF04
+    lda #0                  /* den foerste gaelder foerst, naar de andre er der */
+    ldy ebuf+MORE
+    bne 21f
+    lda bob_gen
 21: sta ebuf
     lda #0xB0
     sta 0xDF01
-    txa
-    beq 3f
-    lda ebuf+MORE             /* tre: gemmes slet ikke */
+    tya
     bne 3f
-    sta 0xDF04
+    txa
+    beq 4f
+    jsr slot                /* kun maerket (og +1 ... bliver) */
     lda #1
     sta 0xDF07
-    lda #0xB0               /* kun maerket (og +1 ... bliver) */
+    lda #0xB0
     sta 0xDF01
     lda #LISTLEN
     sta 0xDF07
-3:  lda #0
+    bne 4f
+3:  cpx #1                  /* de naeste i den nye side */
+    bne 31f
+    sty 0xDF05
+    lda #(REU_EXTRA >> 16)
+    sta 0xDF06
+31: lda #0
     sta 0xDF04
     inc part
-4:  jsr blit
+4:  lda side
+    cmp #1
+    beq fresh               /* ikke tegne */
+    jsr blit
 /* en ny liste: intet over linje ln */
 fresh:
     ldx #0
@@ -435,12 +590,23 @@ fresh:
     bpl 1b
 2:  rts
 
+/* listens plads i REU'ens registre */
+slot:
+    lda mid
+    sta 0xDF05
+    lda ix+1
+    ora lists
+    sta 0xDF06
+    lda #0
+    sta 0xDF04
+    rts
+
 .section ".rodata.bob", "a", @progbits
 .globl bob_rowlo, bob_rowhi
 .equ bob_rowlo, row_lo + 3      /* raekke 0-19 */
 .equ bob_rowhi, row_hi + 3
 col8:   .byte 0, 8, 16, 24
-place:  .byte 0, 0x80
+place:  .byte 0, 0x80, 0, 0x80
 /* tegnraekkerne -3 til 19 */
 row_lo:
     .set n, -3
@@ -720,6 +886,7 @@ edge:   .byte 10, 0, 6
 
 /* Den naeste figur efter nummer near_i (posten near_l) med x i near_x + 0-9 og y i
  * near_y + 0-11 (pick.c). A = 0: ikke flere. */
+.section ".text.bob", "ax", @progbits
 .globl bob_near, near_i, near_l, near_x, near_y
 bob_near:
     lda near_l
@@ -836,6 +1003,8 @@ bob_target:
 .section ".text.start.bob", "ax", @progbits
 .globl bob_init
 bob_init:
+    lda #2
+    sta bob_extra
     ldx #0
     lda #<(ebuf+LIST)
     sta tmp
@@ -878,6 +1047,7 @@ bob_y:      .space 1
 bob_ix:     .space 2
 bob_page:   .space 1
 bob_gen:    .space 1
+bob_extra:  .space 1            /* den naeste ledige side i REU_EXTRA; 0: ikke flere */
 bob_half:   .space 1            /* 0 eller 20: det skjulte billedes maerker i bob_rows */
 fx_want:    .space 1            /* en figur har en effekt */
 rows_to:    .space 2
@@ -906,6 +1076,10 @@ srclo:      .space 1
 mid:        .space 1
 lists:      .space 1            /* listernes bank: REU_LISTS eller REU_DYED */
 part:       .space 1
+side:       .space 1            /* 1: lav listen uden at tegne, 2: tegn den klippet, 0 ellers */
+col_min:    .space 1
+col_max:    .space 1
+col_add:    .space 1
 ln:         .space 1
 src:        .space 1
 shift:      .space 1

@@ -198,6 +198,7 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
 | `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
+| `0x540000`-`0x56FFFF` | objekternes striber, lavet ved banestart (`start.c`, `strips()`) |
 | `0x5E0000`, `0x5E8000` | kernen og menuerne (med deres variable), som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md), "RAM") |
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
 | `0x5A0000` | figurernes steder på de seneste 16 billeder (2 KB hver, se "Styring") |
@@ -205,6 +206,8 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
+| `0x600000`-`0x7FFFFF` | figurernes billeder som lister, lavet første gang de tegnes; de lange fortsætter fra `0x7C0000` (`asm/bob.s`) |
+| `0x800000`-`0x9FFFFF` | de samme lister for figurer med en blivende evne (hår og dragt byttet) |
 | `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
@@ -220,7 +223,7 @@ Skærmen er multicolour-bitmap (`view.c`) og regnes om på pc'en (`crates/l2-sim
 banens billede med klap og udgang, pc'ens panel og lemmingernes billeder. Hvert billede henter C64'en
 de 40 x 20 tegn, kameraet ser, ind i den skjulte skærm, tegner lemmingerne oven i (`asm/bob.s`) og
 skifter. Der er derfor ingen grænse på otte; kernen har plads til 100 (en stamme er 60). Hardwaresprites
-er sigtekornet (0) og rammen på panelet (2 og 3).
+er sigtekornet (0) og rammen på panelet (2 og 3; deres billeder ligger på `$BF40` og `$DF80`).
 
 Lemmingerne tegnes med cellens egne farver. Konverteringen giver ledige pladser i hver celle
 lemmingfarverne og lægger banens farver, hvor de ligner mest; gravning, der tømmer en celle, sætter

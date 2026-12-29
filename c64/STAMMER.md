@@ -20,7 +20,7 @@ trin for trin, og samme faste jord.
   intet er prøvet på rigtig maskine.
 - Vifteknappen har ikke viftens egen markør som på pc.
 - Pc'ens klik i panelet (lyd 5) høres ikke.
-- Ved 1 MHz sakker tunge baner bagud (se "Kodestykker").
+- Ved 1 MHz sakker tunge baner bagud (se "Hastighed").
 - Uden Command Interface (VICE) har menuen kun Classic-banerne og den valgte.
 - Ikke prøvet på rigtig maskine efter dette.
 
@@ -34,12 +34,23 @@ faldskærm, raketrygsækkens røg, kølle, plask og dråber (lim, sand, sne m.m.
 **Sådan virker det.** `view_render` kalder `fx_draw` (i `swap.S`) efter jorden og
 før figurerne, og kun hvis der kan være noget at tegne (`fx_fresh | fx_count |
 fx_live | fx_want`). `fx.c` er oversat uden LTO og ligger i `.fxov`, der deler
-adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
-`fx_main`, gemmer `.fxstate` igen og henter kernen tilbage. Derfor gælder:
+adresser med kernen: stykket ender ved `$7800`, hvor kernens plads ender. Det består af
+tre dele, og hvert billede henter kun det, der mangler:
 
-- `fx.c` må intet kalde i kernen (`link.ld` fejler). `bob_draw` ligger i programmet.
-- Det, der skal huskes fra billede til billede, skal stå i `STATE`
-  (`.fxstate`). Alt andet i `fx.c` er friskt hver gang.
+| del | hvor | hentes |
+|---|---|---|
+| det, der ligger efter kernens slutning: variablerne og en del af koden | bliver i RAM hele banen | ved banestart (`swap_kernel`) |
+| resten af den almindelige kode | oven i kernens sidste del | hvert billede med effekter, og kernen tilbage bagefter (2374 byte hver vej) |
+| funktioner mærket `RARE` (skud, reb, dråber, stumper, kurver, `tool()`) | før den, også i kernen | kun når `more()` er kaldt i billedet (2506 byte hver vej) |
+
+Derfor gælder:
+
+- `fx.c` må intet kalde i kernen (`link.ld` fejler). `bob_put` ligger i programmet.
+- Variabler huskes fra billede til billede (`fx_fresh` nulstiller dem ved banestart), undtagen
+  `fx_buf`. Kernen må ikke nå dem: `link.ld` fejler, hvis den vokser forbi `__fx_vars` (`$7649`).
+- Kald `more()`, før en `RARE` funktion bruges.
+- Alt, der skriver i bitmappen uden om `bob_put`, `dot` og `paint`, skal mærke tegnrækken
+  (`TOUCH`), ellers bliver det stående i næste billede.
 - Figurerne tegnes oven på effekterne.
 
 **Data.** `common/c64fx.rs` (kaldt fra `c64-gfx`) lægger billeder og tabeller på
@@ -49,12 +60,12 @@ adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
 
 **Tre slags effekter, og hvordan man tilføjer en ny:**
 
-1. *Udledt af en figurs tilstand* (det normale). Tilføj en `case` i `lemmings()`
+1. *Udledt af en figurs tilstand* (det normale). Tilføj en `case` i `tool()`
    i `fx.c` (tilstand `l[6]`, billede `l[8]`, retning `way`; `record(i)` henter
    figurens xrec til `xr`), sæt `gx`, `gy` og kald `draw(NR, billede, dx, dy)`
-   eller `dot(x, y)`. Sæt også tilstandens bit i `special[]` i `view.c`
+   eller `dot(x, y)`. Sæt også tilstandens bit i `bob_special` i `asm/bob.s`
    (byte `tilstand >> 3`, bit `tilstand & 7`), ellers bliver `fx.c` ikke hentet.
-   `case` i `switch` kører kun på stammebaner (`if (!tribe) continue` før den).
+   `tool()` kører kun på stammebaner.
 2. *Et nyt billede*. Tilføj animationens nummer i fællesbanken sidst i `IMAGES`
    i `common/c64fx.rs`, evnen i `wanted()`, og samme plads i `enum` i `fx.c`
    (der er plads til 16; 15 er brugt). Står det i `HOT`, får det egne
@@ -66,17 +77,8 @@ adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
 
 Et skud eller en kilde, der lever videre, sætter `fx_live`.
 
-**Pris** (målt på byggene 29/12, cyklustallene er beregnet, ikke målt):
-
-| Hvad | Pris |
-|---|---|
-| fast i program og kerne (med 40 byte bss) | 495 byte |
-| `fx.c` i REU-vinduet | 6257 byte; 3983 byte fri |
-| `.fxstate` | 162 byte |
-| intet at tegne | kun testene i `view.c` |
-| et billede med effekter | ca. 12.700 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
-| et felt (24x21) | 64 byte DMA og ét `bob_draw`; med egne farver også et kald af `paint` pr. punkt |
-| en prik | en adresseberegning og en skrivning |
+**Pris:** intet at tegne koster kun testene i `view.c`; ellers bytter `fx_draw` 4,7 KB kode
+(9,8 KB med `more()`), 1 cyklus pr. byte, og et felt (24x21) koster ét `bob_put`. Målt i "Hastighed".
 
 En ny effekt udledt af en tilstand koster skønsmæssigt 40-150 byte i REU-vinduet og
 intet fast.
@@ -294,8 +296,8 @@ ikke i banebilledet endnu.
   med en blivende evne, og den sidste i listen vinder. Skjulte er ikke med. Figuren får
   evnen med det samme, mellem to trin (`core_give_now`). `ent_ok` er pc'ens `ok`: når
   tabellen siger nej, afgør den gamle værdi, om der prøves en figur mere.
-- **Byttede farver**: har figuren en blivende evne, bytter `bob_dye` (`asm/bob.s`) koderne
-  01 og 10 i `bob_frame`, lige efter billedet er hentet.
+- **Byttede farver**: har figuren en blivende evne, bytter `dye` (`asm/bob.s`) koderne 01 og 10,
+  når billedet regnes om til en liste; de byttede lister ligger for sig i REU'en på `0x800000`.
 - **Banens start** (`$30090`): kameraets celle, regnet ud af pc'ens `start_scroll`.
 - **Melodien** begynder i trin 45 (pc'ens `$2c` talt fra 0); resultatet og forhåndsvisningen derfra
   er stille.
@@ -378,11 +380,11 @@ om uden grafik: kør `c64-gfx` og `build.sh` bagefter.
 
 ## Objekterne på skærmen
 
-`common/anim.s` tegner udgange, klapper, fælder, vand, ild, gyngeled,
+`asm/anim.s` tegner udgange, klapper, fælder, vand, ild, gyngeled,
 kanonløb og katapulter. `view.c` kalder den (`call_view`, krogen `hook_view`),
-når udsnittet er hentet ind i den skjulte skærm og før figurerne. Den kommer med
-i alle stammebaners overlay, og **Classic har fået sit eget overlay** med kun
-den (1,3 KB). Mangler overlayet på en Classic-bane, står objekterne bare stille.
+når udsnittet er hentet ind i den skjulte skærm og før figurerne. Koden ligger i programmet;
+overlayene, også Classics, har kun kaldene ved banestart og i hvert trin (`common/anim.s`).
+Mangler overlayet på en Classic-bane, står objekterne bare stille.
 
 `c64-gfx` (`examples/common/anim.rs`) regner alt ud på forhånd og lægger det
 øverst i lemmingbillederne på REU (hoved på `0x30c00`, højst ca. 15 KB):
@@ -394,7 +396,13 @@ den (1,3 KB). Mangler overlayet på en Classic-bane, står objekterne bare still
 - **Sprites, der animeres på stedet** (teleporter, kontakt): tegnet ind i banen
   pr. billede, som celler.
 - **Sprites, der flytter sig** (gyngeled, kanoner, katapulter): tegnes med
-  `bob_draw` i lemmingernes tre farver (ikke pc'ens).
+  `bob_put` i lemmingernes tre farver (ikke pc'ens).
+
+Ved banestart samler `strips()` i `start.c` cellerne i vandrette **striber** på op til 13 celler
+med samme art og samme antal billeder (REU `0x540000`), så en stribe er to overførsler pr. billede
+i stedet for ni pr. celle. Står en del på banens eget billede, gør den intet; ellers mærker den
+sin række, så den hentes igen, når delen vender tilbage. Banestarten bliver op til 1,3 sekund
+længere af det ved 1 MHz (bane 108; bane 13: 0,4).
 
 Billedet står i objektposten (REU `$40000`) eller, for dele, der løber af sig
 selv uden at være linket, som trin modulo antallet af billeder. Pc'en animerer
@@ -402,9 +410,7 @@ selv uden at være linket, som trin modulo antallet af billeder. Pc'en animerer
 I Classic tæller overlayet selv de linkede, løbende deles billedord (listen på
 `0x30e00`, `image.rs`); det var det faste ord på bane 6 og 7.
 
-Pris pr. tegnet billede, målt i VICE med en CIA-timer i startudsnittet:
-Classic bane 1 ca. 6.000 cyklusser, syv stammebaner 26.000–44.000 (et trin er
-ca. 78.800). Ved 1 MHz sakker de baner mere end før.
+Prisen pr. billede står under "Hastighed".
 
 Ikke med: lunteflammen over en ventende kanon (pc'ens bob `$14`). Vender en
 stillestående del tilbage til billede 0 oven på gravet jord, viser C64'en det
@@ -420,8 +426,8 @@ overlayenes assertions skrives af `ovl.py`).
 |---|---|---|
 | `$033C`–`$03FB` | kernens celletabel | |
 | `$0400`–`$07FF` | kernens rækketabeller og rutinerne pr. tilstand | kortets buffere (`$0400`–`$067F`), udpakkerens side (`$0700`) |
-| `$0801`–`$4FFF` | program, data, bss og stak (ned fra `KERN` = `$5000`) | samme |
-| `$5000`–`$77FF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`); effekterne (`fx.c`), mens de tegnes | **menuerne** (`front.c`, `menu.c`, `$5000`–`$87FF`) |
+| `$0801`–`$4FFF` | program, data, bss og stak (ned fra `$4F00`); `$4F00`–`$4FFF` er koden, der tegner figurer (`bob_run`) | samme |
+| `$5000`–`$77FF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, figurløkken i `bob`), og fra dens slutning effekternes variable og en del af deres kode; resten af `fx.c`, mens den tegner | **menuerne** (`front.c`, `menu.c`, `$5000`–`$87FF`) |
 | `$7800`–`$87FF` | overlay, del 3: 4096 byte | menuerne |
 | `$8800`–`$887F` | sigtekorn | hånden |
 | `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
@@ -430,8 +436,10 @@ overlayenes assertions skrives af `ovl.py`).
 | `$A000`–`$BF3F` | bitmap A; ved banestart **startstykket** (`$A000`–`$B8FF`) | bitmap A; startstykket ved programstart |
 | `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
 | `$C480`–`$CFFF` | overlay, del 2: 2944 byte | indlæseren, del 2 (med `uci.c`) |
-| `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
+| `$BF40`–`$BFFF` | `bob.s`' liste, billede og rækkemærker (`.bss.bobuf`) | |
+| `$D000`–`$DFFF` | RAM under I/O: musikkens ring (1 KB) | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
+| `$FF40`–`$FFF9` | `anim.s`' variable, mens der tegnes (`.bss.highbuf`; læses med `$01` = `$35`) | |
 
 Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker").
 
@@ -439,21 +447,21 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13449 | **4983**, heraf 256 til stak |
-| kernen, `$5000`–`$77FF` | `.kern` | 7786 | **2454** |
-| effekterne, samme sted | `.fxov` | 6257 | 3983 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 10526 | 3810 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 3918 | 2482 |
+| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 14407 | **3768**, heraf 256 til stak |
+| kernen, `$5000`–`$7649` | `.kern` | 8365 | **1437**, til den når effekternes variable |
+| effekterne, `$5D9E`–`$77FF` | `.fxov`, `.fxvars` | 6060 + 694 | 3486 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 10511 | 3825 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 5138 | 1262 |
 | indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
-| `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
+| `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 1017 | 24 + 7 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
-| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 3840 | 256 |
-| `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | ingen | 128 + 128 (rammen) | 64 + 58 |
+| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 1024 | 3072 |
+| `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | `.afterA`, `.afterB` | 192 + 186 | 0 |
 
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
 
 **prg'en** er selv et loft: den ligger på `$0801`–`$CFFF`, og alle stykkerne er med i den,
-ét sted hver (fri i alt: ca. 6800 byte). Startstykket ligger i "hullet", hvor bss og stakken er
+ét sted hver (fri: ca. 1700 byte efter det sidste stykke og 2700 i hullet). Startstykket ligger i "hullet", hvor bss og stakken er
 bagefter (`__hole` i `link.ld`), indlæserens 1. del også, når der er plads, og resten efter
 kernen.
 
@@ -480,7 +488,7 @@ programmet eller overlayet. Alt andet skal ikke:
   Kaldte funktioner i `main.c`/`view.c` må ikke være `static`. `#include "start.h"`.
 
 Stakken, målt med et fyldmønster i det rigtige spil (menuer, tre baner, effekter, gem og hent,
-40 klik med evner på bane 1 og 96): den bløde stak (ned fra `KERN`) har brugt 119 byte, alle i
+40 klik med evner på bane 1 og 96): den bløde stak (ned fra `__stack`) har brugt 119 byte, alle i
 menuerne og indlæseren (de oversættes uden `-fnonreentrant`); hardwarestakken på `$0100` højst
 112. `link.ld` kræver mindst 256 byte til den bløde.
 
@@ -556,12 +564,84 @@ baner det ikke: alene det faste pr. lemming (hent og gem post og xrec, celle,
 jordprøve) er ca. 1.300 cyklusser. Profilen (VICE 3.9 `profile flat`) viser
 ellers: hældte dråber (`lib/pour.s`, 30-45 % på bane 37 og 101), attractorens
 hørertest (ca. 20 % på bane 46 og 96) og bytning af kodestykker.
-`common/anim.s` fylder i overlayet, så bane 13 nu bytter mere (74.000 → 90.000
-i snit over 800 trin).
 
-Tegningen er ikke gjort billigere. Effekterne koster mest DMA af selve `fx.c`
-ud og hjem (vokser med dens størrelse). Objekterne tegnes hvert billede oven på
-en frisk hentet baggrund.
+`common/anim.s` lå før i overlayet; nu er kun kaldene der, og 23 baner bytter kodestykker mod 44 før.
+
+### Tegningen
+
+Målt med `test/tegn.py` (se nedenfor): VICE 1 MHz med skærm og afbrydelser, et billede pr. trin,
+kameraet flytter sig en celle hvert 4. trin (6. i den anden halvdel). Cyklusser pr. billede,
+snit og (største), uden ventetid:
+
+| Bane | lemminger | før | efter | figurer før | efter | effekter før | efter | objekter før | efter | jorden før | efter |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 40 | 137.784 (400.520) | **51.698 (162.079)** | 80.511 | 26.730 | 30.055 | 12.215 | 3.148 | 1.945 | 22.946 | 10.142 |
+| 13 | 44 | 151.135 (391.186) | **50.066 (167.885)** | 81.382 | 24.244 | 18.853 | 10.066 | 26.931 | 7.081 | 22.906 | 8.045 |
+| 46 | 44 | 106.536 (200.772) | **50.374 (95.692)** | 56.079 | 27.212 | 20.730 | 10.753 | 5.843 | 2.677 | 22.912 | 9.148 |
+| 96 | 44 | 79.996 (148.084) | **33.301 (75.505)** | 45.445 | 16.065 | 3.030 | 1.811 | 7.856 | 5.176 | 22.885 | 9.762 |
+| 101 | 42 | 137.027 (295.188) | **57.456 (141.184)** | 71.727 | 22.856 | 36.497 | 20.798 | 5.121 | 3.570 | 22.902 | 9.737 |
+| 27 | 14 | 71.280 (112.259) | **34.552 (59.830)** | 32.488 | 15.351 | 209 | 193 | 14.132 | 8.882 | 22.941 | 9.279 |
+| 39 | 37 | 128.892 (262.252) | **64.905 (149.457)** | 38.236 | 14.507 | 56.830 | 33.545 | 7.938 | 4.990 | 22.892 | 10.327 |
+| 47 | 33 | 170.090 (403.696) | **75.582 (180.221)** | 68.824 | 22.206 | 69.946 | 37.078 | 5.673 | 3.737 | 22.875 | 11.111 |
+| 54 | 39 | 93.002 (154.735) | **39.108 (73.867)** | 28.965 | 9.988 | 38.878 | 20.587 | 1.599 | 1.074 | 22.908 | 7.029 |
+| 56 | 36 | 93.419 (210.447) | **41.330 (125.973)** | 35.755 | 14.844 | 19.205 | 10.374 | 14.253 | 6.541 | 22.888 | 8.845 |
+| 62 | 39 | 149.840 (295.750) | **66.081 (117.680)** | 83.224 | 26.170 | 35.409 | 19.929 | 1.538 | 1.374 | 22.898 | 15.240 |
+| 69 | 18 | 90.539 (385.661) | **38.591 (175.430)** | 39.508 | 15.331 | 19.094 | 10.707 | 8.384 | 4.842 | 22.939 | 7.298 |
+| 71 | 39 | 131.961 (257.592) | **55.023 (101.780)** | 83.332 | 26.211 | 16.047 | 8.637 | 3.114 | 1.939 | 22.890 | 14.955 |
+| 84 | 20 | 97.330 (392.801) | **48.599 (183.147)** | 31.778 | 12.434 | 30.275 | 18.327 | 11.323 | 8.182 | 22.874 | 9.016 |
+| 108 | 35 | 112.538 (284.523) | **56.016 (153.199)** | 48.972 | 17.395 | 13.822 | 8.304 | 25.119 | 20.636 | 22.909 | 8.742 |
+| 111 | 12 | 89.795 (247.920) | **44.437 (138.278)** | 19.892 | 7.358 | 21.498 | 10.471 | 23.535 | 14.006 | 22.909 | 11.558 |
+
+**Ventetiden** på strålen (før ca. 10.000 pr. billede) er væk: skærmen skifter i afbrydelsen ved linje
+251 (`flip` i `irq.s`), og tegningen venter kun, hvis det forrige billede ikke er vist endnu, eller når
+udsnittet er flyttet, for farve-RAM er fælles for de to skærme.
+
+Sådan er det blevet hurtigere:
+
+- **Figurer** (`asm/bob.s`): hvert billede regnes én gang pr. forskydning (0-3 punkter) om til en
+  liste af de byte, der ikke er tomme (plads, maske, punkter), som gemmes i REU'en på `0x600000`.
+  Derefter er en figur én DMA på 88 byte og udrullet kode med 23 cyklusser pr. byte. Listerne gælder,
+  når deres første byte er `bob_gen`, som tæller op ved hver bane. Ved udsnittets venstre og højre
+  kant tages de byte, der er udenfor, ud af listen, før den tegnes. Tætte billeder (brikker i
+  gyngerne, op til 60 byte) fortsætter i en ekstra side fra `0x7C0000`; uden den blev de regnet
+  om hver gang (bane 36: objekterne 27.098 cyklusser mod 14.001 nu, 22.404 før striberne).
+- **Jorden**: kun de tegnrækker, der blev tegnet i sidst (`bob_rows`, ét sæt pr. skærm), hentes igen.
+  Flyttes udsnittet, eller graves der, hentes alt.
+- **Objekter**: striber (se "Objekterne på skærmen").
+- **Effekter**: kun den nødvendige del af `fx.c` hentes; prikker, stumper og søgningen efter figurer
+  med effekter er i assembler.
+- **`pick_find`** finder kandidaterne i assembler (`bob_near`) og prøver kun dem.
+
+**Afbrydelser må ikke bruge REU'en**: de er slået til, mens der tegnes, og registrene er i brug.
+
+**Tempoet.** Kan 1 MHz ikke nå et trin pr. fire skærmbilleder, tegnes kun hvert andet trin; når det
+heller ikke rækker, falder tempoet jævnt, og uret går med (det tæller trin). `test/tempo.py` måler det i
+det rigtige spil. Trin i sekundet (12,5 er fuld fart), hvor lemmingerne passer sig selv, 10 sekunder
+ad gangen; på de tunge baner er det nu mest regelmotoren, der mangler:
+
+| Bane | | 10 s | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | før | 12,5 | 12,5 | 11,9 | 10,3 | 8,9 | 8,0 | 7,4 | 7,0 | 6,4 |
+| 1 | efter | 12,5 | 12,5 | 12,6 | 12,5 | 12,4 | 12,5 | 12,4 | 11,5 | 10,6 |
+| 13 | før | 11,8 | 9,7 | 8,3 | 7,4 | 6,7 | 6,2 | 5,8 | 5,5 | 5,1 |
+| 13 | efter | 12,5 | 12,5 | 12,4 | 12,1 | 10,5 | 9,4 | 8,6 | 7,9 | 7,4 |
+| 46 | før | 11,9 | 9,4 | 8,0 | 7,0 | 6,4 | 5,8 | 5,6 | 5,2 | 4,8 |
+| 46 | efter | 12,5 | 12,3 | 11,1 | 9,6 | 8,5 | 7,8 | 7,3 | 6,7 | 6,4 |
+| 96 | før | 11,8 | 11,0 | 11,0 | 10,6 | 10,3 | 10,1 | 9,9 | 9,9 | 9,4 |
+| 96 | efter | 12,4 | 12,6 | 12,4 | 12,4 | 12,3 | 12,1 | 11,9 | 11,8 | 11,5 |
+| 101 | før | 12,4 | 10,5 | 8,8 | 8,0 | 7,3 | 6,7 | 6,4 | 5,9 | 5,6 |
+| 101 | efter | 12,5 | 12,4 | 12,2 | 10,9 | 9,8 | 8,9 | 8,3 | 7,7 | 7,3 |
+
+Ringen med musik havde på intet tidspunkt under 50 skærmbilleder klar (af 64), så musikken hakker ikke.
+
+**Rettet undervejs:** figurer i de højre 64 punkter af udsnittet blev ikke tegnet (stedet blev læst
+med fortegn). "Før" er målt med den fejl rettet, så billederne kan sammenlignes.
+
+**Prøven.** `sh build.sh tegn` bygger spillet, så det spiller en liste af tildelinger med ét billede pr.
+trin og gemmer tider og billeder i REU'en; `python3 test/tegn.py MAPPE BANE ...` kører den, og
+`--mod MAPPE` sammenligner bit for bit med en tidligere kørsel. Ændres tegningen, så kør den før og
+efter. De 16 baner i tabellen er ens i alle gemte billeder (hvert andet trin), også 1, 13, 46 og 108
+med 100 lemminger og stillestående kamera.
 
 ## Hvem bruger hvad
 

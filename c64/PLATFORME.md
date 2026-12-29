@@ -35,7 +35,7 @@ afklaret, hvordan vores REU-billede og fremgangen virker dér.
 - Kun de 10 Classic-baner er med: banebillederne fylder 512 KB hver. Pakket fylder 100 baner målt
   6,6 MB ([LAGRING.md](LAGRING.md)), så alle 120 kan formentlig være i 16 MB, hvis spillet får en
   udpakker. Ikke prøvet.
-- Ved 1 MHz sakker spillet bagud, når mange lemminger er ude, cirka en fjerdedel med 50.
+- Ved 1 MHz sakker spillet bagud, når mange lemminger er ude: 15 % med 50 på Classic 1, op til halvdelen på tunge baner (STAMMER.md, "Hastighed").
 
 ## En almindelig C64
 
