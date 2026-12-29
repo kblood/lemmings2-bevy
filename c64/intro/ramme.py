@@ -4,7 +4,9 @@
   ramme.py REU MAPPE SPRING ANTAL     spring SPRING rammer over, gem derefter ANTAL
 
 Brudpunktet staar i poll(), hvor rammetaelleren taelles op: lige efter linje 251, saa hele
-billedet er tegnet. Koer fra c64 efter intro/build.sh; sammenlign med intro/tjek.py."""
+billedet er tegnet. Koer fra c64 efter intro/build.sh; sammenlign med intro/tjek.py.
+Til sidst skrives, hvor mange maskincykler der gik pr. tick (PAL 19656; NTSC 20514, for hver sjette
+ramme taeller ikke). VICE_EXTRA er flere x64sc-valg, f.eks. -ntsc."""
 import os
 import pathlib
 import re
@@ -34,7 +36,7 @@ vice = subprocess.Popen(
     ["xvfb-run", "-a", "x64sc", "-default", "-warp", "+sound", "-kernal", roms + "/kernal-901227-03.bin",
      "-basic", roms + "/basic-901226-01.bin", "-chargen", roms + "/chargen-901225-01.bin", "-reu",
      "-reusize", "16384", "-reuimage", reu, "-autostartprgmode", "1", "+autostart-delay-random",
-     "-remotemonitor", "-remotemonitoraddress", f"ip4://127.0.0.1:{port}", "-autostart",
+     *os.environ.get("VICE_EXTRA", "").split(), "-remotemonitor", "-remotemonitoraddress", f"ip4://127.0.0.1:{port}", "-autostart",
      str(build / "l2c64.prg")],
     env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
@@ -63,10 +65,16 @@ try:
         conn.sendall(line.encode() + b"\n")
         return answer(conn)
 
+    # monitoren melder sig af sig selv: laes til dette svar, saa svarene passer til ordrerne
+    conn.sendall(b"print 4660\n")       # hex: 18016
+    text = b""
+    while not re.search(rb"18016\D.*\(C:\$[0-9a-f]{4}\) $", text, re.S):
+        text += conn.recv(4096)
     send(f"break exec {stop:04x}")
     if skip:
-        send(f"ignore 1 {skip}")
-    conn.settimeout(20)     # brudpunktet rammes ikke mere, naar introen er slut
+        send(f"ignore 1 {skip:x}")
+    first, last, shown = None, 0, 0
+    conn.settimeout(600 if skip else 20)     # brudpunktet rammes ikke mere, naar introen er slut
     for n in range(count):
         conn.sendall(b"x\n")
         try:
@@ -78,6 +86,15 @@ try:
         except socket.timeout:
             break
         send(f'screenshot "{out}/{skip + n:05d}.png" 2')
+        text = send("r")
+        while not (found := re.search(rb"(\d+)\s*\r?\n\(C:", text)):
+            text = answer(conn)
+        last = int(found[1])
+        first = first or (n, last)
+        shown = n
+        conn.settimeout(20)
+    if first and shown > first[0]:
+        print(f"{(last - first[1]) / (shown - first[0]):.1f} cykler pr. tick")
     conn.sendall(b"quit\n")    # saa det sidste skaermbillede bliver skrevet faerdigt
     try:
         vice.wait(30)

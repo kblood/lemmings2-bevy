@@ -5,9 +5,15 @@
 //! Uden afspiller laves kun proevebillederne. Se ../INTRO.md.
 
 mod amiga;
+mod award;
 mod convert;
 mod encode;
 mod sound;
+mod dither;
+mod slut;
+
+/// slutningens og talismanens billeder ligger et fast sted (intro.h, load.c)
+const SCENE_SET: usize = 0x10000;
 
 use amiga::{Amiga, H, Picture, W};
 use std::path::{Path, PathBuf};
@@ -43,14 +49,14 @@ fn sheet(path: &Path, pictures: &[Vec<u8>]) {
 }
 
 /// intro.bin: hoved (256 byte), afspiller, lyd, billeder til de faste farver, billeder med egne.
-/// Tallene i hovedet er afstande fra filens start.
-fn file(player: &[u8], sound: &[u8], fixed: &[u8], own: &[u8]) -> Vec<u8> {
+/// Tallene i hovedet er afstande fra filens start; de faste farver begynder paa et multiplum af `align`.
+fn file(player: &[u8], sound: &[u8], fixed: &[u8], own: &[u8], align: usize) -> Vec<u8> {
     let mut out = vec![0u8; 256];
     out[..4].copy_from_slice(b"L2IN");
     out[4..6].copy_from_slice(&(player.len() as u16).to_le_bytes());
     out.extend_from_slice(player);
     for (at, part) in [(8, sound), (16, fixed), (24, own)] {
-        out.resize(out.len().next_multiple_of(256), 0);
+        out.resize(out.len().next_multiple_of(if at == 16 { align } else { 256 }), 0);
         let start = out.len() as u32;
         out[at..at + 4].copy_from_slice(&start.to_le_bytes());
         out[at + 4..at + 8].copy_from_slice(&(part.len() as u32).to_le_bytes());
@@ -60,6 +66,14 @@ fn file(player: &[u8], sound: &[u8], fixed: &[u8], own: &[u8]) -> Vec<u8> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("slut") {
+        let path = |n: usize| PathBuf::from(std::env::args().nth(n).expect("slut <mappe> <afspiller.bin> <slut.bin>"));
+        return slut::run(&path(2), &path(3), &path(4));
+    }
+    if std::env::args().nth(1).as_deref() == Some("award") {
+        let path = |n: usize| PathBuf::from(std::env::args().nth(n).expect("award <mappe> <afspiller.bin> <award.bin>"));
+        return award::run(&path(2), &path(3), &path(4));
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dir = PathBuf::from(args.first().map(String::as_str).unwrap_or("../build/intro"));
     std::fs::create_dir_all(&dir).expect("udmappen");
@@ -126,8 +140,8 @@ fn main() {
 
     if let (Some(player), Some(to)) = (args.get(1), args.get(2)) {
         let player = std::fs::read(player).expect("afspilleren");
-        assert!((0x1000..=0x1400).contains(&player.len()), "afspilleren er {} byte", player.len());
-        let out = file(&player, &audio, &fixed.data, &own.data);
+        assert!((0x1000..=0x1600).contains(&player.len()), "afspilleren er {} byte", player.len());
+        let out = file(&player, &audio, &fixed.data, &own.data, 256);
         let fixed_end = u32::from_le_bytes(out[16..20].try_into().unwrap()) as usize + fixed.data.len();
         println!("{to}: {} byte; de foerste {fixed_end} (faste farver) skal kunne vaere i REU $C00000-$FFFFFF", out.len());
         assert!(fixed_end <= 0x40_0000 && out.len() - fixed_end <= 0x40_0000, "datasaettet er for stort");

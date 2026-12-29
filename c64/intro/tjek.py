@@ -2,6 +2,7 @@
 """Sammenligner rammerne fra ramme.py med de billeder, der ligger i introens data.
 
   L2_INTRO_DUMP=1 sh intro/build.sh; ...ramme.py...; tjek.py RAMMER build/intro/fast.dump
+  slutningen: scene.py UD --guld --kun slut; tjek.py UD build/intro/slut-fast.dump 'slut-*'
 
 En ramme skal vaere magen til eet billede i data. Ellers skrives rammen, hvor mange punkter og
 hvilke linjer og tegnkolonner der afviger fra det naermeste."""
@@ -14,9 +15,9 @@ from PIL import Image
 frames, dump = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]).read_bytes()
 SIZE = 4 + 48 + 64000
 pictures = [dump[i + 52:i + SIZE] for i in range(0, len(dump), SIZE)]
-files = sorted(frames.glob("*.png"))
-# skaermens sted i skaermbilledet (384 x 272, PAL)
-X, Y = 32, 35
+files = sorted(frames.glob((sys.argv[3] if len(sys.argv) > 3 else "*") + ".png"))
+# skaermens sted i skaermbilledet (384 x 272 for PAL, 384 x 247 for NTSC)
+X, Y = 32, 35 if files and Image.open(files[0]).height == 272 else 23
 
 
 def load(path):

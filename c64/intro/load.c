@@ -18,12 +18,12 @@ static void fetch(unsigned c64, unsigned long reu, unsigned len)
     P8(0xDF01) = 0x91;
 }
 
-void intro_run(uint8_t own)
+uint8_t intro_run(uint8_t own)
 {
     static u8 head[6];
     fetch((unsigned)head, INTRO_REU, sizeof head);
-    if (head[0] != 'L' || head[1] != '2' || head[2] != 'I' || head[3] != 'N') return;
+    if (head[0] != 'L' || head[1] != '2' || head[2] != 'I' || head[3] != 'N') return 0;
     fetch(INTRO_CODE, INTRO_REU + 256, 0x1000);
     fetch(INTRO_CODE_HIGH, INTRO_REU + 256 + 0x1000, (head[4] | (unsigned)head[5] << 8) - 0x1000);
-    ((void (*)(uint8_t))INTRO_CODE)(own);
+    return ((uint8_t (*)(uint8_t))INTRO_CODE)(own);
 }

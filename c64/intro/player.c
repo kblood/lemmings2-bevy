@@ -2,22 +2,17 @@
    poll() kaldes hele tiden, holder takten paa rasterlinjen og spiller lyden. Skiftet mellem hires
    og multicolour paa de raekker, billedet vil, sker i en rasterafbrydelse, saa kopieringen ikke
    kan komme for sent til det. Billederne kopieres med REU-DMA ind i den skjulte skaerm (stykker a
-   hoejst 160 byte: saa laenge kan en afbrydelse hoejst blive forsinket), saa 1 MHz er nok. */
-#include "intro.h"
-#include "../uci.h"
+   hoejst 160 byte: saa laenge kan en afbrydelse hoejst blive forsinket), saa 1 MHz er nok.
 
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef unsigned long u32;
-#define P8(a) (*(volatile u8 *)(a))
-#define P16(a) (*(volatile u16 *)(a))
+   Slutningen (hovedets byte 32 = 8) er samme slags film med slutmelodien i stedet for lydstroemmen,
+   sider, der venter paa et tryk, og tekst i sprites (hires) oven paa hoejre halvdel. */
+#include "faelles.h"
 
-#define TICK_LINE 251           /* en ramme regnes fra foerste linje under billedet */
 #define SPLIT_TOP 30            /* rasterlinje: oeverste punkt i skiftetabellen, over billedet */
 #define SPLIT_EARLY 4           /* linjer: afbrydelsen kommer foer skiftet; en DMA kan forsinke den */
 
 static u32 pictures, sounds;    /* naeste byte i de to stroemme (REU) */
-static u16 lines, last_pos;     /* rasterlinjer pr. ramme (PAL/NTSC) */
+static u16 last_pos;
 static u16 ticks, ntsc_skip;    /* rammer i PAL-takt, 1/50 s */
 static u8 skip, armed, ntsc;
 /* Skiftene i to sider a 32: rasterlinjen, afbrydelsen kommer paa (0 = slut), og $D016. Punkt 0 er
@@ -48,35 +43,61 @@ __asm__(".section .text.split_irq,\"ax\",@progbits\n"
         "5: sta $d012\n"
         "  pla\n  tay\n  pla\n  tax\n  pla\n"
         "  rti\n");
-static u8 head[8], col[4], audio[64], palette[48], machine[50], command[50];
+
+/* ---------- tekst i sprites ---------- */
+/* Syv sprites ved siden af hinanden daekker hoejre halvdel. Tekstens linjer er 12 punkter hver, saa
+   en sprite (21 linjer) rummer to, og tre linjer er fri til at flytte spritene ned til de naeste. */
+#define TEXT_HIGH 0xD000u       /* og til bank 3, under I/O */
+__attribute__((used)) u8 bands[64];     /* pr. baand: Y og syv sprites (numre fra $40) */
+__attribute__((used)) u8 text_next, text_end, text_ready, text_label;
+extern void text_irq(void);
+static u8 text_on;
+
+__asm__(".section .text.high.text_irq,\"ax\",@progbits\n"
+        ".global text_irq\n"
+        "text_irq:\n"
+        "  pha\n  txa\n  pha\n  tya\n  pha\n"
+        "  lda #1\n  sta $d019\n"
+        "  ldx text_next\n  bpl 8f\n  jmp 5f\n8:\n  bne 1f\n"
+        "  lda #$d8\n  sta $d016\n"
+        "1: ldy bands,x\n"
+        "  sty $d001\n  sty $d003\n  sty $d005\n  sty $d007\n  sty $d009\n  sty $d00b\n  sty $d00d\n"
+        /* spritenes numre maa foerst skiftes, naar baandet over er tegnet faerdigt */
+        "  lda text_ready\n"
+        "2: cmp $d012\n  bcs 2b\n"
+        ".irp n,0,1,2,3,4,5,6\n"
+        "  lda bands+1+\\n,x\n  sta $c3f8+\\n\n  and #$3f\n  sta $8ff8+\\n\n"
+        ".endr\n"
+        "  tya\n  clc\n  adc #20\n  sta text_ready\n"
+        "  txa\n  adc #8\n  tax\n"             /* menten er 0 */
+        "  tya\n  adc #16\n  tay\n"            /* fem linjer foer: en DMA kan forsinke os */
+        "  cpx text_end\n  bcc 6f\n"
+        "  ldx text_label\n  beq 4f\n"
+        "  ldy #230\n  bne 6f\n"
+        /* knappens tekst nederst staar i bitmappen: de to sidste raekker er hires */
+        "5: lda #233\n"
+        "3: cmp $d012\n  bcs 3b\n"
+        "  ldy #10\n"                      /* i linje 234's hoejre kant eller 235 (slut.rs: seam) */
+        "7: dey\n  bne 7b\n"
+        "  lda #$c8\n  sta $d016\n"
+        "  ldx #0\n"
+        "4: stx text_ready\n  ldy #30\n"
+        "6: stx text_next\n  sty $d012\n"
+        "  pla\n  tay\n  pla\n  tax\n  pla\n"
+        "  rti\n");
+static u8 head[8], col[4], audio[64];
 __attribute__((used)) u8 run[3];
 static u32 sounds_end;          /* introen kan vare laengere end lyden */
-
-__attribute__((noinline)) static void transfer_reu(u16 c64, u32 reu, u16 len, u8 cmd)
-{
-    P8(0xDF02) = (u8)c64;
-    P8(0xDF03) = (u8)(c64 >> 8);
-    P8(0xDF04) = (u8)reu;
-    P8(0xDF05) = (u8)(reu >> 8);
-    P8(0xDF06) = (u8)(reu >> 16);
-    P8(0xDF07) = (u8)len;
-    P8(0xDF08) = (u8)(len >> 8);
-    P8(0xDF01) = cmd;
-}
-
-/* REU'ens adresse taeller i VICE og den oprindelige REU kun inden for 512 KB (som front.c):
-   der deles ved 64 KB-graenserne, som er billigere at regne paa. */
-__attribute__((noinline)) static void dma(u16 c64, u32 reu, u16 len, u8 cmd)
-{
-    u16 room = (u16)(0u - (u16)reu);
-    if (room && len > room) {
-        transfer_reu(c64, reu, room, cmd);
-        c64 += room;
-        reu += room;
-        len -= room;
-    }
-    transfer_reu(c64, reu, len, cmd);
-}
+static u8 film;                 /* slutningen: sider, tekst og melodi */
+static u8 hit, hold;            /* et nyt tryk; hvor laenge knappen er holdt */
+static u16 tune_wait, tune_at, tune_len;
+static u32 tune_pos;
+#define TUNE 0x80000ul          /* music.bin: hoved, og slutmelodien paa +$20000 (main.c) */
+#define F_PALETTE 1
+#define F_WAIT 2                /* billedet staar, til der trykkes */
+#define F_TEXT 4                /* ny tekst i spritene */
+#define F_SAME 8                /* intet nyt billede */
+#define F_TEXTOFF 16
 
 static void read(const void *to, u32 *from, u16 len)
 {
@@ -84,36 +105,39 @@ static void read(const void *to, u32 *from, u16 len)
     *from += len;
 }
 
-/* linjer siden rammens start (linje TICK_LINE) */
-__attribute__((noinline)) static u16 position(void)
+/* Et billede af melodien, som irq.s spiller den: fem byte pr. stemme. */
+__attribute__((noinline, section(".text.high.tune"))) static void tune_frame(void)
 {
-    u8 high, low;
-    u16 y;
-    do {
-        high = P8(0xD011);
-        low = P8(0xD012);
-    } while ((high ^ P8(0xD011)) & 0x80);
-    y = (u16)(low | (high & 0x80) << 1);
-    return y >= TICK_LINE ? y - TICK_LINE : y + lines - TICK_LINE;
-}
-
-/* fire i en af portene, venstre museknap, RETURN eller mellemrum */
-static u8 pressed(void)
-{
-    u8 down;
-    P8(0xDC00) = 0xFF;
-    down = (u8)(~P8(0xDC00) | ~P8(0xDC01)) & 0x10;
-    P8(0xDC00) = 0xFE;          /* kolonne 0: RETURN er raekke 1 */
-    down |= (u8)~P8(0xDC01) & 0x02;
-    P8(0xDC00) = 0x7F;          /* kolonne 7: mellemrum er raekke 4 */
-    down |= (u8)~P8(0xDC01) & 0x10;
-    P8(0xDC00) = 0xFF;
-    return down;
+    volatile u8 *sid = (volatile u8 *)0xD400;
+    const u8 *f = audio;
+    if (tune_wait) {
+        --tune_wait;
+        return;
+    }
+    if (!tune_len) return;
+    if (!tune_at) {
+        tune_at = tune_len;
+        tune_pos = TUNE + 0x20000ul;
+    }
+    --tune_at;
+    read(audio, &tune_pos, 16);
+    for (; f != audio + 15; f += 5, sid += 7) {
+        sid[0] = f[0];
+        sid[1] = f[1];
+        sid[3] = f[2];
+        sid[5] = f[4] & 0xF0;
+        sid[6] = f[4] | 0xF0;
+        sid[4] = f[3];
+    }
 }
 
 static void sound_frame(void)
 {
     u8 i, n;
+    if (film) {
+        tune_frame();
+        return;
+    }
     if (sounds >= sounds_end) return;
     read(audio, &sounds, 1);
     n = audio[0];
@@ -134,8 +158,19 @@ static void tick(void)
     sound_frame();
     down = pressed();
     /* en knap, der var trykket, da introen startede, skal slippes foerst */
-    if (!down) armed = 1;
-    else if (armed) skip = 1;
+    if (!down) armed = 1, hold = 0;
+    else if (armed) {
+        armed = 0;
+        hit = 1;
+        if (!film) skip = 1;
+    }
+    /* slutningen har mange sider: RUN/STOP, eller et sekund paa knappen, forlader den */
+    else if (film && hold < 100 && ++hold == 50) skip = 1;
+    if (film) {
+        P8(0xDC00) = 0x7F;
+        if (!(P8(0xDC01) & 0x80)) skip = 1;
+        P8(0xDC00) = 0xFF;
+    }
 }
 
 static void poll(void)
@@ -235,30 +270,61 @@ static void plan_splits(const u8 *mask)
     split_at[n + 1] = 0;
 }
 
-static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
+/* DMA til RAM under I/O: overfoerslen begynder ved en skrivning til $FF00 (den er bitmap B's). */
+__attribute__((noinline, section(".text.high.under"))) static void under(u16 c64, u32 reu, u16 len, u8 cmd)
 {
+    __asm__ volatile("php\n\tsei");
+    transfer_reu(c64, reu, len, cmd);
+    P8(0x01) = 0x34;
+    P8(0xFF00) = P8(0xFF00);
+    P8(0x01) = 0x35;
+    __asm__ volatile("plp");
+}
+
+/* Tekstblokken: farve, antal baand, antal sprites; baandene; spritene. Hentes under billedet. */
+__attribute__((noinline, section(".text.high.text"))) static void text(u8 both)
+{
+    static const u8 x[7] = { 0xB8, 0xD0, 0xE8, 0x00, 0x18, 0x30, 0x48 };
+    u16 len;
     u8 i;
-    command[0] = 4;
-    command[1] = op;
-    if (rgb)
-        for (i = 0; i < 48; ++i) command[2 + i] = rgb[i];
-    return uci_command(command, rgb ? 50 : 2, reply, reply ? 49 : 0);
+    read(col, &pictures, 3);
+    text_end = (u8)(col[1] * 8);
+    len = (u16)col[2] * 64;
+    read(bands, &pictures, text_end);
+    under(TEXT_HIGH, pictures, len, 0x81);
+    if (both) dma(TEXT_LOW, pictures, len, 0x91);
+    pictures += len;
+    for (i = 0; i < 7; ++i) {
+        P8(0xD000 + i * 2) = x[i];
+        P8(0xD027 + i) = col[0];
+    }
+    P8(0xD010) = 0x78;
+    P8(0xD017) = P8(0xD01B) = P8(0xD01C) = P8(0xD01D) = 0;
 }
 
-static void clear(u16 at, u16 len)
+/* Skifter mellem de to afbrydelser; kaldes under billedet. */
+__attribute__((noinline, section(".text.high.mode"))) static void text_mode(u8 on)
 {
-    P8(0xDF0A) = 0x40;          /* REU-adressen staar stille paa en nul-byte */
-    dma(at, INTRO_REU + 6, len, 0x91);
-    P8(0xDF0A) = 0;
+    __asm__ volatile("php\n\tsei");
+    P8(0xD015) = on ? 0x7F : 0;
+    text_on = on;
+    text_next = text_ready = 0;
+    split_next = 0;
+    P16(0xFFFE) = on ? (u16)text_irq : (u16)split_irq;
+    P8(0xD012) = SPLIT_TOP;
+    P8(0xD019) = 0xFF;
+    __asm__ volatile("plp");
 }
 
-__attribute__((section(".text.entry"), used)) void intro_player(u8 with_own)
+__attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
 {
-    u8 flags, saved[6], port, ddr_a, ddr_b, own = 0, buffer = 0, dur, i;
+    u8 flags = 0, saved[6], port, ddr_a, ddr_b, own = 0, buffer = 0, dur, i;
     u8 irq_mask;
     u16 target = 0, now, irq;
     u32 offset[3][2];           /* lyd, faste farver, egne: sted og laengde i intro.bin */
-    static u8 dir[32];
+    static u8 dir[48];
+    u32 jump = 0;               /* hertil gaar et tryk, mens filmen koerer */
+    u8 jump_buffer = 0;
     extern u8 __bss_start[], __bss_end[];
     u8 *z;
 
@@ -292,10 +358,26 @@ __attribute__((section(".text.entry"), used)) void intro_player(u8 with_own)
         offset[i][1] = d[4] | (u32)d[5] << 8 | (u32)d[6] << 16;
     }
     /* egne farver: indlaeseren har lagt det saet paa de faste farvers plads */
-    if (with_own && uci_present() && !palette_command(0x51, 0, machine)) own = 1;
+    if (with_own & 0x81 && uci_present() && !palette_command(0x51, 0, machine)) own = 1;
     sounds = INTRO_REU + offset[0][0];
     sounds_end = sounds + offset[0][1];
     pictures = INTRO_REU + offset[1][0];
+    film = dir[32];
+    if (film) {
+        dma(INTRO_FLAG_FROM, INTRO_FLAG, 1, 0x90);
+        hold = 100;             /* en knap, der er nede fra foer, taeller ikke */
+        const u8 *d = dir + 36 + (with_own & 0x81 ? 4 : 0);
+        jump = pictures + (d[0] | (u32)d[1] << 8 | (u32)d[2] << 16);
+        jump_buffer = d[3];
+        tune_wait = (u16)(dir[33] | (u16)dir[34] << 8);
+        dma((u16)head, TUNE, 8, 0x91);
+        if (head[0] == 'L' && head[1] == '2' && head[2] == 'M' && head[3] == 'U')
+            tune_len = (u16)(head[6] | (u16)head[7] << 8);
+        P8(0xD418) = 15;
+        /* spritenes plads tilhoerer menuerne og musikken */
+        dma(TEXT_LOW, SAVED, SAVED_LOW, 0x90);
+        under(TEXT_HIGH, SAVED + SAVED_LOW, 0x1000, 0x80);
+    }
 
     clear(0xA000, 8000);
     clear(0xE000, 8000);
@@ -319,26 +401,48 @@ __attribute__((section(".text.entry"), used)) void intro_player(u8 with_own)
     last_pos = position();
 
     while (!skip) {
+        if (hit && jump && pictures < jump) {   /* frem til foerste side */
+            pictures = jump;
+            buffer = jump_buffer;
+            tune_wait = 0;
+            target = ticks;
+        }
+        hit = 0;
         read(head, &pictures, 1);
         dur = head[0];
         if (!dur) break;
         read(head + 1, &pictures, 6);
         flags = head[6];
         plan_splits(head + 2);  /* foer vi venter: det tager tid */
-        if (flags) read(palette, &pictures, 48);
-        apply();                /* ind i den skjulte skaerm */
+        if (flags & F_PALETTE) read(palette, &pictures, 48);
+        if (!(flags & F_SAME)) {
+            apply();                        /* ind i den skjulte skaerm */
+            if (flags & F_TEXT) text(1);    /* den foerste side: mange sprites, saa i god tid */
+        }
         target += dur;
-        while (ticks < target && !skip) poll();
+        while ((short)(target - ticks) > 0 && !skip && !hit) poll();
         /* vend billedet i starten af en ramme */
         now = ticks;
         while (ticks == now && !skip) poll();
-        buffer ^= 1;
-        P8(0xDD00) = (u8)((saved[5] & 0xFC) | (buffer ? 0 : 1));
-        P8(0xD018) = buffer ? 0x08 : 0x38;
-        P8(0xD021) = head[1];
-        split_page ^= 32;       /* tages i brug oeverst i billedet */
-        colours();
-        if (flags && own) palette_command(0x52, palette, 0);
+        text_label = head[5] ? 0x80 : 0;    /* raekke 24 er hires */
+        if (!(flags & F_SAME)) {
+            buffer ^= 1;
+            P8(0xDD00) = (u8)((saved[5] & 0xFC) | (buffer ? 0 : 1));
+            P8(0xD018) = buffer ? 0x08 : 0x38;
+            P8(0xD021) = head[1];
+            split_page ^= 32;   /* tages i brug oeverst i billedet */
+            colours();
+        }
+        else if (flags & F_TEXT) text(0);
+        if (flags & F_TEXT && !text_on) text_mode(1);
+        if (flags & F_TEXTOFF) text_mode(0);
+        if (flags & F_PALETTE && own) palette_command(0x52, palette, 0);
+        if (flags & F_WAIT) {
+            hit = 0;
+            while (!hit && !skip) poll();
+            hit = 0;
+            target = ticks;
+        }
     }
 
     for (i = 0; i < 25; ++i) P8(0xD400 + i) = 0;
@@ -349,6 +453,11 @@ __attribute__((section(".text.entry"), used)) void intro_player(u8 with_own)
     P8(0xD012) = 120;           /* irq.s: irq_install */
     P8(0xD019) = 0xFF;
     P8(0xD01A) = irq_mask;
+    if (film) {
+        P8(0xD015) = 0;
+        dma(TEXT_LOW, SAVED, SAVED_LOW, 0x91);
+        under(TEXT_HIGH, SAVED + SAVED_LOW, 0x1000, 0x81);
+    }
     if (own) palette_command(0x52, machine, 0);
     while (pressed()) ;         /* trykket maa ikke ogsaa ramme menuen */
     P8(0xDC02) = ddr_a;
@@ -361,4 +470,5 @@ __attribute__((section(".text.entry"), used)) void intro_player(u8 with_own)
     P8(0x01) = port;
     __asm__ volatile("plp");
     (void)saved[0];
+    return 0;
 }

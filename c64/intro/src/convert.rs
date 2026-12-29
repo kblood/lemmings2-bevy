@@ -27,7 +27,7 @@ pub struct Frame {
     pub hires: u32,
 }
 
-fn lab(c: [u8; 3]) -> [f32; 3] {
+pub fn lab(c: [u8; 3]) -> [f32; 3] {
     let [r, g, b] = c.map(|v| {
         let v = v as f32 / 255.0;
         if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
@@ -75,14 +75,11 @@ pub struct Converter {
     fixed: Costs,
 }
 
-/// Saa mange farver i Amiga-billedet.
-const SOURCE: usize = 32;
-
-/// Egne 16 farver til et billede: k-middel over de 32 farveregistre vejet med antal punkter. Farve 0
+/// Egne 16 farver til et billede: k-middel over billedets farver vejet med antal punkter. Farve 0
 /// er sort. Der startes fra forrige billedes grupper, saa bitmappen ikke aendres, naar der tones.
 pub struct Own {
     pub rgb: [[u8; 3]; 16],
-    group: [u8; SOURCE],
+    group: Vec<u8>,
 }
 
 impl Converter {
@@ -109,17 +106,18 @@ impl Converter {
     }
 
     pub fn own(&self, pic: &Picture, before: Option<&Own>) -> Own {
-        let mut weight = [0u32; SOURCE];
+        let source = pic.colors.len();
+        let mut weight = vec![0u32; source];
         for &p in &pic.pix {
-            weight[p as usize & 31] += 1;
+            weight[p as usize] += 1;
         }
-        let colors = pic.colors.map(rgb12);
-        let labs: [[f32; 3]; SOURCE] = std::array::from_fn(|i| self.lab[pic.colors[i] as usize]);
-        let run = |mut group: [u8; SOURCE]| -> (f32, Own) {
+        let colors: Vec<[u8; 3]> = pic.colors.iter().map(|&c| rgb12(c)).collect();
+        let labs: Vec<[f32; 3]> = pic.colors.iter().map(|&c| self.lab[c as usize]).collect();
+        let run = |mut group: Vec<u8>| -> (f32, Own) {
             let mut rgb = [[0u8; 3]; 16];
             for _ in 0..12 {
                 let mut sum = [[0u64; 4]; 16];
-                for i in 0..SOURCE {
+                for i in 0..source {
                     let g = &mut sum[group[i] as usize];
                     for k in 0..3 {
                         g[k] += colors[i][k] as u64 * weight[i] as u64;
@@ -133,7 +131,7 @@ impl Converter {
                 }
                 let pal = rgb.map(lab);
                 let mut moved = false;
-                for i in 0..SOURCE {
+                for i in 0..source {
                     if weight[i] == 0 {
                         continue;
                     }
@@ -148,13 +146,13 @@ impl Converter {
                 }
             }
             let pal = rgb.map(lab);
-            let error = (0..SOURCE).map(|i| weight[i] as f32 * weighed(labs[i], pal[group[i] as usize], 4.0)).sum();
+            let error = (0..source).map(|i| weight[i] as f32 * weighed(labs[i], pal[group[i] as usize], 4.0)).sum();
             (error, Own { rgb, group })
         };
         // fra bunden: de 15 hyppigste farver faar hver sin gruppe
-        let mut order: Vec<usize> = (0..SOURCE).filter(|&i| weight[i] > 0 && colors[i] != [0; 3]).collect();
+        let mut order: Vec<usize> = (0..source).filter(|&i| weight[i] > 0 && colors[i] != [0; 3]).collect();
         order.sort_by_key(|&i| u32::MAX - weight[i]);
-        let mut group = [0u8; SOURCE];
+        let mut group = vec![0u8; source];
         let mut seeds: Vec<[u8; 3]> = vec![[0; 3]];
         for &i in &order {
             if seeds.len() < 16 && !seeds.contains(&colors[i]) {
@@ -162,13 +160,13 @@ impl Converter {
             }
         }
         let seed_lab: Vec<[f32; 3]> = seeds.iter().map(|&c| lab(c)).collect();
-        for i in 0..SOURCE {
+        for i in 0..source {
             group[i] = (0..seeds.len()).min_by(|&a, &b| weighed(labs[i], seed_lab[a], 4.0).total_cmp(&weighed(labs[i], seed_lab[b], 4.0))).unwrap() as u8;
         }
         let fresh = run(group);
         match before {
             Some(b) => {
-                let warm = run(b.group);
+                let warm = run(b.group.clone());
                 if warm.0 <= fresh.0 * 1.5 + 5.0 { warm.1 } else { fresh.1 }
             }
             None => fresh.1,
