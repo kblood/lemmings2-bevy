@@ -56,6 +56,7 @@ class Spil(Vice):
         else:
             raise Fejl("menuen kom ikke")
         self.wait_front()
+        self.watch()
 
     # ---------- tilstand ----------
     def byte(self, name):
@@ -318,7 +319,7 @@ class Spil(Vice):
 
     def give(self, wanted, skill, keyboard):
         """Vaelger evnen i panelet og klikker paa figuren. Giver trinnet og figuren: staar
-        flere ganske ens oven i hinanden, kan kun den forreste vaelges, og den er lige saa god."""
+        flere oven i hinanden, kan kun den forreste vaelges, og en ens lige ved er lige saa god."""
         head = self.head()
         slot = list(head[12:20]).index(skill)
         left = head[20 + slot]
@@ -338,8 +339,10 @@ class Spil(Vice):
             raise Fejl(f"evnen {skill:#x} blev ikke valgt (plads {slot + 1}, {'tast' if keyboard else 'klik'})")
         at = self.aim(wanted, skill, lems)
         if not at:
-            for twin, l in enumerate(lems):
-                if l == lems[wanted] and twin != wanted:
+            me = lems[wanted]
+            for twin in sorted(range(len(lems)), key=lambda i: abs(lems[i]["x"] - me["x"])):
+                l = lems[twin]
+                if twin != wanted and abs(l["x"] - me["x"]) <= 6 and l == dict(me, x=l["x"]):
                     at = self.aim(twin, skill, lems)
                     if at:
                         wanted = twin
@@ -352,6 +355,8 @@ class Spil(Vice):
         self.click()
         if not self.until(lambda: self.byte("gives") != gives):
             return None
+        if not self.until(lambda: self.head()[20 + slot] != left):
+            return None         # kernen afviste (figuren skiftede selv i samme trin)
         if self.head()[20 + slot] != left - 1:
             raise Fejl(f"antallet af evnen {skill:#x} er {self.head()[20 + slot]}, ventede {left - 1}")
         return trin, wanted
@@ -359,6 +364,7 @@ class Spil(Vice):
     def play(self, plan, log):
         """Udfoerer planen. Giver listen over det, der faktisk blev givet."""
         self.begun = self.seconds
+        stock = sum(self.head()[20:28])
         done, name = [], {}
         for number, (at, skill, planned) in enumerate(plan):
             self.run_to(at)
@@ -379,11 +385,23 @@ class Spil(Vice):
             else:
                 # planen kan stadig lykkes uden; dommen er resultatet
                 log(f"       lemming {wanted} kunne ikke faa {skill:#04x} ved trin {at}-{self.passes()}: sprunget over")
+        self.run_to(self.passes() + 2)
+        # taget tilbage af kernen, efter at klikket var talt: figuren skiftede selv i trinnet
+        self.refused = len(done) - (stock - sum(self.head()[20:28])) if self.playing() else 0
         self.pause(0)
         # hurtigt frem, til banen er slut
         self.point(304, 190, 6)
         self.click()
         return done
+
+    def nuke(self):
+        """To klik paa NUKE inden for to sekunder; derfor uden warp."""
+        self.point(304, 170, 4)
+        self.warp(False)
+        for _ in range(2):
+            self.click()
+        self.wait_frames(5)
+        self.warp(True)
 
     def finish(self, last, over, seconds=400):
         """Venter paa banens slutning; staar der bare nogen tilbage, gives der op med
@@ -391,10 +409,7 @@ class Spil(Vice):
         end = time.monotonic() + seconds
         while self.playing():
             if over - last > 300 and self.passes() > last + 40:
-                self.point(304, 170, 4)
-                for _ in range(2):
-                    self.click()
-                    self.wait_frames(10)
+                self.nuke()
                 over = last
             if time.monotonic() > end:
                 raise Fejl(f"banen slutter ikke: trin {self.passes()}")
@@ -458,7 +473,7 @@ def run_tribe(levels, options, points):
                 problems = []
                 if (saved, medal) != (want[0], want[2]):
                     problems.append(f"pc'en siger {want[0]} {want[2]} med samme liste {done}")
-                if want[1] != len(done):
+                if want[1] != len(done) - game.refused:
                     problems.append(f"pc'en tog kun {want[1]} af {len(done)} tildelinger")
                 if folder:
                     game.picture(folder / f"{level + 1}-resultat.png")

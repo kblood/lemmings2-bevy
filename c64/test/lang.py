@@ -71,9 +71,9 @@ class Lang:
         got = self.game.read(at, len(want))
         moved = {i for i in range(len(want)) if got[i] != want[i]}
         if section not in self.images:
+            self.expect(len(moved) < 64, f"{section} er ikke den, der blev bygget: {len(moved)} byte")
             self.images[section] = moved
             self.say(f"{section}: {len(moved)} byte retter koden selv")
-            self.expect(len(moved) < 64, f"{section} er ikke den, der blev bygget: {len(moved)} byte")
         new = moved - self.images[section]
         self.expect(not new, f"{section} er aendret i RAM: " + ", ".join(f"${at + i:04x}={got[i]:02x} (var {want[i]:02x})" for i in sorted(new)[:8]))
 
@@ -101,7 +101,15 @@ class Lang:
     def menu(self):
         self.code(".text")
         self.code(".rodata")
-        self.code(".frontov")
+        # mens en bane hentes, bruger indlaeseren (load.c) menuernes plads
+        end = time.monotonic() + 30
+        while True:
+            try:
+                return self.code(".frontov")
+            except Fejl:
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.2)
 
     # ---------- handlinger ----------
     def begin(self, level, opened):
@@ -231,10 +239,7 @@ class Lang:
                 return
             if way == "giv op":
                 g.pause(0)
-                g.point(304, 170, 4)
-                for _ in range(2):
-                    g.click()
-                    g.wait_frames(12)
+                g.nuke()
                 g.wait_front(S_RESULT)
                 self.did("givet op")
                 break

@@ -73,6 +73,7 @@ class Vice:
         start = self.dir / "start.reu"
         cmd = [sys.executable, C64 / "image.py", "--start", start]
         subprocess.run(cmd + (["--bane", str(bane - 1)] if bane else []), check=True)
+        self.guard = None
         self.port, self.text, self.fast = free_port(), free_port(), True
         self.talk = None
         self.requests = 0
@@ -114,6 +115,35 @@ class Vice:
         self.running = True
         self.window = None
 
+    def watch(self):
+        """Staa vagt ved KERNAL's BRK: er programmet loebet ud i tom hukommelse, ender det der."""
+        self.guard = self.stop_at(0xFE66)
+
+    def fallen(self):
+        self.guard = None
+        self.running = False
+        time.sleep(0.2)
+        lines = self.ask("r", "chis 200", "m 0100 01ff", "m 0000 00ff")
+        to = BUILD / "tmp" / f"brk-{os.getpid()}-{self.port}.txt"
+        to.write_text(lines)
+        raise Fejl(f"programmet loeb paa et BRK (se {to})")
+
+    def ask(self, *lines, seconds=1):
+        """Tekstmonitorens svar, mens maskinen staar."""
+        if self.talk is None:
+            self.talk = socket.create_connection(("127.0.0.1", self.text), 30)
+        out = ""
+        for line in ("",) + lines:
+            self.talk.settimeout(seconds)
+            if line:
+                self.talk.sendall(line.encode() + b"\n")
+            try:
+                while True:
+                    out += self.talk.recv(65536).decode("latin-1")
+            except socket.timeout:
+                pass
+        return out
+
     # ---------- monitoren ----------
     def _read(self, n):
         out = b""
@@ -134,6 +164,8 @@ class Vice:
         self.sock.sendall(struct.pack("<BBIIB", 2, 2, len(body), self.requests, code) + body)
         while True:
             m = self._message()
+            if m[0] == HIT and self.guard is not None and struct.unpack_from("<I", m[3])[0] == self.guard:
+                self.fallen()
             if m[2] == self.requests:
                 if m[1]:
                     raise Fejl(f"monitoren svarede fejl {m[1]:#x} paa {code:#x}")
@@ -198,6 +230,8 @@ class Vice:
                 self.sock.settimeout(60)
                 return None
             if kind == HIT and body[4]:
+                if struct.unpack_from("<I", body)[0] == self.guard:
+                    self.fallen()
                 hit = struct.unpack_from("<I", body)[0]
             if kind == STOPPED and hit is not None:
                 self.sock.settimeout(60)
@@ -253,7 +287,8 @@ class Vice:
         begin, end = self.frames(), time.monotonic() + seconds
         while (self.frames() - begin) & 0xFFFF < n:
             if time.monotonic() > end:
-                raise Fejl("maskinen staar stille")
+                at = self.pc()
+                raise Fejl(f"maskinen staar stille ved ${at:04x}: {self.read(max(at - 8, 0), 16).hex(' ')} (koerte: {self.running})")
             time.sleep(0.002)
 
     # ---------- taster og mus ----------
