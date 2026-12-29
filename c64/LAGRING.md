@@ -198,12 +198,14 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
 | `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
+| `0x540000`-`0x56FFFF` | objekternes striber, lavet ved banestart (`start.c`, `strips()`) |
 | `0x5E0000`, `0x5E8000` | kernen og menuerne (med deres variable), som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md), "RAM") |
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
 | `0x5D0000` | det, bufferen dækker, mens der hentes |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
+| `0x600000`-`0x7FFFFF` | figurernes billeder som lister, lavet første gang de tegnes (`asm/bob.s`) |
 | `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
