@@ -6,6 +6,7 @@
 .global sfx, mring, mhead, mtail
 .global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on, spr_x8
 .global ktap
+.global flip_to, flip
 
 .section .zp.bss,"aw",@nobits
 mptr:	.zero 2
@@ -21,6 +22,8 @@ mouse_moved: .zero 1
 mouse_click: .zero 1		; bit 4: venstre trykket, bit 0: hoejre
 spr_on:	.zero 1
 spr_x8:	.zero 1			; de andre sprites' bit i $D010 (view.c: rammen)
+flip_to: .zero 1		; ikke 0: $D018 for skaermen, der skal vises (view.c)
+flip_now: .zero 1		; naeste afbrydelse er ved linje 251 og skifter kun skaerm
 pot_x:	.zero 1
 pot_y:	.zero 1
 delta:	.zero 1
@@ -97,16 +100,70 @@ irq_kernal:			; KERNAL har allerede gemt A, X og Y
 	cld
 	lda #$01
 	sta $d019
+	lda flip_now
+	bne 1f
 	jsr music
 	jsr effect
 	jsr mouse
 	jsr keys
+	jsr flip_ask
+	jmp 2f
+1:	jsr flip_do
+	lda #0
+	sta flip_now
+	lda #120
+	sta $d012
+2:
 	pla
 	tay
 	pla
 	tax
 	pla
 	rti
+
+; Skaermen skiftes uden for billedet (linje 251 til 50). Hovedloekken venter ikke:
+; afbrydelsen ved linje 120 stiller sig selv til linje 251, naar der er noget at vise.
+; flip kaldes af view.c, naar flip_to er sat; er linje 120 forbi, stiller den selv om.
+flip:	php
+	sei
+	lda $d019		; linje 120 er lige naaet: afbrydelsen klarer det
+	lsr
+	bcs 1f
+	bit $d011
+	bmi 2f
+	lda $d012
+	cmp #122
+	bcc 1f			; (linje 0-50 kunne skifte nu; det goer 251 ogsaa)
+2:	jsr flip_ask
+1:	plp
+	rts
+flip_ask:
+	lda flip_to
+	beq 9f
+	lda $d011		; over linje 255, eller 248 og frem: nu
+	bmi flip_do
+	lda $d012
+	cmp #248
+	bcs flip_do
+	cmp #48			; linje 120 blev meget forsinket
+	bcc flip_do
+	lda #251
+	sta $d012
+	sta flip_now
+9:	rts
+flip_do:
+	ldx flip_to
+	beq 9b
+	lda $dd00
+	and #$fc		; $08: bank 3, $38: bank 2
+	cpx #$38
+	bne 1f
+	ora #1
+1:	sta $dd00
+	stx $d018
+	lda #0
+	sta flip_to
+	rts
 
 ; 15 registre pr. billede, fem pr. stemme: frekvens lo/hi, bredde, kontrol, rate
 music:	ldx mtail

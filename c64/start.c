@@ -29,7 +29,8 @@ extern u8 core_state[];
 extern unsigned char g_minutes;         /* core_set_minutes laeser den */
 extern int view_cam_x, view_cam_y;
 extern u8 gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour;
-extern u8 bob_shr[4][256], bob_shl[4][256], bob_keep[256], bob_rowlo[160], bob_rowhi[160];
+extern u8 bob_gen;
+void bob_init(void);                    /* asm/bob.s: koden, der tegner figurer */
 
 static void fetch(u16 to, u32 from, u16 len)
 {
@@ -137,33 +138,97 @@ static void cursor_shapes(void)
     for (i = 0; i < 2; ++i) memcpy((void *)cursor_at[i], shape, sizeof shape);
 }
 
-/* bob.s' tabeller */
-static void tables(void)
+/* Listerne i REU $600000-$9FFFFF (asm/bob.s), der er regnet om til en anden bane,
+   gaelder ikke mere: bob_gen taeller op, og kun hver 255. gang nulstilles de alle
+   (4 sekunder; ved den foerste bane, for REU'en kan indeholde hvad som helst). */
+static void lists(void)
 {
-    u16 b;
-    u8 s, port;
-    __asm__ volatile("sei");    /* tabellerne ligger i RAM under I/O */
-    port = P8(0x01);
-    P8(0x01) = 0x34;
-    for (b = 0; b < 256; ++b) {
-        u8 keep = 0, v = (u8)b;
-        if (!(v & 0xc0)) keep |= 0xc0;
-        if (!(v & 0x30)) keep |= 0x30;
-        if (!(v & 0x0c)) keep |= 0x0c;
-        if (!(v & 0x03)) keep |= 0x03;
-        bob_keep[b] = keep;
-        for (s = 0; s < 4; ++s) {
-            bob_shr[s][b] = (u8)(v >> (s * 2));
-            bob_shl[s][b] = s ? (u8)(v << (8 - s * 2)) : 0;
+    static u8 zero;
+    if (!++bob_gen) bob_gen = 1;
+    if (bob_gen == 1) {
+        u8 bank;
+        for (bank = 0x60; bank < 0xa0; ++bank) {
+            P16(0xDF02) = (u16)&zero;
+            P16(0xDF04) = 0;
+            P8(0xDF06) = bank;
+            P16(0xDF07) = 0;            /* 64 KB */
+            P8(0xDF0A) = 0x80;          /* samme adresse i C64'en */
+            P8(0xDF01) = 0x90;
         }
+        P8(0xDF0A) = 0;
     }
-    for (s = 0; s < 160; ++s) {
-        u16 at = (u16)(s >> 3) * 320 + (s & 7);
-        bob_rowlo[s] = (u8)at;
-        bob_rowhi[s] = (u8)(at >> 8);
+    bob_init();
+}
+
+/* Objekternes celler (common/anim.rs) samlet i striber, som common/anim.s tegner: op
+   til 13 celler ved siden af hinanden med samme slags og samme antal billeder. Stribens
+   billeder ligger paa hver sin side fra dens foerste: 16 byte bitmap pr. celle fra 0 og
+   2 byte skaerm pr. celle fra 208. R_STRIPS: "L2ST", antal; posterne fra +16 er cellens
+   (soejle, raekke, art, antal billeder, -, -, billedord), men med tegn i bredden paa
+   plads 4 og foerste side paa plads 8. Spriternes poster kopieres. */
+#define R_CELLS 0x30c00ul
+#define WIDE 13
+static u8 strip[10], strips_n, picture[256];
+static u16 strip_page, strip_list[WIDE];
+
+static u16 cell_lists(u8 bank, u8 blobs)
+{
+    u8 f, k, n = strip[4] >> 1;
+    u16 at;
+    if (!n) return 0;
+    strip[8] = (u8)strip_page;
+    strip[9] = (u8)(strip_page >> 8);
+    for (f = 0; f < strip[3]; ++f, ++strip_page) {
+        for (k = 0; k < n; ++k) {
+            fetch((u16)&at, (u32)bank << 16 | (u16)(strip_list[k] + f * 2), 2);
+            fetch((u16)picture + k * 16, (u32)blobs << 16 | at, 16);
+            fetch((u16)picture + 208 + k * 2, (u32)blobs << 16 | (u16)(at + 16), 2);
+        }
+        reu(STASH, picture, (u32)strip_page << 8, 256);
     }
-    P8(0x01) = port;
-    __asm__ volatile("cli");
+    return 1;
+}
+
+static void strip_out(void)
+{
+    reu(STASH, strip, R_STRIPS + 16 + (u16)strips_n * 10, 10);
+    ++strips_n;
+    strip[4] = 0;
+}
+
+static void strips(void)
+{
+    u8 cells[10], e[10], i;
+    fetch((u16)cells, R_CELLS, 10);
+    strip_page = (u16)(R_STRIPS >> 8) + 8;
+    strips_n = 0;
+    strip[4] = 0;
+    if (!memcmp(cells, "L2AN", 4))
+        for (i = 0; i < cells[4]; ++i) {
+            u8 bob;
+            fetch((u16)e, (u16)(cells[6] | (u16)cells[7] << 8) + (u32)((u16)cells[8] << 8) * 256 + (u16)i * 10, 10);
+            bob = (u8)(e[1] == 0xff);
+            if (strip[4] && (bob || strip[4] == WIDE * 2 || e[0] != (u8)(strip[0] + strip[4])
+                             || memcmp(e + 1, strip + 1, 3) || (e[2] && memcmp(e + 6, strip + 6, 2)))) {
+                cell_lists(cells[9], cells[5]);
+                strip_out();
+            }
+            if (bob) {
+                memcpy(strip, e, 10);
+                strip_out();
+            } else {
+                if (!strip[4]) {
+                    memcpy(strip, e, 10);
+                    strip[4] = 0;
+                }
+                strip_list[strip[4] >> 1] = (u16)(e[8] | (u16)e[9] << 8);
+                strip[4] += 2;
+            }
+        }
+    if (cell_lists(cells[9], cells[5])) strip_out();
+    memcpy(e, "L2ST", 4);
+    e[4] = strips_n;
+    reu(STASH, e, R_STRIPS, 5);
 }
 
 /* Spilskaermen, bortset fra foerste billede (view_first). 0 = ingen grafik. */
@@ -172,7 +237,8 @@ static u8 view_start(void)
     u8 i, start[4];
     fetch((u16)&head, R_HEADER, sizeof head);
     if (memcmp(head.magic, "L2GF", 4)) return 0;
-    tables();
+    lists();
+    strips();
     gfx_brick = head.brick;
     gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
     gfx_lem_colour = head.mc2;
@@ -194,8 +260,8 @@ static u8 view_start(void)
     P8(0xD02A) = start[3];
     P8(0xD005) = 0; P8(0xD007) = 0;     /* skjult, til view_panel saetter den */
     for (i = 0; i < 2; ++i) {
-        P8(screen_at[i] + 0x3fa) = 0xFD;
-        P8(screen_at[i] + 0x3fb) = 0xFE;
+        P8(screen_at[i] + 0x3fa) = (u8)((frame_shape[i] & 0x3fff) >> 6);
+        P8(screen_at[i] + 0x3fb) = (u8)(((frame_shape[i] & 0x3fff) >> 6) + 1);
     }
     P8(0xD017) = 0x0C; P8(0xD01D) = 0x0C; P8(0xD01B) = 0; P8(0xD01C) = 0;
     panel_mode = MODE_NORMAL;

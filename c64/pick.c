@@ -16,19 +16,26 @@ extern u8 core_state[];
 extern u8 fuses[];
 extern u8 ent_ok;               /* pc Sim::ok: tog den sidste tilstand imod figuren? */
 
+/* asm/bob.s: den naeste figur i feltet near_x + 0-9, near_y + 0-11 */
+extern u8 near_i;
+extern const u8 *near_l;
+extern u16 near_x, near_y;
+u8 bob_near(void);
+
 /* pr. rang: 1 + den sidste figur i listen */
 static u8 hover[5];
 
 u8 pick_find(u16 x, u16 y)
 {
-    const u8 *l = lems;
-    u8 i, any = 0;
+    u8 any = 0;
     memset(hover, 0, sizeof hover);
-    x += 5;
-    y += 11;
-    for (i = 0; i < core_state[8]; ++i, l += 16) {
+    near_x = x - 4;
+    near_y = y;
+    near_l = lems - 16;
+    near_i = 0xff;
+    while (bob_near()) {
         static u8 b;
-        if (l[13] || (u16)(x - *(const u16 *)l) >= 10 || (u16)(y - *(const u16 *)(l + 2)) >= 12) continue;
+        const u8 i = near_i, *l = near_l;
         /* skjult: i en teleporter, eller spraengt */
         if (tribe) {
             reu(FETCH, &b, R_STAT + (u16)i * 16, 1);

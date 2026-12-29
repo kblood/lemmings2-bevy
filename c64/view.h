@@ -34,12 +34,13 @@ extern struct view_head view_head;
 #define R_COLOUR 0x3b000ul
 #define R_ANIMS 0x5c000ul
 #define R_SPRITES 0x5c400ul
+#define R_STRIPS 0x540000ul     /* objekternes striber: start.c, common/anim.s */
 /* skaerm A og B, og deres sigtekorn */
 static const uint16_t bitmap_at[2] = { 0xA000u, 0xE000u };
 static const uint16_t screen_at[2] = { 0x8C00u, 0xC000u };
 static const uint16_t cursor_at[2] = { 0x8800u, 0xC400u };
-/* rammens to sprites lige efter bitmappene, billede $FD og $FE i begge banker */
-static const uint16_t frame_shape[2] = { 0xBF40u, 0xFF40u };
+/* rammens to sprites: efter bitmap A, og sidst i RAM under I/O (link.ld) */
+static const uint16_t frame_shape[2] = { 0xBF40u, 0xDF80u };
 
 /* Viser spilskaermen, som start.c har gjort klar. */
 void view_first(void);

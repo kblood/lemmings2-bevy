@@ -466,6 +466,10 @@ static void play(u16 held, u16 pressed, u8 frames)
     if ((u8)core_status()[2]) end_level();
 }
 
+#ifdef TEGN
+#include "test/tegn.c"
+#endif
+
 int main(void)
 {
     u16 last, previous = 0, stable = 0, joystick = 0;
@@ -490,6 +494,9 @@ int main(void)
     if (boot_first()) intro_run(front_palettes());
     start_in();                 /* introen har brugt bitmap A */
     boot_menu();
+#ifdef TEGN
+    tegn_run();                 /* maaler og gemmer billederne (test/tegn.py) */
+#endif
     last = frame_count();
 #ifdef SCRIPT
     script_zero = last;

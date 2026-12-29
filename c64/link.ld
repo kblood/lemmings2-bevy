@@ -1,7 +1,7 @@
 /* Hukommelsen under spillet (planen staar i STAMMER.md, afsnittet "RAM"):
      $033C-$03FB  kernens celletabel          (.bss.tape)
      $0400-$07FF  kernens raekker og rutiner   (.bss.screen0; kortets buffere i menuerne)
-     $0801-KERN-1 program, data, bss og stak (vokser ned fra KERN)
+     $0801-KERN-1 program, data, bss og stak (vokser ned fra bob_run = KERN - 256)
      KERN-$87FF   kernen under spillet, menuerne udenfor (.kern / .frontov)
      $7800-$87FF  under spillet: banens overlay, 3. del
      $8800-$887F  sigtekornet/haanden
@@ -9,10 +9,14 @@
      $8C00-$8FFF  skaerm A
      $9000-$9FFF  banens overlay, 1. del
      $A000-$BF3F  bitmap A; startstykket ved program- og banestart (.startov)
+     $BF40-$BFBF  rammens sprites, bank 2 (view.h: frame_shape)
+     $BFC0-$BFFF  bob.s' billede               (.bss.bobuf)
      $C000-$C47F  skaerm B og sigtekornet
      $C480-$CFFF  banens overlay, 2. del
-     $D000-$DFFF  RAM under I/O: bob.s' tabeller og musikkens ring (.bss.bobtab, .bss.mring)
+     $D000-$DF7F  RAM under I/O: musikkens ring (.bss.mring)
+     $DF80-$DFFF  rammens sprites, bank 3
      $E000-$FF3F  bitmap B
+     $FF40-$FFF9  anim.s' variable, mens der tegnes (.bss.highbuf; $01 = $35)
    Uden for spillet ligger indlaeseren (load.c, uci.c) i overlayets 1. og 2. del;
    overlayet hentes foerst bagefter, ved banestart. Er et omraade fuldt, saa se
    STAMMER.md, "RAM": meget kan ligge i et stykke, der kun er der, naar det bruges.
@@ -40,16 +44,21 @@ MEMORY {
     start   (rw) : ORIGIN = 0xA000, LENGTH = 0x1900   /* startstykket: bitmap A over panelet */
     image   (r)  : ORIGIN = KERN, LENGTH = 0xD000 - KERN   /* det, prg'en har fra KERN */
     gap     (rw) : ORIGIN = 0x8880, LENGTH = 0x0380
-    underio (rw) : ORIGIN = 0xD000, LENGTH = 0x1000
+    underio (rw) : ORIGIN = 0xD000, LENGTH = 0x0F80
+    afterA  (rw) : ORIGIN = 0xBFC0, LENGTH = 0x0040
+    afterB  (rw) : ORIGIN = 0xFF40, LENGTH = 0x00BA
 }
 
 /* Store tabeller uden for programmet. De nulstilles ikke ved start: hver af dem
-   fyldes, foer den laeses. Under I/O kan kun laeses og skrives med $01 = $34. */
+   fyldes, foer den laeses. Under I/O kan kun laeses og skrives med $01 = $34, og fra
+   $E000 kan kun laeses med $01 = $34 eller $35. */
 SECTIONS {
     .tape (NOLOAD) : { *(.bss.tape) } > tape
     .screen0 (NOLOAD) : { *(.bss.screen0) } > screen0
     .gap (NOLOAD) : { *(.bss.gap) } > gap
-    .underio (NOLOAD) : { *(.bss.bobtab) *(.bss.mring) } > underio
+    .underio (NOLOAD) : { *(.bss.mring) } > underio
+    .afterA (NOLOAD) : { *(.bss.bobuf) } > afterA
+    .afterB (NOLOAD) : { *(.bss.highbuf) } > afterB
 }
 
 /* Foer commodore.ld, saa disse filer ikke havner i .text og .rodata. front_total
@@ -64,17 +73,37 @@ SECTIONS {
             *front.o(.data .data.* .bss .bss.* .noinit .noinit.*)
             *menu.o(.data .data.* .bss .bss.* .noinit .noinit.*)
         }
-        /* effekterne (fx.c), mens de tegnes: det, der huskes, foerst, saa det kan gemmes
-           for sig. bob_draw, som de kalder, ligger derfor i programmet */
-        .fxov {
-            KEEP(*fx.o(.fxstate))
-            __fx_state_end = .;
-            *fx.o(.text .text.* .rodata .rodata.* .data .data.* .bss .bss.* .noinit .noinit.*)
-            BYTE(0)
-        }
     } > kern
 }
+/* Effekterne (fx.c) ender, hvor kernens plads ender. Det, der ligger efter kernen, bliver i
+   RAM hele banen (swap_kernel): altid variablerne, og saa meget kode, som kernen lader vaere
+   plads til. Resten hentes ind over kernen, mens de tegner; de sjaeldne funktioner, som
+   ligger foerst, kun naar de skal bruges (swap.S: fx_draw, fx_more). */
+SECTIONS {
+    .fxov (OVL3 - SIZEOF(.fxov)) : AT(LOADADDR(.frontov) + SIZEOF(.frontov)) {
+        *fx.o(.text.rare)
+        __fx_hot = .;
+        *fx.o(.text .text.* .rodata .rodata.*)
+        *fx.o(.bss.fx_buf)      /* huskes ikke fra billede til billede */
+        __fx_vars = .;
+        *fx.o(.data .data.* .bss .bss.* .noinit .noinit.*)
+        BYTE(0)
+    } > kern
+}
+NOCROSSREFS(.kern .fxov)
+__fx_at = ADDR(.fxov);
+__kern_end = KERN + SIZEOF(.kern);
+__fx_keep = MAX(__kern_end, __fx_hot);
+__fx_keep_size = OVL3 - __fx_keep;
+__fx_hot_size = __fx_keep - __fx_hot;
+__fx_rare_size = __fx_hot - __fx_at;
+REU_FX = 0x5000;                /* i bank $5E (swap.S) */
+REU_FX_HOT = REU_FX + __fx_hot - __fx_at;
+REU_FX_KEEP = REU_FX + __fx_keep - __fx_at;
+REU_UNHOT = __fx_hot - KERN;    /* kernen ligger fra 0 */
+REU_UNRARE = __fx_at - KERN;
 ASSERT(SIZEOF(.kern) <= OVL3 - KERN && SIZEOF(.fxov) <= OVL3 - KERN, "kernen eller effekterne (fx.c) naar ind i overlayets 3. del");
+ASSERT(__kern_end <= __fx_vars, "kernen rammer effekternes variable (fx.c), som skal huskes: saenk KERN");
 
 /* Startstykket: programstart og banestart (start.c, intro/load.c og de dele af kernen
    og irq.s, der kun koerer da). Det ligger i bitmap A, over panelet, mens skaermen er
@@ -118,7 +147,6 @@ __front_load = LOADADDR(.frontov);
 __front_size = SIZEOF(.frontov);
 __fx_load = LOADADDR(.fxov);
 __fx_size = SIZEOF(.fxov);
-__fx_state = __fx_state_end - ADDR(.fxov) + 1;
 
 INCLUDE commodore.ld
 
@@ -129,7 +157,9 @@ SECTIONS {
 
 INPUT(unmap-basic.o)
 
-__stack = KERN;
+/* koden, der tegner figurer (asm/bob.s: bob_init laver den): 247 byte paa en hel side */
+bob_run = KERN - 0x100;
+__stack = bob_run;
 /* Astra-runde 55 §2: stakgrænsen eksplicit fastlagt; assertion fanger
    senere layout-arbejde der skyder stakken op over grænsen. */
 ASSERT(ADDR(.basic_header) == 0x0801, "prg'en skal begynde med BASIC-linjen paa $0801");

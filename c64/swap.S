@@ -8,10 +8,10 @@
 .equ REU_FRONT, 0x8000
 .equ REU_LOAD,  0xc000
 .equ REU_HIGH,  0xd000
-.equ REU_FX,    0x5000		; hoejst 10 KB
+; REU_FX (0x5000, hoejst 10 KB) og dens dele staar i link.ld
 .equ REU_START, 0x3000		; efter kernen: hoejst 8 KB
 
-.global swap_front, swap_kernel, loader_in, start_in, fx_draw
+.global swap_front, swap_kernel, loader_in, start_in, fx_draw, fx_more
 
 ; .init.050 koeres foer stak og bss (.init.100 og frem)
 .section .init.050,"ax",@progbits
@@ -164,45 +164,55 @@ text:	.byte 13
 
 ; ---------- stykkerne ----------
 .section .text.swap,"ax",@progbits
-; adresse i C64'en, REU-side, laengde
+; adresse i C64'en, i REU'en og laengde
 .macro entry c64, reu, len
 	.word \c64
-	.byte >(\reu)
+	.word \reu
 	.word \len
 .endm
 pieces:
 .equ P_KERN, 0
 	entry KERN, REU_KERN, __kern_size
-.equ P_FRONT, 5			; med menuernes variable
+.equ P_FRONT, 6			; med menuernes variable
 	entry KERN, REU_FRONT, __front_size
-.equ P_LOAD, 10
+.equ P_LOAD, 12
 	entry 0x9000, REU_LOAD, __load_size
-.equ P_HIGH, 15
+.equ P_HIGH, 18
 	entry __high_at, REU_HIGH, __high_size
-.equ P_FX, 20
-	entry KERN, REU_FX, __fx_size
-.equ P_FXSTATE, 25
-	entry KERN, REU_FX, __fx_state
-.equ P_UNFX, 30			; kernen, hvor effekterne laa
-	entry KERN, REU_KERN, __fx_size
-.equ P_START, 35
+.equ P_FX, 24
+	entry __fx_at, REU_FX, __fx_size
+.equ P_START, 30
 	entry 0xa000, REU_START, __start_size
+; effekterne i tre dele (link.ld): det efter kernen, som bliver i RAM, det, der
+; altid skal bruges, og det sjaeldne; og kernen, hvor de to sidste laa
+.equ P_FXKEEP, 36
+	entry __fx_keep, REU_FX_KEEP, __fx_keep_size
+.equ P_FXHOT, 42
+	entry __fx_hot, REU_FX_HOT, __fx_hot_size
+.equ P_UNHOT, 48
+	entry __fx_hot, REU_UNHOT, __fx_hot_size
+.equ P_FXRARE, 54
+	entry __fx_at, REU_FX, __fx_rare_size
+.equ P_UNRARE, 60
+	entry __fx_at, REU_UNRARE, __fx_rare_size
 
-; X = stykket: saetter overfoerslen op
+; X = stykket: saetter overfoerslen op. C = 0: det er tomt
 piece:	lda pieces,x
 	sta reu_c64
 	lda pieces+1,x
 	sta reu_c64+1
 	lda pieces+2,x
-	sta reu_addr+1
-	lda pieces+3,x
-	sta reu_len
-	lda pieces+4,x
-	sta reu_len+1
-	lda #0
 	sta reu_addr
+	lda pieces+3,x
+	sta reu_addr+1
 	lda #BANK
 	sta reu_addr+2
+	lda pieces+4,x
+	sta reu_len
+	lda pieces+5,x
+	sta reu_len+1
+	ora reu_len
+	cmp #1
 	rts
 
 ; indlaeseren (load.c, uci.c) paa $9000 og $C480: hent den, foer den kaldes.
@@ -221,18 +231,31 @@ fetch:	lda #0x91
 stash:	lda #0x90
 	sta reu_cmd
 	jsr piece
+	bcc 1f
 	jmp reu_transfer
 
-; effekterne (fx.c) deler adresser med kernen: hent dem, koer dem, gem det, de
-; husker, og hent kernen tilbage (kernen skriver aldrig i sin egen kode)
+; effekterne (fx.c) deler adresser med det sidste af kernen: hent det, der mangler, koer
+; dem, og hent kernen tilbage (den skriver aldrig i sin egen kode)
 fx_draw:
-	ldx #P_FX
+	lda #0
+	sta rare_in
+	ldx #P_FXHOT
 	jsr fetch
 	jsr fx_main
-	ldx #P_FXSTATE
-	jsr stash
-	ldx #P_UNFX
+	ldx #P_UNHOT
+	jsr fetch
+	lda rare_in
+	beq 1f
+	ldx #P_UNRARE
 	bne fetch
+; fx.c: de sjaeldne funktioner skal bruges i dette billede
+fx_more:
+	lda rare_in
+	bne 1f
+	inc rare_in
+	ldx #P_FXRARE
+	bne fetch
+1:	rts
 
 swap_front:
 	lda front_in
@@ -249,8 +272,11 @@ swap_kernel:
 	ldx #P_FRONT
 	jsr stash
 	ldx #P_KERN
-	beq fetch
+	jsr fetch
+	ldx #P_FXKEEP
+	bne fetch
 1:	rts
 
 .section .data.swap,"aw",@progbits
 front_in:	.byte 0		; prg'en begynder med kernen
+rare_in:	.byte 0		; de sjaeldne effekter ligger paa kernens plads
