@@ -3,6 +3,8 @@
  * pc'en maerker cellerne inden for hoerevidde; her regnes det samme ud af
  * figurernes poster, naar en gaaende eller dansende spoerger: en celle er
  * maerket, naar en figur i 0x60-0x6a (ogsaa en doed) daekker den. */
+.zeropage __rc6
+.zeropage __rc7
 .include "layout.inc"
 .include "tribe.inc"
 
@@ -72,6 +74,7 @@ music_init:
 enter6:
     lda #1
     sta music_on
+    sta fresh
     lda index
     clc
     adc #0x60
@@ -192,130 +195,164 @@ copy:
     bpl 1b
     rts
 
-/* C=1: cellen ved figuren er inden for en attractors hoerevidde */
+/* C=1: cellen ved figuren er inden for en attractors hoerevidde. Kun enter6
+ * kan goere en figur til attractor, saa listen over dem samles foerst, naar
+ * der er kommet en ny; tilstand og sted laeses hver gang i posten, som den er
+ * midt i trinnet. */
 covered:
-    lda px+1            /* cellen: x >> 4, y >> 3 */
-    sta cx+1
-    lda px
-    ldx #4
-    jsr shift_word
+    lda fresh
+    beq 1f
+    jsr collect
+1:  lda px+1            /* cellen: (x >> 4) + 8, (y >> 3) + 5 */
+    asl
+    asl
+    asl
+    asl
     sta cx
-    lda py+1
-    sta cx+1
+    lda px
+    lsr
+    lsr
+    lsr
+    lsr
+    ora cx
+    clc
+    adc #8
+    sta cx
     lda py
-    ldx #3
-    jsr shift_word
+    lsr
+    lsr
+    lsr
     sta cy
-    lda #<lems
-    sta record+1
-    lda #>lems
-    sta record+2
-    lda core_state+ST_COUNT
-    sta left
+    lda py+1
+    and #7
+    tax
+    lda cy
+    ora shl5,x
+    clc
+    adc #5
+    sta cy
     lda #0
     sta seen
-    lda left
-    bne each
-    jmp none
+    ldy listed
+    beq none
 each:
+    sty left
+    lda list_lo-1,y
+    sta __rc6
+    lda list_hi-1,y
+    sta __rc7
     ldy #6
-    jsr record
+    lda (__rc6),y
     cmp #0x60
     bcc next
     cmp #0x6b
     bcs next
     inc seen
-    /* dy = cy - (y >> 3) + 5, 0-10 */
+    /* cy - (y >> 3), 0-10 */
     ldy #3
-    jsr record
-    sta cx+1
+    lda (__rc6),y
+    and #7
+    tax
     dey
-    jsr record
-    ldx #3
-    jsr shift_word
-    sta tmp
+    lda (__rc6),y
+    lsr
+    lsr
+    lsr
+    ora shl5,x
+    eor #0xff
     sec
-    lda cy
-    sbc tmp
-    clc
-    adc #5
+    adc cy
     cmp #11
     bcs next
     asl
-    sta row
-    /* dx = cx - (x >> 4) + 8, 0-15 */
-    ldy #1
-    jsr record
-    sta cx+1
+    tax
+    /* cx - (x >> 4), 0-15 */
     dey
-    jsr record
-    ldx #4
-    jsr shift_word
+    lda (__rc6),y
+    asl
+    asl
+    asl
+    asl
     sta tmp
+    dey
+    lda (__rc6),y
+    lsr
+    lsr
+    lsr
+    lsr
+    ora tmp
+    eor #0xff
     sec
-    lda cx
-    sbc tmp
-    clc
-    adc #8
+    adc cx
     cmp #16
     bcs next
-    ldx row
     cmp #8
     bcc 1f
     inx
     sbc #8
 1:  tay
-    lda #0x80
-    cpy #0
-    beq 3f
-2:  lsr
-    dey
-    bne 2b
-3:  and pattern,x
+    lda pattern,x
+    and bit8,y
     beq next
     sec
     rts
 next:
-    clc
-    lda record+1
-    adc #16
-    sta record+1
-    bcc 1f
-    inc record+2
-1:  dec left
-    beq 3f
-    jmp each
-3:  lda seen
+    ldy left
+    dey
+    bne each
+    lda seen
     bne 2f
 none:
     sta music_on        /* ingen attractor tilbage */
 2:  clc
     rts
 
-/* A = lav byte af (cx+1:A) >> X */
-shift_word:
-    sta work
-1:  lsr cx+1
-    ror work
-    dex
+/* listed = adresserne paa posterne i 0x60-0x6a (ogsaa doede) */
+collect:
+    lda #<lems
+    sta __rc6
+    lda #>lems
+    sta __rc7
+    lda #0
+    sta fresh
+    sta listed
+    ldx core_state+ST_COUNT
+    beq 3f
+1:  ldy #6
+    lda (__rc6),y
+    cmp #0x60
+    bcc 2f
+    cmp #0x6b
+    bcs 2f
+    ldy listed
+    inc listed
+    lda __rc6
+    sta list_lo,y
+    lda __rc7
+    sta list_hi,y
+2:  clc
+    lda __rc6
+    adc #16
+    sta __rc6
+    bcc 4f
+    inc __rc7
+4:  dex
     bne 1b
-    lda work
-    rts
+3:  rts
 
-/* A = postens byte Y; adressen skrives ind i instruktionen */
 .section ".ovl2.data", "aw", @progbits
-record:
-    lda 0xffff,y
-    rts
 seed: .byte 0x91, 0xf4, 0x45, 0x25
 work: .space 4, 0
 index: .byte 0
 music_on: .byte 0
 rnd: .byte 0
-cx: .word 0
+cx: .byte 0
 cy: .byte 0
 tmp: .byte 0
-row: .byte 0
+fresh: .byte 0       /* 1: en ny attractor siden collect */
+listed: .byte 0
 left: .byte 0
 seen: .byte 0
 pattern: .space 22, 0
+list_lo: .space MAX_LEMS, 0
+list_hi: .space MAX_LEMS, 0
