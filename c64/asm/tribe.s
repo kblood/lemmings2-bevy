@@ -1055,6 +1055,7 @@ xrec_dma:
 
 /* core_give: efter trinnene, foer hash (PC: assign). Tabellen paa $b104
  * siger, hvilke evner hver tilstand kan faa. */
+.globl give_tribe
 give_tribe:
     lda core_state+ST_GIVE
     beq give_end

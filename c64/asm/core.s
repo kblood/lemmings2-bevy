@@ -475,6 +475,13 @@ hashed_all:
     sta core_state + ST_GIVE
     rts
 
+/* Mellem to trin: giv den evne, core_give fik, nu (pick.c). Pc'en giver den ogsaa
+ * efter trinnets bevaegelser. ST_GIVE skal slettes bagefter. */
+.globl core_give_now
+core_give_now:
+    lda tribe
+    beq give_classic
+    jmp give_tribe
 /* core_give: figuren ST_GIVE - 1 (vaek eller ej; assign_skill afgoer det). */
 give_classic:
     ldx core_state + ST_GIVE

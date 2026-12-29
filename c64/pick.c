@@ -1,0 +1,74 @@
+/* Pc'ens valg af lemming (pick.h). For sig selv, saa test/klik.py kan proeve netop
+   denne kode mod pc'en. */
+#include <string.h>
+#include "core.h"
+#include "start.h"
+#include "pick.h"
+
+typedef uint8_t u8;
+typedef uint16_t u16;
+
+#define R_RANKS 0x300a0ul       /* pc'ens tabel $37dcc (c64-gfx.rs) */
+#define R_STAT 0x5400cul        /* figurernes stat (tribe.inc X_STAT) */
+#define ST_GIVE 18
+
+extern u8 core_state[];
+extern u8 fuses[];
+extern u8 ent_ok;               /* pc Sim::ok: tog den sidste tilstand imod figuren? */
+
+/* pr. rang: 1 + den sidste figur i listen */
+static u8 hover[5];
+
+u8 pick_find(u16 x, u16 y)
+{
+    const u8 *l = lems;
+    u8 i, any = 0;
+    memset(hover, 0, sizeof hover);
+    x += 5;
+    y += 11;
+    for (i = 0; i < core_state[8]; ++i, l += 16) {
+        static u8 b;
+        if (l[13] || (u16)(x - *(const u16 *)l) >= 10 || (u16)(y - *(const u16 *)(l + 2)) >= 12) continue;
+        /* skjult: i en teleporter, eller spraengt */
+        if (tribe) {
+            reu(FETCH, &b, R_STAT + (u16)i * 16, 1);
+            if (b & 4) continue;
+        } else if (l[6] == 0x18 && l[8] >= 0x10) continue;
+        reu(FETCH, &b, R_RANKS + l[6], 1);
+        if (l[14]) ++b;
+        if (b > 4) b = 4;
+        hover[b] = any = (u8)(i + 1);
+    }
+    return any;
+}
+
+/* pc assign: PICK_GIVEN, PICK_STOP (tabellen siger nej; ok er, som den var) eller
+   PICK_NONE (figuren sagde selv nej: ok er falsk) */
+static u8 assign(u8 i, u8 skill)
+{
+    const u8 *l = lems + (u16)i * 16;
+    u8 state = l[6], abil = l[14], fuse = fuses[i];
+    memcpy(current, l, 16);
+    if (!can_take(skill)) return PICK_STOP;
+    core_give(i, skill);
+    ent_ok = 1;
+    core_give_now();
+    core_state[ST_GIVE] = 0;
+    /* Classic melder det ikke selv */
+    if (!tribe && l[6] == state && l[14] == abil && fuses[i] == fuse) ent_ok = 0;
+    return ent_ok ? PICK_GIVEN : PICK_NONE;
+}
+
+u8 pick_give(u8 skill, u8 left)
+{
+    u8 r;
+    if (tribe && aim_lock) return PICK_STOP;
+    for (r = 5; r--;) {
+        u8 got;
+        if (!hover[r]) continue;
+        got = left ? assign((u8)(hover[r] - 1), skill) : PICK_STOP;
+        if (got == PICK_GIVEN) return got;
+        if (got == PICK_STOP && ent_ok) return got;
+    }
+    return PICK_NONE;
+}

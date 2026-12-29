@@ -466,6 +466,8 @@ load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
     sta anim_index
     jsr call_leave       /* bevarer Y */
+    lda #1
+    sta ent_ok           /* pc start_state: ok, til en evne afvises (pick.c) */
     /* enhver ny tilstand faar en frisk jordpeger */
     ldx tick_index
     lda #0

@@ -15,6 +15,8 @@ void core_set_minutes(void); /* laesser g_minutes, sat af C i main.c */
 void core_pass(unsigned long *out);
 /* Giv evnen efter næste bevægelse, før hash. */
 void core_give(unsigned char lem_index, unsigned char skill);
+/* Som core_give, men straks: kun mellem to trin (pick.c). */
+void core_give_now(void);
 void core_plan(unsigned char lem_index, unsigned char slot);
 
 /* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
