@@ -677,7 +677,7 @@ dig:
     and #15
     sta frame
     and #7
-    bne dig_done
+    bne dig_idle
     jsr queue_dig
     beq dig_down
     lda #6              /* staal */
@@ -707,6 +707,10 @@ dig_probe:
     cmp #5
     bne dig_probe
     jmp enter_fall
+/* Paa de billeder, hvor en graver, minoer eller basher staar stille, roerer
+ * pc'en ikke ved noget (trinnet giver false): heller ikke en blokering. */
+dig_idle:
+    inc no_contact
 dig_done:
     rts
 dig_dx: .byte 0,1,2,254,255
@@ -939,13 +943,13 @@ bash_queue:
     bne steel_bash
     lda frame
     cmp #5
-    bne bash_done
+    bne idle
     lda #3
     sta tries
 bash_check:
     jsr forward_pixel
     jsr solid_at
-    bne bash_done
+    bne idle
     dec tries
     bne bash_check
 stop_bash:
@@ -982,7 +986,10 @@ forward_pixel:
     lda t_x+1
     adc dir+1
     sta t_x+1
+moved:
     rts
+idle:
+    jmp dig_idle
 
 /* Skrå gravning med to maskebilleder og to skridt pr. cyklus. */
 mine:
@@ -999,7 +1006,7 @@ mine_frame:
     cmp #15
     beq mine_move
     cmp #3
-    bcs mine_done
+    bcs idle
     clc
     adc #9
     ldx dir
@@ -1018,7 +1025,7 @@ mine_queue:
     bne stop_mine
     lda #1
     jsr steel_up
-    beq mine_done
+    beq idle
 stop_mine:              /* staal */
     lda #6
     jsr snd
@@ -1029,10 +1036,8 @@ mine_move:
     jsr beside
     jsr beside
     jsr probe
-    bne mine_done
+    bne moved
     jmp enter_fall
-mine_done:
-    rts
 
 /* Faldskærmens tabel ved 0x9fca, ét indeks pr. par af ord. */
 float_step:
@@ -1229,6 +1234,8 @@ mark:
 
 .globl steer
 steer:
+    lsr no_contact          /* sat: en graver, der staar stille */
+    bcs steer_done
     ldx blocker_count
     beq steer_done
     lda state
@@ -1236,28 +1243,6 @@ steer:
     beq steer_done
     cmp #0x5e
     beq steer_done
-    /* pc'en roerer ikke ved noget paa de billeder, hvor en graver staar stille */
-    cmp #0x15
-    bne 1f
-    lda frame
-    beq steer_next
-    cmp #3
-    beq steer_next
-    cmp #15
-    bne steer_done
-    beq steer_next
-1:  cmp #0x14
-    bne 2f
-    lda frame
-    and #15
-    sbc #2
-    cmp #4
-    bcc steer_done
-2:  cmp #0x11
-    bne steer_next
-    lda frame
-    and #7
-    bne steer_done
 steer_next:
     dex
     bmi steer_done
