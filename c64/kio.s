@@ -22,6 +22,13 @@ kpages:	.zero 1
 ; SETNAM og SETLFS; A = sekundaeradresse
 named:
 	pha
+	lda 0xd030		; seriebussen taaler ingen turbo; registrene laeses og
+	sta fast30		; skrives uden virkning, hvor de ikke findes
+	lda 0xd031
+	sta fast31
+	lda #0
+	sta 0xd030
+	sta 0xd031
 	lda #0
 	sta $9d			; ingen "SEARCHING FOR"
 	lda klen
@@ -80,7 +87,14 @@ fail:
 close:
 	jsr $ffcc		; CLRCHN
 	lda #2
-	jmp $ffc3		; CLOSE
+	jsr $ffc3		; CLOSE
+quick:	lda fast30
+	sta 0xd030
+	lda fast31
+	sta 0xd031
+	rts
+fast30:	.byte 0
+fast31:	.byte 0
 
 ksave:
 	lda #1
@@ -95,6 +109,9 @@ ksave:
 	ldx kend
 	ldy kend+1
 	jsr $ffd8		; SAVE
+	php
+	jsr quick
+	plp
 	bcs 1f
 	lda $90
 	and #0xbf

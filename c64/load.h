@@ -5,6 +5,9 @@
      ind i C64'ens RAM, fra mappen l2data paa SD-kort eller USB-stik
    - uden: KERNAL fra det drev, programmet kom fra (kio.s); i VICE en mappe
      paa pc'en som drev 8
+   - eller intet: et samlet REU-billede (c64/samlet), lagt ind af maskinens
+     egen menu (MiSTer); banerne pakkes ud af REU'en selv (expand.s), og kun
+     fremgangen gaar gennem KERNAL
 
    Koden har sit eget omraade ($9000 og $C800, som overlayene og introen ogsaa
    bruger): kald loader_in(), foer noget herfra kaldes. En fil hentes ind i

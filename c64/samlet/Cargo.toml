@@ -1,0 +1,12 @@
+# Laver filerne til maskiner uden Command Interface (MiSTer): et REU-billede med
+# hele spillet og en diskette til fremgangen. Se ../LAGRING.md.
+[package]
+name = "l2-c64-samlet"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[profile.release]
+opt-level = 3
+
+[workspace]

@@ -34,6 +34,12 @@ void unpack(const u8 *src);
 #define BY_PAK 1                /* Command Interface, l2levels.pak */
 #define BY_UCI 2                /* Command Interface, mappen (Software IEC) */
 #define BY_DRIVE 3              /* KERNAL, mappen */
+#define BY_REU 4                /* alt ligger i REU-billedet (c64/samlet) */
+
+/* Det samlede REU-billede: "L2PK" paa STORE; resten staar i expand.s, som
+   ligger i billedet og koeres paa STORE_CODE, i enden af bufferen. */
+#define STORE 0x600000ul
+#define STORE_CODE 0x8200u
 
 #define LEVELS 120
 #define LEVEL_BYTES 0x80000ul
@@ -93,11 +99,19 @@ static u8 find(const char *file)
     return 0;
 }
 
+static u8 in_reu(void)
+{
+    dma(0x91, path, STORE, 4);
+    if (memcmp(path, "L2PK", 4)) return 0;
+    by = BY_REU;
+    return 1;
+}
+
 uint8_t data_init(uint8_t device)
 {
     kdev = device >= 8 ? device : 8;
     if (!uci_present()) {
-        by = BY_DRIVE;
+        if (!in_reu()) by = BY_DRIVE;
         return 1;
     }
     /* Med Command Interface bruges KERNAL aldrig: paa C64 Ultimate er LOAD
@@ -106,6 +120,7 @@ uint8_t data_init(uint8_t device)
     if (find("l2levels.pak")) by = BY_PAK;
     else if (find("l2data/20/100000")) by = BY_UCI;     /* musikkens foerste fil */
     P8(0xD031) = speed;
+    if (!by) in_reu();
     return by;
 }
 
@@ -247,12 +262,27 @@ HIGH static u8 pressed(void)
     return down;
 }
 
+/* ---------- det samlede billede ---------- */
+/* Pakker en bane ud; det meste andet ligger paa sin plads i forvejen. */
+static u8 store_group(u16 group)
+{
+    u8 r, border = P8(0xD020);
+    borrow();
+    P8(0xD031) = 15;
+    dma(0x91, (void *)STORE_CODE, STORE + 0x800, 0x600);
+    r = ((u8 (*)(u16))STORE_CODE)(group);    /* 0 = LOAD_OK, 1 = LOAD_MISSING */
+    give_back();
+    P8(0xD020) = border;
+    return r;
+}
+
 uint8_t load_group(uint16_t group)
 {
     u16 part;
     u8 result, border;
     if (by == BY_NONE) return LOAD_MISSING;
     if (by == BY_PAK) return pak_group(group);
+    if (by == BY_REU) return store_group(group);
     border = P8(0xD020);
     borrow();
     for (part = 0;; ++part) {
