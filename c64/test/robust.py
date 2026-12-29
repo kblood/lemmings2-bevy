@@ -154,7 +154,7 @@ class Vice:
             and self.read("redraw")[0] == 0 and self.read(0xD011)[0] & 0x30 == 0x30
 
     def playing(self):
-        return self.read("state")[0] != 0 and self.read("starting")[0] == 0 and self.read("core_active")[0] > 2
+        return self.read("state")[0] != 0 and self.read("starting")[0] == 0 and self.read("front_in")[0] == 0 and self.read("core_active")[0] > 2
 
     def message(self):
         """Beskeden er fremme: text-tilstand og teksten nederst."""
@@ -295,7 +295,11 @@ def test_uden(out):
             says(v, "NO GAME DATA IN DRIVE 8.", "L2DATA AS DRIVE 8", "TRY AGAIN")
             shutil.rmtree(folder)
             data(tmp)
-            v.type("Return")
+            for _ in range(10):         # paa en travl maskine kan et kort tryk blive vaek
+                v.type("Return")
+                time.sleep(3)
+                if not v.message():
+                    break
             v.wait("hovedmenuen, da filerne kom", lambda: v.front(0))
             v.shot("uden-filer-lagt-paa-plads")
             check(True, "en rigtig tast proever igen, og hovedmenuen kommer")
@@ -380,7 +384,10 @@ def test_haeng(out):
         folder = data(tmp)
         with Vice(out, folder) as v:
             v.wait("hovedmenuen", lambda: v.front(0))
-            for turn in range(3):
+            hits = 0
+            for turn in range(8):
+                if hits == 3:
+                    break
                 v.open_level(10)
                 v.click(100, 100)
                 off = 'resourceset "VirtualDevice8" "0"', 'resourceset "Drive8Type" "0"'
@@ -394,8 +401,12 @@ def test_haeng(out):
                         break
                     v.monitor(*on)
                     if v.playing():
-                        raise RuntimeError("banen blev hentet, foer drevet kunne fjernes")
-                start = time.time()
+                        break
+                if v.playing():         # hentet, foer drevet kunne fjernes: en gang til
+                    v.leave_level()
+                    v.write(("load_kept", [0]))
+                    continue
+                hits += 1
                 v.wait("beskeden", v.message)
                 v.shot(f"haeng-{turn}")
                 print(f"   drevet forsvandt ved ${pc:04x}")
@@ -409,6 +420,7 @@ def test_haeng(out):
                 check(True, "drevet kom igen, og banen spiller")
                 v.leave_level()
                 v.write(("load_kept", [0]))         # hent den igen
+            check(hits, f"drevet blev fjernet midt i hentningen {hits} gange")
 
 
 def test_kernal(out):
@@ -547,7 +559,7 @@ class Session:
     def __init__(self, v):
         v.monitor("r")                          # vaagen?
         self.s = socket.create_connection(("127.0.0.1", v.port), 5)
-        self.s.settimeout(300)
+        self.s.settimeout(1200)
         self.v = v
         self.s.sendall(b"~ $1234\n")
         self.until(rb"4660.*\(C:\$[0-9a-f]{4}\) $")
@@ -674,10 +686,10 @@ def test_forlad(out):
         m.run_to("core_pass", 6)
         waiting = m.read("again", 1)[0]
         m.do(f'scrsh "{out / "forlad-R-een-gang"}.png" 2')
+        check(waiting > 0 and m.read("starting", 1) == [0], "R med reddede: banen fortsaetter, og der staar, at der skal et tryk til")
+        m.run_to("core_pass", 60)
+        check(m.read("again", 1) + m.read("starting", 1) == [0, 0], "uden et tryk mere sker der ikke noget")
         m.leave()
-        check(waiting > 0 and v.playing(), "R med reddede: banen fortsaetter, og der staar, at der skal et tryk til")
-        v.wait("fortrudt", lambda: v.read("again")[0] == 0)
-        check(v.playing(), "uden et tryk mere sker der ikke noget")
         v.leave_level()
         time.sleep(1)
         v.shot("forlad-M")

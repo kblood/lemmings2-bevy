@@ -126,8 +126,8 @@ class Vice:
         # hovedloekken skal naa rundt: saa er det tegnet
         live = sym["mouse_live"]
         self.write((live, [0]))
-        while time.time() < end + 60 and self.read(live) == [0]:
-            time.sleep(0.2)
+        while time.time() < end + 60 and (self.read(live) == [0] or not test()):
+            time.sleep(0.2)         # efter introen er menuen foerst ved at blive hentet
         print("ok:", what)
 
     def click(self, x, y):
