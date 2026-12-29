@@ -45,10 +45,10 @@ check_exit:
     bne water_contact
     lda px
     cmp door
-    bne no_exit
+    bne water_contact       /* vandet kan staa i udgangens hoejde (bane 5) */
     lda px+1
     cmp door+1
-    bne no_exit
+    bne water_contact
     lda state
     cmp #0x42
     beq no_exit
@@ -65,6 +65,7 @@ no_exit:
 water_contact:
     ldx door+13
     beq no_exit
+    lda py
     cmp door+13
     bcc no_exit
     lda state
@@ -932,6 +933,10 @@ burst_state:
     beq air_burst
     cmp #0x16
     beq air_burst
+    cmp #0x5d
+    beq air_burst
+    cmp #0x5f
+    beq air_burst
     lda #0x18
     jmp load_anim
 air_burst:
@@ -1074,6 +1079,31 @@ steer:
     beq steer_done
     cmp #0x5e
     beq steer_done
+    /* en graver, der bliver staaende i trinnet, roerer ikke ved noget (pc states_a.rs:
+     * return false) og vendes foerst, naar den flytter sig */
+    cmp #0x11
+    beq 1f
+    cmp #0x14
+    beq 2f
+    cmp #0x15
+    bne steer_next
+    lda frame               /* minearbejderen: 0, 3 og 15 flytter */
+    beq steer_next
+    cmp #3
+    beq steer_next
+    cmp #15
+    beq steer_next
+    rts
+1:  lda frame               /* ned: 0 og 8 */
+    and #7
+    beq steer_next
+    rts
+2:  lda frame               /* vandret: 2-5 og 18-21 graver */
+    and #15
+    sec
+    sbc #2
+    cmp #4
+    bcc steer_done
 steer_next:
     dex
     bmi steer_done
