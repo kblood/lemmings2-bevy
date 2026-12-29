@@ -68,6 +68,21 @@ Ikke gjort: cartridge-udgave, måling af loadtiden.
 
 Det samme i bredere form til andre spil: `bevy-retro/docs/C64-STORAGE.md`.
 
+## Fælles indlæser til C64U og VICE (målt 29/12 2026, ikke bygget)
+
+Målt på C64 Ultimate (firmware 1.2.1, 1 MHz) med filer i `/Temp/` på Software IEC (drev 11):
+
+| Vej | Målt |
+|---|---|
+| Command Interface, target `$05`: `LOAD_SU` (`$10`) + `LOAD_EX` (`$11`), DMA til C64-RAM | 12 × 32 KB = 384 KB på 0,6 s, data korrekte |
+| KERNAL `LOAD` fra drev 11 (almindelig seriebus) | 8 KB på 12,2 s (ca. 670 byte/s), data korrekte |
+
+En bane er ca. 370 KB, så almindelig `LOAD` tager ca. 9 minutter på C64U. Forslaget er de samme filer i
+en mappe begge steder: C64U henter dem med `LOAD_EX`, VICE med `LOAD` fra drev 8 (mappe på pc'en),
+og indlæseren lægger hvert stykke i REU'en. Ikke prøvet: skift til en anden mappe end `/Temp/`,
+tiden i VICE og REU-kopieringen. Et `LOAD`-forsøg lige efter DMA-vejen i samme program gik i stå
+efter 689 byte; årsagen er ikke fundet.
+
 ## Menuerne
 
 Hovedmenuen, stammekortet, banens forhåndsvisning og resultatet er pc'ens skærmbilleder
