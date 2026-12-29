@@ -48,10 +48,11 @@ def build():
     # banestart (gc fjerner programstarten, som kalder menuer og indlaeser)
     sh([*cc, "-fno-lto", "-fnonreentrant", "-ffunction-sections", "-c", "start.c", "-o", "build/billede/start.o"], cwd=C64)
     sh([MOS / "bin/mos-c64-clang", "-c", "swap.S", "-Iasm", "-o", "build/billede/swap.o"], cwd=C64)
-    asm = [f"asm/{n}.s" for n in "core walk terrain tribe flight reu bob".split()]
+    asm = [f"asm/{n}.s" for n in "core walk terrain tribe flight reu bob anim".split()]
     objs = (C64 / "build/ovl/objs").read_text().split()
     sh([*cc, "-Wl,-T,build/ovl/ovl.ld", "-T", "link.ld", "-Wl,--no-check-sections", "-mlto-zp=60", "-Wl,-Map=build/billede/billede.map", "test/billede.c", *asm, *objs,
-        "build/billede/fx.o", "build/billede/start.o", "build/billede/swap.o", "-o", "build/billede/billede.prg"], cwd=C64)
+        "build/billede/fx.o", "build/billede/start.o", "build/billede/swap.o", "build/asm/unpack_boot.o", "-o", "build/billede/billede.prg"], cwd=C64)
+    sh([sys.executable, "prg.py", "build/billede/billede.prg"], cwd=C64)
 
 
 def rust():
@@ -89,6 +90,7 @@ def run(what, span, sheet):
     image[0x100000:0x100004] = struct.pack("<HH", passes, len(script) // 4)
     image[0x110000:0x110000 + len(script)] = script
     image[0x120000:0x120000 + len(mouse)] = mouse
+    image[0x600405] = 0x48                      # figurlisterne: billederne ligger fra $600000
     reu = d / "run.reu"
     reu.write_bytes(image)
     cycles = 12_000_000 + passes * int(os.environ.get("CYCLES_PER_PASS", "1000000")) + (last - first + 1) * 2_000_000

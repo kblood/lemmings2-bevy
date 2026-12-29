@@ -14,12 +14,17 @@ static void draw_effects(void);
 #undef fx_draw
 void fx_draw(void);
 #include "start.h"
+#include "../load.h"
 
 /* det, start.c bruger af main.c ved banestart */
 unsigned char g_minutes;
 u8 vic11, vic16, per_pass, many, tune;
 u16 gold_loss, tune_len, tune_pos;
 u32 tune_at;
+/* irq.s: her er ingen afbrydelse, saa skiftet er sket med det samme */
+u8 load_kept, load_by = BY_REU;      /* figurlisterne i den bank, billede.py siger (start.c, lists) */
+volatile u8 flip_to, flip_pic, view_pic, spr_x8;
+void flip(void) { flip_to = 0; }
 static u8 without;
 static u16 out_slot;            /* 8 KB pr. skaerm: en overfoersel maa ikke krydse 512 KB */
 
@@ -46,7 +51,7 @@ void reu(u8 cmd, const void *c64, u32 addr, u16 len)
     else give_back((u16)c64, addr, len, 0);
 }
 
-static void keep(void)
+static void keep_shot(void)
 {
     u32 out_at = 0x600000ul + ((u32)out_slot++ << 13);
     give_back(bitmap_at[shown], out_at, 6400, 1);
@@ -70,6 +75,8 @@ int main(void)
     static struct { int x, y; u8 keys, spare, nuke, spare2; int vx, vy; u16 picture, more; } m;
     static unsigned long out[2];
     u16 i, next = 0;
+    P8(0xdc0d) = 0x7f;          /* view_render slaar afbrydelser til, mens KERNAL er vaek */
+    (void)P8(0xdc0d);
     start_in();
     if (!start_core(0, 60)) for (;;) {}
     view_first();
@@ -109,14 +116,14 @@ int main(void)
             colour_stale = 1;
             view_render();
             hotspots();
-            keep();
+            keep_shot();
             want = fx_want;
             without = 1;
             view_render();
-            keep();
+            keep_shot();
             core_state[8] = 0;
             view_render();
-            keep();
+            keep_shot();
             core_state[8] = total;
             without = 0;
             fx_want = want;

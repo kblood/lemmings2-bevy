@@ -24,6 +24,8 @@ elf = {name: data for name, _, data in ovl.sections(f"{prg}.elf") if name in PIE
 symbols = {w[2]: int(w[0], 16) for w in (line.split() for line in ovl.tool("llvm-nm", f"{prg}.elf").splitlines()) if len(w) == 3}
 bank, places = bytearray(), []
 for section, name in PIECES.items():
+    if section not in elf:              # test/billede.py har kun kernen, effekterne og startstykket
+        continue
     at, data = symbols[f"REU_{name}"], elf[section]
     places.append((at, at + len(data), section))
     bank += bytes(max(0, at + len(data) - len(bank)))
