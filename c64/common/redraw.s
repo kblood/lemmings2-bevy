@@ -32,6 +32,8 @@ redraw_dirty: .byte 0
 /* pc hollow: $ff = ikke sat i dette trin; den foerste skrivning gaelder
  * (objects.s loeber linkene bagfra) */
 hollow: .byte 0xff
+call_prev:
+    .byte 0x4c               /* jmp; en (vektor) paa $xxFF laeser forkert */
 prev: .word 0
 /* hovedet: levende dele, alle dele, billedets start */
 head: .space 6, 0
@@ -126,9 +128,6 @@ obj_dma:
     pla
     sta reu_cmd
     jmp reu_transfer
-
-call_prev:
-    jmp (prev)
 
 redraw_tick:
     jsr call_prev
@@ -597,6 +596,7 @@ scan_one:
     lda #1                   /* fjerde byte er der maskens foerste */
     sta s_head+3
 5:  lda s_head+3
+    beq 9b                   /* tomt billede */
     bmi 9b                   /* tegner */
     bpl 6f
 digger:                      /* graverens 9x3: forskydningen er lagt til */

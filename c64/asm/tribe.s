@@ -1221,6 +1221,7 @@ kmouse_end:
 .globl aiming, aim_lock
 aiming: .space 1
 aim_lock: .space 1
+.balign 2                    /* jmp (vektor) paa $xxFF laeser forkert */
 hook_music: .space 2
 /* hook_catch: figuren er i luften og kan gribe en gynge (walk.s) */
 .globl hook_pre, hook_draw, hook_catch, hook_leave

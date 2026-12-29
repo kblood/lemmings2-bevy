@@ -104,6 +104,9 @@ def assemble(name):
     """Objektet til en fil. Dens sektioner omdoebes til .c.<fil><sektion>, saa de
     holdes adskilt fra andre filers og kan placeres hver for sig."""
     tag = name.replace("/", "_")
+    # 6502'eren laeser hoejbyten forkert, naar vektoren ligger paa $xxFF; kernens ligger paa lige adresser
+    if bad := re.search(r"^\s*jmp\s*\((?!hook_).*", (C64 / f"{name}.s").read_text(), re.M):
+        sys.exit(f"{name}.s: ingen jmp (vektor) i overlayfiler: {bad[0].strip()}")
     o = OVL / "o" / f"{tag}.o"
     tool("mos-c64-clang", "-c", f"{name}.s", "-Iasm", "-o", o)
     renames = []
