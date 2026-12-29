@@ -629,7 +629,10 @@ other_ground:
     beq accept
     cmp #0x11
     beq accept
+/* ent_ok = 0: main.c giver evnen tilbage i panelet */
 rejected:
+    lda #0
+    sta ent_ok
     rts
 accept:
     jmp load_anim
@@ -1048,7 +1051,7 @@ overlap:
     bne overlap
     cpy #20
     bcs overlap
-    rts
+    jmp rejected
 mark:
     ldx blocker_count
     lda t_x

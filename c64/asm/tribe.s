@@ -1070,6 +1070,7 @@ give_tribe:
     jsr xrec_fetch
     lda requested_skill
     jsr can_take
+    sta ent_ok              /* 0: afvist (main.c) */
     beq give_end
     lda #1
     sta assigned

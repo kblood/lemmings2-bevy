@@ -453,7 +453,7 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         u8 g = (u8)(script_give - 1);
         script_give = 0;
         skill = view_skill((u8)(g & 7));
-        if (view_take(skill)) {
+        if (view_take(skill, -1)) {
             core_give((u8)(g >> 3), skill);
             pending = 1;
             sel_sent = skill;
@@ -477,7 +477,7 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         } else if (button >= 0) {
         } else if (tribe && (fan_mode || aiming != 0xff)) {
             pointer_hit = 1;        /* klikket er viftens eller sigtets */
-        } else if (target >= 0 && can && !pending && !(tribe && aim_lock) && view_take(skill)) {
+        } else if (target >= 0 && can && !pending && !(tribe && aim_lock) && view_take(skill, -1)) {
             core_give((u8)target, skill);
             pending = 1;            /* een evne pr. trin */
             sfx = 1;
@@ -505,7 +505,11 @@ static void play(u16 held, u16 pressed, u8 frames)
         plan_step();
 #endif
         if (tribe) pointer();
+        ent_ok = 1;
         core_pass(m1out);
+        /* figuren kunne alligevel ikke (den naaede at falde, eller staar for taet
+           paa en blokering): som paa pc'en koster det saa ikke en evne */
+        if (pending && !ent_ok) view_take(sel_sent, 1);
         ++fx_clock;
 #ifdef AUTOTEST
         ++passes;

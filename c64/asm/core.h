@@ -16,6 +16,8 @@ void core_pass(unsigned long *out);
 /* Giv evnen efter næste bevægelse, før hash. */
 void core_give(unsigned char lem_index, unsigned char skill);
 void core_plan(unsigned char lem_index, unsigned char slot);
+/* 0 efter et trin: evnen fra core_give blev afvist (saettes til 1 foer trinnet). */
+extern unsigned char ent_ok;
 
 /* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
 unsigned long *core_status(void);

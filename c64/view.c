@@ -198,11 +198,15 @@ uint8_t view_skill(uint8_t slot)
     return head.skills[slot & 7];
 }
 
-u8 view_take(u8 skill)
+/* n = -1: brug en af evnen; 1: giv den tilbage. 0, naar der ingen er. */
+u8 view_take(u8 skill, int8_t n)
 {
-    u8 i = slot_of(skill);
-    if (i == 8 || !head.counts[i]) return 0;
-    number((u8)(i * 4 + 1), 21, --head.counts[i], 2);
+    u8 i = slot_of(skill), left;
+    if (i == 8) return 0;
+    left = (u8)(head.counts[i] + n);
+    if (left == 255) return 0;
+    head.counts[i] = left;
+    number((u8)(i * 4 + 1), 21, left, 2);
     return 1;
 }
 

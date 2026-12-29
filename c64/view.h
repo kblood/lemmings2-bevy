@@ -28,7 +28,7 @@ uint8_t view_skill(uint8_t slot);
 /* Skaermens oeverste venstre hjoerne i banens punkter. */
 void view_origin(int *x, int *y);
 /* Traekker en evne fra lageret. 0 = der er ikke flere. */
-uint8_t view_take(uint8_t skill);
+uint8_t view_take(uint8_t skill, int8_t n);  /* -1: brug en, 1: giv den tilbage */
 void view_off(uint8_t d011, uint8_t d016);
 
 #endif
