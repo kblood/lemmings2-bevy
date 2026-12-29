@@ -15,8 +15,9 @@ er prøvet i VICE. **Ingen har hørt de nye udgaver**, og de er ikke prøvet på
 
 En melodi er `L2TU`, u16 antal billeder, u16 billedet, den fortsætter fra efter det sidste, og
 registrene fra +16. Ingen krydser en 512 KB-grænse. Pladserne står i `tune_slot` (`main.c`, også
-brugt af `load.c`), `TUNES` (`pack.py`) og `SLOTS` (`musik/src/main.rs`). Titlen hentes ved start, stammens nummer med banen og slutmelodien, når den skal bruges
-(i mappen `l2data/` er de egne grupper, [LAGRING.md](LAGRING.md)). En bane spiller sin stammes nummer (banens nummer / 10, samme stil
+brugt af `load.c`), `TUNES` (`pack.py`) og `SLOTS` (`musik/src/main.rs`). Titlen hentes ved start,
+stammens nummer med banen og slutmelodien, når den skal bruges (i mappen `l2data/` er de egne
+grupper, [LAGRING.md](LAGRING.md)). En bane spiller sin stammes nummer (banens nummer / 10, samme stil
 som pc'en bruger). `irq.s` spiller ét billede pr. rasterafbrydelse fra en ring på 64 billeder, som
 hovedløkken fylder fra REU'en. Tempoet holder derfor, også når spillet har travlt. Lydeffekterne
 låner stemme 3. På NTSC går det 20 % for hurtigt.
@@ -55,8 +56,8 @@ steder, så intet klikker eller bliver hængende.
 
 `test/musik.py` logger hver skrivning til SID'en (`-sounddev dump`, uden vindue og lyd) og følger
 stemme 1 og 2 billede for billede i `music.bin` og `tunes.bin`, også gennem springet. Målt 29/12:
-titlen, beach, circus og medieval gik hele vejen rundt uden ét forkert billede, og springet kom
-ét billede efter det forrige. Sports er spillet fra datamappen. Slutmelodien gik rundt på
+titlen og alle tolv stammers numre gik hele vejen rundt uden ét forkert billede, og springet kom
+ét billede efter det forrige. Sports og circus er også spillet fra datamappen. Slutmelodien gik rundt på
 titlens plads (`music.bin` med halvdelene byttet om; samme kode). Dens hentning blev prøvet 28/12
 med en udgave bygget med både `-DSCRIPT` og `-DAUTOTEST` og `--guld`: den kom på kortet, og ikke når
 en bane kun havde sølv.
@@ -73,9 +74,11 @@ Lemmings 2's melodier er OctaMED-moduler (MMD0): fire kanaler, der spiller sampl
 Modulet ved, hvilke noder der spilles. Det bruges direkte i stedet for at analysere den færdige lyd:
 
 1. For hvert instrument (`instr.rs`) findes grundtonen i samplet (selvkorrelation), og den af SID'ens
-   bølgeformer, der ligner mest: trekant, savtak eller puls. To slags er noget andet:
+   bølgeformer, der ligner mest: trekant, savtak eller puls. Tonen efterprøves i spektret: et skarpt
+   anslag trak cavelems hovedinstrument næsten en halvtone op. To slags er noget andet:
    - *Akkorder:* flere samples indeholder to eller tre toner (F-A-D). Selvkorrelationen finder kun
      deres fælles periode, en til tre oktaver for dybt. De spilles som arpeggio, en tone pr. billede.
+     Under omkring 120 Hz (i samplets grundtempo) er det en stortromme og ikke en akkord.
    - *Slagtøj* uden en tydelig tone ses billede for billede: er det mest under 250 Hz, er det en
      trekant med den faldende tone (stortromme), ellers støj med samme tyngdepunkt som samplet.
 2. Modulet afspilles et skridt pr. PAL-billede (50,12 i sekundet). Hver kanal giver tonehøjde og
@@ -99,21 +102,24 @@ melodien igennem, 1 = ens.
 |---|---|---|---|---|
 | titlen | 1269 af 2171 | 0,549 | 1732 af 2177 | 0,567 |
 | slutmelodien | 557 af 1589 | 0,548 | 1380 af 1598 | 0,704 |
-| classic | 1654 af 2063 | 0,676 | 2614 af 2617 | 0,722 |
+| classic | 1654 af 2063 | 0,676 | 2614 af 2617 | 0,724 |
 | beach | 669 af 1468 | 0,394 | 2235 af 2235 | 0,505 |
-| cavelem | 1313 af 1595 | 0,410 | 2459 af 2462 | 0,437 |
-| circus | 504 af 1129 | 0,430 | 1907 af 1907 | 0,580 |
-| egyptian | 969 af 1973 | 0,482 | 2224 af 2254 | 0,545 |
+| cavelem | 1313 af 1595 | 0,410 | 2452 af 2462 | 0,493 |
+| circus | 504 af 1129 | 0,430 | 1907 af 1907 | 0,584 |
+| egyptian | 969 af 1973 | 0,482 | 2224 af 2254 | 0,549 |
 | highland | 979 af 1976 | 0,715 | 2160 af 2164 | 0,788 |
 | medieval | 671 af 1147 | 0,626 | 1318 af 1318 | 0,824 |
 | outdoor | 988 af 1572 | 0,593 | 2225 af 2225 | 0,579 |
 | polar | 1067 af 1822 | 0,607 | 1969 af 1969 | 0,618 |
 | shadow | 464 af 1478 | 0,633 | 1913 af 1913 | 0,694 |
-| space | 742 af 1241 | 0,880 | 1310 af 1354 | 0,889 |
+| space | 742 af 1241 | 0,880 | 1286 af 1341 | 0,892 |
 | sports | 707 af 1535 | 0,543 | 2120 af 2171 | 0,652 |
 
 De gamle filers noder er talt efter de nye instrumenter, så deres stortrommer (der var susen) og
-akkorder (der var en for dyb tone) tæller som væk. Det, der stadig mangler, er næsten kun i titlen
+akkorder (der var en for dyb tone) tæller som væk. *Med* måler værktøjet efter dets egne
+instrumenter: en forkert grundtone ses der ikke, kun i *toner*. Derfor er hvert instruments tone
+også holdt op mod toppene i samplets spektrum (29/12). De ti, cavelem mangler, er næsten uhørlige
+anslag (styrke 0,06). Det, der stadig mangler, er næsten kun i titlen
 og slutmelodien, hvor alle fire kanaler spiller samtidig. Tallene siger, at tonerne er rigtige, ikke
 at det lyder godt; det skal nogen høre.
 
