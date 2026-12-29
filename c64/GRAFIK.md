@@ -5,8 +5,10 @@ Undersøgt 28/12 2026. Hvert udsagn er mærket **dokumenteret** (leverandørens 
 Intet var prøvet, da undersøgelsen blev skrevet.
 
 **Status 28/12:** punkt 1 er bygget ind for menu, kort, baneside og resultat (`c64/front.c`,
-`c64-front.rs`: billederne ligger i to sæt) og startet på C64 Ultimate 1.2.1. Banerne bruger
-stadig maskinens egne farver.
+`c64-front.rs`: billederne ligger i to sæt) og startet på C64 Ultimate 1.2.1.
+
+**Status 29/12:** også banerne har egne farver ("Banernes egne farver" nedenfor). Det er kun
+simuleret på pc'en og prøvet i VICE med en efterlignet palet-kommando, ikke på en rigtig maskine.
 
 ## Kort svar
 
@@ -116,12 +118,62 @@ Tiderne er mit eget arbejde (skøn) uden ventetid på prøver på maskinen.
 | # | hvad | arbejde | risiko |
 |---|---|---|---|
 | 1 | Egen palet på menu, kort, baneside, resultat | ca. 1 time | lille; VICE viser andre farver |
-| 2 | Egen palet pr. bane i spillet | ca. 1 time | panel og lemmingfarver skal se rigtige ud |
+| 2 | Egen palet pr. bane i spillet (lavet 29/12, ikke prøvet på maskinen) | ca. 1 time | panel og lemmingfarver skal se rigtige ud |
 | 3 | Lille prøveprogram: 320×200 med 16 farver + markør | ca. 1 time + justering på maskinen | timing, sprite-DMA |
 | 4 | Hvis 3 virker: baneside og resultat, derefter menu og kort | ca. 2-3 timer | RAM-planen |
 | 5 | Sprite-lag | springes over | – |
 
 Trin 1-4 skal alle prøves på den rigtige maskine, og det kræver brugerens lov.
+
+## Banernes egne farver
+
+På en maskine, der selv kan sætte de 16 farver, og med pakken (`l2levels.pak`), får hver bane sit
+eget billede og sin egen palet, regnet af pc'ens farver (`examples/common/c64_egne.rs`, kaldt fra
+`c64-gfx`). Uden kommandoen eller pakken (VICE, almindelig C64, mappen `l2data`) er alt som før.
+
+**Paletten** vælges pr. bane:
+
+| plads | farve |
+|---|---|
+| 0, 1 | sort og hvid: kant, tal, tekst og sigtekorn (`view.c`) |
+| de næste | banens bund og figurernes dragt, hår og hud (pc'ens farve 0-3), og byggebrikkerne (farve 7), når banen har en evne, der bygger. Er to ens, deler de plads |
+| resten | det, der hjælper banens billede og panelet mest; små ting i en klar farve vejer med |
+
+Den hvide er `FE FF FD`. Står den i maskinens palet ved start, er maskinen nulstillet midt i en
+bane, og så hentes standardpaletten, før den gemmes som maskinens egen.
+
+To punkter bliver til ét som gennemsnittet; er det ene bund, vinder det andet, så kanter hverken får
+takker eller blandingsfarver. Panelets bund er pc'ens mørklilla (det faste sæt bruger banens bund).
+Objekternes animerede celler, effekterne og byggebrikken regnes om med samme palet; gravet jord
+bliver til bunden og lemmingfarverne som i det faste sæt. Lemmingbillederne er fælles.
+
+**Lagring.** Kun det, der er anderledes, ligger i `build/egne<N>.bin`, 80 KB pr. bane:
+
+| REU | indhold |
+|---|---|
+| `$72400`-`$7A3FF` | objekternes billeder og effekterne |
+| `$30000`-`$3BFFF` | hoved, panel, bitmap, skærm- og farve-RAM; paletten på `$3BFC0`, mærket `L2EF` på `$3BFF0` |
+
+`pack.py` lægger dem i pakken fra `$4A00000` (ca. 10 MB mere, 87 MB i alt). `l2data` er ikke vokset.
+Bitmappen kan ikke deles mellem sættene: flere farver giver andre punkter i næsten hver celle.
+
+**I spillet.** `main.c` kalder `front_colours` efter `load_level`, mens menuerne og indlæseren
+ligger i RAM. Den lægger sættet (gruppe `$400` + banen) oven i det faste i REU'en; mangler mærket
+bagefter, hentes banen forfra, og maskinens egne farver sættes. Menuerne sætter deres palet, når de vises igen.
+Slukket skærm viser kantens farve, så `view_off` sætter den til sort (0), som er sort i alle
+paletter; før blinkede skærmen rødt mellem bane og menu, også på maskiner uden egne farver.
+
+**Fejl i farverne** mod pc'ens billede (12 baner, én pr. stamme; begge billeder gjort fire gange
+mindre, RMSE i Lab med ImageMagick):
+
+| | faste farver | egne |
+|---|---|---|
+| banen | 0,078 | 0,013 |
+| panelet | 0,069 | 0,028 |
+
+**Prøver.** `c64-gfx -- --png <mappe>` skriver også `egne<bane>.png`, tegnet ud fra de færdige data.
+`UCI=test/uci-pak.c sh build.sh script` og `test/egne.py` spiller en bane i VICE med pakken og
+palet-kommandoen efterlignet.
 
 ## Banernes farver (C64'ens faste 16)
 
@@ -133,7 +185,7 @@ bliver til ét, blandes ikke. Classic, Beach, Circus og Medieval regnes om som f
 Lemmingernes dragt er lyseblå i alle stammer, og panelets ikoner har ikke længere lilla dragter.
 Farverne er valgt efter prøvebilleder på pc'en og i VICE, ikke prøvet på en rigtig maskine.
 
-`c64-gfx -- --png <mappe>` skriver både `gfx<bane>.png` (C64) og `pc<bane>.png` (pc'ens farver).
+`c64-gfx -- --png <mappe>` skriver `gfx<bane>.png` (C64), `egne<bane>.png` og `pc<bane>.png` (pc'ens farver).
 
 Statuslinjen viser hele evnenavnet (højst 13 tegn): navnene ligger 14 byte hver efter
 banehovedet (REU `$30020`), og `view.c` henter kun det valgte.

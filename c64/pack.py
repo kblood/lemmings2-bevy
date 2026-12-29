@@ -51,6 +51,9 @@ SLOT = 0x18000                  # en stammemelodi
 TUNES = [a + i * SLOT for a, n in ((0xB00000, 5), (0xB80000, 5), (0x500000, 2)) for i in range(n)]
 # pakkens faste pladser (load.c)
 PAK_MUSIC, PAK_INTRO, PAK_TUNES = LEVELS * LEVEL, 0x4040000, 0x4840000
+# banernes saet med egne farver (c64_egne.rs): kun i pakken, for uden den er der
+# heller ingen palet-kommando (VICE)
+PAK_OWN, OWN = 0x5400000, 0x14000
 
 
 def pack_part(data, start, stop):
@@ -237,6 +240,14 @@ def write_pak(groups):
                 at = PAK_INTRO + (int.from_bytes(intro[8 + i * 8:11 + i * 8], "little") if i else 0)
             pak.seek(at)
             pak.write(data)
+            if number < LEVELS:
+                own = read(f"egne{number}.bin", "c64-gfx")
+                # hovedets maal, evner og graenser skal vaere banens
+                head = own[-0xC000:][:32]
+                if len(own) != OWN or any(head[a:b] != data[0x30000:][a:b] for a, b in ((0, 6), (12, 32))):
+                    sys.exit(f"egne{number}.bin passer ikke til reu{number}.reu: koer c64-gfx")
+                pak.seek(PAK_OWN + number * OWN)
+                pak.write(own)
         return pak.seek(0, 2)
 
 

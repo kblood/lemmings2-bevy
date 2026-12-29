@@ -7,6 +7,7 @@ MOS=${MOS:-$HOME/tools/llvm-mos}
 mkdir -p build
 out=build/l2c64.prg
 flags=""
+# UCI=test/uci-pak.c: pakken og palet-kommandoen efterlignet i VICE (test/egne.py)
 if [ "$1" = test ]; then out=build/l2c64-test.prg; flags="-DAUTOTEST"; fi
 # "script": joysticket laeses fra en tabel i REU $7F800 (test/play.py)
 if [ "$1" = script ]; then out=build/l2c64-script.prg; flags="-DSCRIPT"; fi
@@ -29,8 +30,8 @@ done
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -Wno-char-subscripts $flags -Iasm -c start.c -o build/asm/start.o
 "$MOS/bin/mos-c64-clang" -Oz -fno-lto -fnonreentrant -ffunction-sections -Wall -c intro/load.c -o build/asm/start_intro.o
 # indlaeseren (.loadov, .highov)
-for f in load uci; do
-    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Iasm -c $f.c -o build/asm/$f.o
+for f in load.c ${UCI:-uci.c}; do
+    "$MOS/bin/mos-c64-clang" -Oz -fno-lto -ffunction-sections -Wall -Iasm -c $f -o build/asm/$(case $f in load.c) echo load;; *) echo uci;; esac).o
 done
 for f in unpack kio; do
     "$MOS/bin/mos-c64-clang" -c $f.s -I. -o build/asm/$f.o

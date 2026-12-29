@@ -25,6 +25,8 @@ mod level_view;
 mod text;
 #[path = "common/c64_farver.rs"]
 mod farver;
+#[path = "common/c64_egne.rs"]
+mod egne;
 use art::Art;
 use canvas::Canvas;
 
@@ -45,13 +47,42 @@ const SPRITES_END: usize = c64fx::AT;
 /// Tilstandene i C64-kernen (tribe.inc NSTATES).
 const STATES: usize = 0x90;
 
-/// Colodore-paletten.
-const C64: [[u8; 3]; 16] = [
+/// Colodore-paletten: det faste saet regnes til den.
+const COLODORE: [[u8; 3]; 16] = [
     [0x00, 0x00, 0x00], [0xff, 0xff, 0xff], [0x81, 0x33, 0x38], [0x75, 0xce, 0xc8],
     [0x8e, 0x3c, 0x97], [0x56, 0xac, 0x4d], [0x2e, 0x2c, 0x9b], [0xed, 0xf1, 0x71],
     [0x8e, 0x50, 0x29], [0x55, 0x38, 0x00], [0xc4, 0x6c, 0x71], [0x4a, 0x4a, 0x4a],
     [0x7b, 0x7b, 0x7b], [0xa9, 0xff, 0x9f], [0x70, 0x6d, 0xeb], [0xb2, 0xb2, 0xb2],
 ];
+
+/// Paletten, der regnes til lige nu: Colodore eller banens egen (c64_egne.rs).
+/// Bruges som en tabel (`C64[i]`, `C64.map(..)`), ogsaa af anim.rs.
+struct Pal;
+static C64: Pal = Pal;
+thread_local! {
+    static NOW: std::cell::Cell<&'static [[u8; 3]; 16]> = const { std::cell::Cell::new(&COLODORE) };
+}
+
+impl Pal {
+    fn all(&self) -> &'static [[u8; 3]; 16] {
+        NOW.get()
+    }
+    fn map<T>(&self, f: impl FnMut([u8; 3]) -> T) -> [T; 16] {
+        self.all().map(f)
+    }
+}
+
+impl std::ops::Index<usize> for Pal {
+    type Output = [u8; 3];
+    fn index(&self, i: usize) -> &[u8; 3] {
+        &self.all()[i]
+    }
+}
+
+/// Regnes der til banens egne farver?
+fn own_colours() -> bool {
+    !std::ptr::eq(C64.all(), &COLODORE)
+}
 
 /// Oklab, saa afstande svarer nogenlunde til det oejet ser.
 fn lab(c: [f32; 3]) -> [f32; 3] {
@@ -173,6 +204,37 @@ fn slots(d: &[[f32; 16]], bg: usize, picked: [usize; 3], lem: [usize; 3], c64: &
     set
 }
 
+/// Panelet (de nederste 40 linjer af pc'ens skaerm) i den palet, der er sat; linjen
+/// med tekst skriver C64'en selv. C64'en har kun een baggrundsfarve, banens:
+/// panelets egen bund bliver til den.
+fn panel(canvas: &Canvas, bg: usize, fixed: bool) -> Mc {
+    let pal = canvas.palettes.last().unwrap().1;
+    let ground = panel_ground(canvas);
+    let black = C64[bg].map(f32::from);
+    let near = pal.map(|c| near(rgb(c)));
+    let px: Vec<[f32; 3]> = (160 * 320..200 * 320)
+        .map(|i| {
+            // Som banerne: de to punkter blandes ikke. En blanding af blaa
+            // og graa blev til lilla dragter.
+            let i = (i & !1) + (i / 320 >> 1 & 1);
+            let v = canvas.px.px[i];
+            // linje 160-170 er pc'ens tekstlinje, men kun til venstre for knapperne
+            if (i / 320 < 171 && i % 320 < 256) || fixed && v == ground {
+                black
+            } else {
+                let c = near[v as usize];
+                C64[if fixed && c == 4 { 14 } else { c }].map(f32::from)
+            }
+        })
+        .collect();
+    convert(&px, 320, 40, Some(bg), None).0
+}
+
+fn panel_ground(canvas: &Canvas) -> u8 {
+    let shown = &canvas.px.px[171 * 320..200 * 320];
+    (0..=255u8).max_by_key(|&v| shown.iter().filter(|&&p| p == v).count()).unwrap()
+}
+
 /// Lemmingpixel: 0 klar, 1 = $D025, 2 = spritens farve, 3 = $D026.
 /// `px` er 24x21 (farvenumre, 0 klar); to pixels bliver til een.
 fn sprite(px: &[u8; 24 * 21]) -> [u8; 64] {
@@ -247,9 +309,16 @@ fn main() {
         let colours = s.a.style.colours;
         if let Some(dir) = &png {
             println!("bane {n}: pc-farver {}", colours.map(|c| format!("{c:03x}")).join(" "));
+            let mut canvas = Canvas::default();
+            level_view::render(&art, &s, (-64, -64), 0, &mut canvas);
+            let pal = canvas.palettes.last().unwrap().1;
             let out: Vec<u8> = (0..200 * 320).flat_map(|i| {
                 let (x, y) = (i % 320, i / 320);
-                let c = if y < 160 && x < w && y < h { colours[img[y * w + x] as usize] } else { 0 };
+                let c = match y {
+                    160.. => pal[canvas.px.px[i] as usize],
+                    _ if x < w && y < h => colours[img[y * w + x] as usize],
+                    _ => 0,
+                };
                 rgb(c).map(|v| v as u8)
             }).collect();
             write_png(&format!("{dir}/pc{n}.png"), &out);
@@ -299,31 +368,9 @@ fn main() {
         };
         let anims = anim::build(&s, &under, &img, &mut mc, look_rgb, look.is_some(), bg, lemming.map(usize::from), SPRITES_END);
 
-        // Panelet: de nederste 40 linjer af pc'ens skaerm; linjen med tekst
-        // skriver C64'en selv.
         let mut canvas = Canvas::default();
         level_view::render(&art, &s, (-64, -64), 0, &mut canvas);
-        let pal = canvas.palettes.last().unwrap().1;
-        // C64'en har kun én baggrundsfarve, banens: panelets egen bund bliver til den.
-        let shown = &canvas.px.px[171 * 320..200 * 320];
-        let ground = (0..=255u8).max_by_key(|&v| shown.iter().filter(|&&p| p == v).count()).unwrap();
-        let black = C64[bg].map(f32::from);
-        let panel: Vec<[f32; 3]> = (160 * 320..200 * 320)
-            .map(|i| {
-                // Som banerne: de to punkter blandes ikke. En blanding af blaa
-                // og graa blev til lilla dragter.
-                let i = (i & !1) + (i / 320 >> 1 & 1);
-                let v = canvas.px.px[i];
-                // linje 160-170 er pc'ens tekstlinje, men kun til venstre for knapperne
-                if (i / 320 < 171 && i % 320 < 256) || v == ground {
-                    black
-                } else {
-                    let c = near(rgb(pal[v as usize]));
-                    C64[if c == 4 { 14 } else { c }].map(f32::from)
-                }
-            })
-            .collect();
-        let (pm, _) = convert(&panel, 320, 40, Some(bg), None);
+        let pm = panel(&canvas, bg, true);
 
         reu[HEADER..HEADER + NAMES + 8 * NAME].fill(0);
         for (i, &id) in skills.iter().enumerate() {
@@ -385,9 +432,9 @@ fn main() {
         // C64-kernens egne tilstande foerst; resten til der ikke er mere plads.
         const FIRST: [u32; 17] = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x33, 0x40, 0x5d, 0x6b, 0x7b, 0x7d, 1, 3, 4];
         // Saa de tilstande, banens kode har (evnerne og det faelles), og til sidst resten.
-        let own = own_states(&skills.map(|s| s as u8));
+        let own_states = own_states(&skills.map(|s| s as u8));
         let entry = |state: usize| (1..STATES as u32).find(|i| s.m.w(0xb54c + i * 20 + 14) as u16 as usize == state);
-        let order: Vec<u32> = FIRST.into_iter().chain(own.iter().copied().filter_map(entry)).chain(1..STATES as u32).collect();
+        let order: Vec<u32> = FIRST.into_iter().chain(own_states.iter().copied().filter_map(entry)).chain(1..STATES as u32).collect();
         for i in order {
             let t = 0xb54c + i * 20;
             let [hx, hy] = [2, 4].map(|k| s.m.w(t + k) as i32);
@@ -401,7 +448,7 @@ fn main() {
                 .collect();
             if frames.len() * 64 > sprites_end - SPRITES - next_frames {
                 // de andre kommer banens kode ikke i
-                if own.contains(&state) {
+                if own_states.contains(&state) {
                     println!("bane {n}: ikke plads til tilstand {state:#x}");
                 }
                 continue;
@@ -410,28 +457,80 @@ fn main() {
             put(&mut reu, state, frames, anim.left);
         }
         let ids = skills.map(|s| s as u8);
-        let tiles = c64fx::write(&prog, &s, &ids, &look_rgb, lemming, bg as u8, &C64, |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
+        let tiles = c64fx::write(&prog, &s, &ids, &look_rgb, lemming, bg as u8, C64.all(), |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
         std::fs::write(&path, &reu).unwrap();
         println!("bane {n}: {tiles} effektfelter");
         println!("bane {n}: {}x{} tegn, baggrund {bg}, {next} lemmingbilleder, lemmingfarver {lemming:?}", s.cols * 2, s.rows);
 
-        if let Some(dir) = &png {
-            let mut out = vec![0u8; 320 * 200 * 3];
-            let parts = [(&mc, s.cols * 2, 20, 0, bg), (&pm, 40, 5, 160, bg)];
-            for (m, cols, rows, top, bg) in parts {
-                for i in 0..rows * 8 * 160 {
-                    let (x, y) = (i % 160, i / 160);
-                    let cell = y / 8 * cols + x / 4;
-                    let v = m.bitmap[cell * 8 + y % 8] >> (6 - x % 4 * 2) & 3;
-                    let c = [bg, (m.screen[cell] >> 4) as usize, (m.screen[cell] & 15) as usize, m.colour[cell] as usize][v as usize];
-                    for k in 0..2 {
-                        out[((top + y) * 320 + x * 2 + k) * 3..][..3].copy_from_slice(&C64[c]);
-                    }
-                }
+        // Saettet med banens egne farver (c64_egne.rs): de samme skridt en gang til.
+        let look_rgb = colours.map(rgb);
+        let px: Vec<[f32; 3]> = (0..img.len())
+            .map(|i| egne::halve([img[i & !1], img[i | 1]], &look_rgb))
+            .collect();
+        let pal = canvas.palettes.last().unwrap().1.map(rgb);
+        let shown: Vec<[f32; 3]> = canvas.px.px[171 * 320..200 * 320].iter().map(|&v| pal[v as usize]).collect();
+        let own = egne::choose(&colours, &skills, &[egne::weigh(&px, 1.0), egne::weigh(&shown, 0.35)].concat());
+        NOW.set(Box::leak(Box::new(own.palette)));
+        let lem = own.lemming.map(usize::from);
+        let mut mc = convert(&px, w, h, Some(own.bg), Some(lem)).0;
+        let own_anims = anim::build(&s, &under, &img, &mut mc, look_rgb, true, own.bg, lem, SPRITES_END);
+        let pm = panel(&canvas, own.bg, false);
+        let mut second = reu.clone();
+        assert!(own_anims.at >= egne::HIGH.start && anims.at >= egne::HIGH.start);
+        assert!(SCREEN + mc.screen.len() <= COLOUR && COLOUR + mc.colour.len() <= egne::PALETTE);
+        // Lemmingernes billeder er de samme, men objekterne kan fylde lidt mere:
+        // de tilstande, de rammer, er dem, banen ikke har kode til.
+        for state in 0..STATES {
+            let e = ANIM_TABLE + state * 4;
+            let first = u16::from_le_bytes([second[e], second[e + 1]]) as usize;
+            if SPRITES + (first + second[e + 2] as usize) * 64 > own_anims.at {
+                assert!(!own_states.contains(&state) && !FIRST.contains(&(state as u32)) && state != 0, "bane {n}: egne farver: ikke plads til tilstand {state:#x}");
             }
-            write_png(&format!("{dir}/gfx{n}.png"), &out);
+        }
+        second[own_anims.at.min(anims.at)..SPRITES_END].fill(0);
+        second[own_anims.at..own_anims.at + own_anims.data.len()].copy_from_slice(&own_anims.data);
+        second[HEADER + 6..HEADER + 11].copy_from_slice(&[own.bg as u8, own.brick, own.lemming[0], own.lemming[1], own.lemming[2]]);
+        for (at, data) in [
+            (BITMAP, &mc.bitmap), (SCREEN, &mc.screen), (COLOUR, &mc.colour), (anim::HEAD, &own_anims.head.to_vec()),
+            (PANEL_BITMAP, &pm.bitmap), (PANEL_SCREEN, &pm.screen), (PANEL_COLOUR, &pm.colour),
+        ] {
+            second[at..at + data.len()].copy_from_slice(data);
+        }
+        c64fx::write(&prog, &s, &ids, &look_rgb, own.lemming, own.bg as u8, C64.all(), |a, b| dist(lab(a), lab(b)), &art.common, &mut second);
+        // Kun stykkerne kommer med i filen: intet andet maa vaere skrevet om.
+        assert!((0..reu.len()).all(|i| reu[i] == second[i] || egne::PIECES.iter().any(|p| p.contains(&i))));
+        second[egne::PALETTE..egne::MARK].copy_from_slice(&own.palette.concat());
+        second[egne::MARK..egne::MARK + 4].copy_from_slice(b"L2EF");
+        std::fs::write(format!("c64/build/egne{n}.bin"), egne::PIECES.map(|p| &second[p]).concat()).unwrap();
+        println!("bane {n}: egne farver {}, plads til objekterne {}", own.palette.map(|c| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2])).join(" "),
+            own_anims.at as i32 - (SPRITES + next * 64) as i32);
+        if let Some(dir) = &png {
+            shot(&second, &format!("{dir}/egne{n}.png"));
+        }
+        NOW.set(&COLODORE);
+        if let Some(dir) = &png {
+            shot(&reu, &format!("{dir}/gfx{n}.png"));
         }
     }
+}
+
+/// Banens oeverste venstre hjoerne og panelet, som C64'en viser dem ud fra REU'en.
+fn shot(reu: &[u8], path: &str) {
+    let mut out = vec![0u8; 320 * 200 * 3];
+    let cols = reu[HEADER + 4] as usize;
+    let parts = [(BITMAP, SCREEN, COLOUR, cols, 20, 0), (PANEL_BITMAP, PANEL_SCREEN, PANEL_COLOUR, 40, 5, 160)];
+    for (bitmap, screen, colour, cols, rows, top) in parts {
+        for i in 0..rows * 8 * 160 {
+            let (x, y) = (i % 160, i / 160);
+            let cell = y / 8 * cols + x / 4;
+            let v = reu[bitmap + cell * 8 + y % 8] >> (6 - x % 4 * 2) & 3;
+            let c = [reu[HEADER + 6], reu[screen + cell] >> 4, reu[screen + cell] & 15, reu[colour + cell]][v as usize];
+            for k in 0..2 {
+                out[((top + y) * 320 + x * 2 + k) * 3..][..3].copy_from_slice(&C64[c as usize]);
+            }
+        }
+    }
+    write_png(path, &out);
 }
 
 /// 320x200 RGB.

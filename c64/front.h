@@ -32,6 +32,9 @@ extern uint8_t front_ending;
 uint8_t front_init(void);
 /* 1 = maskinen kan skifte de 16 farver (egne paletter). */
 uint8_t front_palettes(void);
+/* Banen er hentet (load_level): hent og saet dens egne farver, hvis maskinen kan
+   skifte palet, ellers maskinens. Menuerne saetter deres, naar de kommer frem igen. */
+void front_colours(uint8_t level);
 /* Viser hovedmenuen; level >= 0 aabner forhaandsvisningen af den bane. */
 void front_open(int level);
 /* Skifter til resultatet af banen og husker det. */

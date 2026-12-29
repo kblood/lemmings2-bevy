@@ -51,6 +51,7 @@ uint8_t menu_load(uint8_t level)
         return 0;
     }
     if (many) reu(STASH, &many, 0x7f052ul, 1);      /* banefilen har overskrevet det */
+    front_colours(level);       /* banens egne farver, hvis maskinen kan */
     front_blank();              /* bitmap A bliver brugt til startstykket */
     return front_total(level);
 }
