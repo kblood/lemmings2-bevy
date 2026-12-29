@@ -25,7 +25,7 @@ pot_y:	.zero 1
 delta:	.zero 1
 buttons: .zero 1
 ktap:	.zero 9			; taster nede siden sidst, en byte pr. linje paa $DC01;
-				; byte 8: antal scanninger (main.c nulstiller)
+				; byte 8: ikke 0, naar der er scannet siden sidst
 mframe:	.zero 16		; billedet, der spilles
 fxtime:	.zero 1
 fxhi:	.zero 1
@@ -290,7 +290,8 @@ mouse:	lda #0			; knapperne laeses med port A som indgange, ellers
 ; Hovedloekken kan vaere over et halvt sekund om en omgang ved 1 MHz, saa korte
 ; tryk samles op her. Med museknap eller joystick nede scannes der ikke: de deler
 ; linjer med tastaturet.
-keys:	inc ktap+8
+keys:	sec			; bit 7: scannet (en taeller ville loebe rundt)
+	ror ktap+8
 	lda buttons		; mouse har lige laest dem
 	bne 9f
 	sta $dc02		; A = 0: port A er indgange
