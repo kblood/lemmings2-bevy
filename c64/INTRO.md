@@ -75,7 +75,7 @@ variabler på `$CC00`. Skiftene mellem hires og multicolour sker i en rasterafbr
 lægges tilbage, når introen slutter. Stykkerne til skærmen kopieres af en maskinkodeløkke, som
 lader REU'en selv tælle sin adresse op (~80 cykler pr. stykke mod ~700 i C, som fik billederne til
 at sakke bagud for lyden). Områderne er stammernes overlay, som først hentes ved banestart. I PRG'en
-ligger kun `load.c` og ét kald i `main.c`; PRG'en er lige så stor som før (38292 byte).
+ligger kun `load.c` (i startstykket, se STAMMER.md, "RAM") og ét kald i `main.c`.
 
 Fire (begge porte), venstre museknap, RETURN eller mellemrum springer over. En knap, der allerede
 holdes ved start, skal slippes først. Uden `intro.bin` sker der ingenting.

@@ -26,6 +26,9 @@ redraw_dirty: .byte 0
 /* pc hollow: $ff = ikke sat i dette trin; den foerste skrivning gaelder
  * (objects.s loeber linkene bagfra) */
 hollow: .byte 0xff
+/* den forrige krog: hoppets adresse rettes (jmp (prev) gaar galt, hvis prev ligger paa
+ * $xxff; overlayets data er ikke paa lige adresser) */
+call_prev: .byte 0x4c       /* jmp */
 prev: .word 0
 /* hovedet: levende dele, alle dele, billedets start */
 head: .space 6, 0
@@ -115,9 +118,6 @@ obj_dma:
     pla
     sta reu_cmd
     jmp reu_transfer
-
-call_prev:
-    jmp (prev)
 
 redraw_tick:
     jsr call_prev

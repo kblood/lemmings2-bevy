@@ -33,11 +33,10 @@ faldskærm, raketrygsækkens røg, kølle, plask og dråber (lim, sand, sne m.m.
 **Sådan virker det.** `view_render` kalder `fx_draw` (i `swap.S`) efter jorden og
 før figurerne, og kun hvis der kan være noget at tegne (`fx_fresh | fx_count |
 fx_live | fx_want`). `fx.c` er oversat uden LTO og ligger i `.fxov`, der deler
-adresser med kernen. `fx_draw` henter den fra REU `$5EE000` til `$5800`, kører
+adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
 `fx_main`, gemmer `.fxstate` igen og henter kernen tilbage. Derfor gælder:
 
-- `fx.c` må intet kalde i kernen ud over `bob_draw` (som ligger sidst i den;
-  `link.ld` fejler, hvis effekterne når dertil).
+- `fx.c` må intet kalde i kernen (`link.ld` fejler). `bob_draw` ligger i programmet.
 - Det, der skal huskes fra billede til billede, skal stå i `STATE`
   (`.fxstate`). Alt andet i `fx.c` er friskt hver gang.
 - Figurerne tegnes oven på effekterne.
@@ -70,8 +69,8 @@ Et skud eller en kilde, der lever videre, sætter `fx_live`.
 
 | Hvad | Pris |
 |---|---|
-| fast i program og kerne (med 40 byte bss) | 495 byte af de 500 |
-| `fx.c` i REU-vinduet | 6257 byte; 2398 byte fri op til `bob_draw` |
+| fast i program og kerne (med 40 byte bss) | 495 byte |
+| `fx.c` i REU-vinduet | 6257 byte; 3983 byte fri |
 | `.fxstate` | 162 byte |
 | intet at tegne | kun testene i `view.c` |
 | et billede med effekter | ca. 12.700 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
@@ -79,12 +78,11 @@ Et skud eller en kilde, der lever videre, sætter `fx_live`.
 | en prik | en adresseberegning og en skrivning |
 
 En ny effekt udledt af en tilstand koster skønsmæssigt 40-150 byte i REU-vinduet og
-intet fast. Der er kun **5 byte** tilbage af det faste loft.
+intet fast.
 
 **Ikke set på skærmen:** rebet (punkterne kom aldrig i REU'en i de scriptede
 afprøvninger; pariteten for rebkasteren holder), faldskærm, røg, kølle,
-ballonens knald, snurretop og morter. `build.sh script` har kun ca. 135 byte til
-stak (`__stack_min=0x60`).
+ballonens knald, snurretop og morter.
 
 ## Prøvet gennem styringen (VICE, 29/12)
 
@@ -360,46 +358,88 @@ overlayenes assertions skrives af `ovl.py`).
 | Område | Under spillet | Uden for spillet |
 |---|---|---|
 | `$033C`–`$03FB` | kernens celletabel | |
-| `$0400`–`$07FF` | kernens rækketabeller og rutinerne pr. tilstand | KERNAL-skærm (kun fejlbeskeder ved start) |
-| `$0801`–`$57FF` | program, data, bss og stak (ned fra `KERN` = `$5800`) | samme |
-| `$5800`–`$7BFF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`) | **menuerne** (`front.c`, `$5800`–`$87FF`) |
-| `$7C00`–`$87FF` | overlay, del 3: 3072 byte | menuerne |
+| `$0400`–`$07FF` | kernens rækketabeller og rutinerne pr. tilstand | kortets buffere (`$0400`–`$067F`), udpakkerens side (`$0700`) |
+| `$0801`–`$4FFF` | program, data, bss og stak (ned fra `KERN` = `$5000`) | samme |
+| `$5000`–`$77FF` | **kernen** (`core`, `walk`, `terrain`, `tribe`, `flight`, `bob`); effekterne (`fx.c`), mens de tegnes | **menuerne** (`front.c`, `menu.c`, `$5000`–`$87FF`) |
+| `$7800`–`$87FF` | overlay, del 3: 4096 byte | menuerne |
 | `$8800`–`$887F` | sigtekorn | hånden |
 | `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
 | `$8C00`–`$8FFF` | skærm A | skærm A |
-| `$9000`–`$9FFF` | overlay, del 1: 4096 byte | indlæseren, del 1 (3360 byte) |
-| `$A000`–`$BF3F` | bitmap A | bitmap A |
+| `$9000`–`$9FFF` | overlay, del 1: 4096 byte | indlæseren, del 1 |
+| `$A000`–`$BF3F` | bitmap A; ved banestart **startstykket** (`$A000`–`$B8FF`) | bitmap A; startstykket ved programstart |
 | `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
-| `$C480`–`$CFFF` | overlay, del 2: 2944 byte | kortets buffere (`$C500`–`$C7FF`), indlæseren, del 2 (`$C800`, 1781 byte) |
+| `$C480`–`$CFFF` | overlay, del 2: 2944 byte | indlæseren, del 2 (med `uci.c`) |
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
-Hver bane har ca. **10100 byte** til sit overlay; resten deles (se
-"Kodestykker"). Spillet havde 1068 byte til stak og ny
-resident kode (målt 29/12 efter den fælles indlæser; ca. 670 før); effekterne
-har brugt 495 af dem. Den bløde stak bruges ikke i dag (llvm-mos
-giver funktionerne faste pladser); `link.ld` kræver mindst 256 byte.
+Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker").
+
+**Plads tilbage** (29/12; `llvm-size -A build/l2c64.prg.elf` viser den aktuelle brug):
+
+| Område | Sektion | Brugt | Fri |
+|---|---|---|---|
+| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13249 | **5183**, heraf 256 til stak |
+| kernen, `$5000`–`$77FF` | `.kern` | 7773 | **2467** |
+| effekterne, samme sted | `.fxov` | 6257 | 3983 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 10511 | 3825 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 4199 | 2201 |
+| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
+| `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
+| `$8880`–`$8BFF` | `.gap` | 886 | 10 |
+| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 3840 | 256 |
+| `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | ingen | 0 | 192 + 186 |
+
+Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
+
+**prg'en** er selv et loft: den ligger på `$0801`–`$CFFF`, og alle stykkerne er med i den,
+ét sted hver (fri i alt: ca. 6800 byte). Startstykket ligger i "hullet", hvor bss og stakken er
+bagefter (`__hole` i `link.ld`), indlæserens 1. del også, når der er plads, og resten efter
+kernen.
+
+**Hvor hører ny kode til?** Det, der kører i et banetrin eller et billede, skal i kernen,
+programmet eller overlayet. Alt andet skal ikke:
+
+- **Kører kun ved program- eller banestart:** `start.c`, eller i kernens asm en sektion
+  `.text.start.navn` / `.rodata.start.navn`. Stykket hentes ind i bitmap A af `start_in()`,
+  mens skærmen er sort, og er væk, når første billede tegnes (`view_first`). Det må kalde
+  kernen og programmet, men ingen må gemme en adresse herfra, og variablerne i `start.c` er
+  friske hver gang. Kernen er inde i `start_core`, menuerne i `boot_first` og `boot_menu`.
+- **Kører kun i menuerne:** `front.c` eller `menu.c`. Deres variable ligger i samme stykke;
+  `swap_kernel()` gemmer det hele, så de er uændrede efter en bane. De kan ikke læses, mens
+  kernen er inde: giv værdier med som argumenter, som `start_level` gør med `total`.
+- **Filer og Command Interface:** `load.c` og `uci.c`. Kald `loader_in()` først, og kun uden
+  for et banetrin. Indlæserens variable bliver i programmet, for bufferen er menuernes plads.
+- **Kører sjældent under spillet:** gør som `fx.c`: et stykke, der hentes ind over kernen og
+  lægger den tilbage (`fx_draw` i `swap.S`; hver vej koster 1 cyklus pr. byte). Et nyt stykke
+  kræver en linje i `pieces` og i `saves` i `swap.S`, en sektion i `link.ld` og en plads i
+  REU-bank `$5E` (kernen `$0000`, startstykket `$3000`, effekterne `$5000`, menuerne `$8000`,
+  indlæseren `$C000` og `$D000`).
+- **Én gang, før bss nulstilles** (REU-prøven, stykkerne gemmes): sektionen `BOOT` i `swap.S`.
+- Stykkerne oversættes uden LTO (`build.sh`), ellers trækkes deres kode ind i programmet.
+  Kaldte funktioner i `main.c`/`view.c` må ikke være `static`. `#include "start.h"`.
+
+Den bløde stak bruges ikke (llvm-mos giver funktionerne faste pladser); `link.ld` kræver
+alligevel mindst 256 byte. @@STAK@@
 
 Regler:
 
-- **Kerne og menuer** ligger på samme adresser. `swap.S` gemmer begge i REU'en
-  (`$5E0000`, `$5E8000`, indlæserens to dele på `$5EC000` og `$5ED000`, og effekterne på `$5EE000`), før bss nulstilles; `main.c` kalder `swap_front()` og
-  `swap_kernel()`, før den anden bruges. Intet i kernen må kaldes, mens menuerne
-  ligger der (heller ikke `core_status`), og omvendt.
-- **Indlæseren** (`load.c`, `unpack.s`, `kio.s`) ligger dér, hvor banens overlay ligger under
-  spillet. `loader_in()` henter den fra REU'en og skal kaldes, før den bruges; overlayet hentes
-  først bagefter. Under hentning fra mappen låner den `$5800`–`$87FF` som buffer (gemt i REU
-  `$5D0000` og lagt tilbage) og siden `$0700` til udpakningen. `uci.c` er altid i programmet.
-- En funktion i `front.c`, der skal kaldes under spillet, skal omdøbes til
-  `LOWCODE` i `build.sh` ligesom `front_total`. `front.c` oversættes derfor uden LTO.
+- **Kerne og menuer** ligger på samme adresser. Alle stykkerne gemmes i REU'en, før bss
+  nulstilles; `main.c` kalder `swap_front()` og `swap_kernel()`, før den anden bruges. Intet i
+  kernen må kaldes, mens menuerne ligger der (heller ikke `core_status`), og omvendt.
+- **Indlæseren** (`load.c`, `uci.c`, `unpack.s`, `kio.s`) ligger dér, hvor banens overlay er
+  under spillet; overlayet hentes først bagefter. Under hentning fra mappen låner den
+  `$5800`–`$87FF` som buffer (gemt i REU `$5D0000` og lagt tilbage) og siden `$0700` til
+  udpakningen. Introens afspiller bruger de samme områder: kald `loader_in()` efter den.
 - Kernens kode skal stå i `.text.kern`; almindelig `.text` bliver i programmet.
-- Vokser kernen forbi `$7C00`, eller menuerne forbi `$8800`: sænk `KERN` i `link.ld`.
-- prg'en fylder ca. 44 KB, for stak og bss er nuller i filen, og menuerne ligger
-  efter kernen (op til ca. `$9C00`). Efter en reset skal den hentes igen; `RUN`
-  alene virker ikke.
+- Vokser kernen forbi `$7800`, menuerne forbi `$8800`, eller mangler der plads i programmet:
+  flyt `KERN` i `link.ld` (eller `OVL3` i `ovl.py` og `asm/tribe.inc`).
+- `$01` er `$36` (BASIC væk): bitmap A kan både læses og køres.
+- Efter en reset skal prg'en hentes igen; `RUN` alene virker ikke.
 - Programmet linkes ikke længere med Rust-biblioteket (kun `memcpy`, `memcmp` og
   `strlen` blev brugt; llvm-mos' egne sparer ca. 1 KB). `build.sh` kræver derfor
   ikke docker.
+- `python3 c64/test/gennem.py MAPPE [bane]` kører det rigtige spil skjult gennem menuer,
+  banestart, resultat, gem, hent, næste bane og genstart, med skærmbilleder og stakmåling.
 
 ### Kodestykker fra REU'en
 
@@ -533,7 +573,7 @@ Fælles filer, og reglen for dem:
 
 | Fil | Regel |
 |---|---|
-| `asm/tribe.s`, `tribe.inc`, `walk.s`, `core.s`, `flight.s`, `core.h` | kun tilføjelser, i en commit uden andet, så de andre kan hente den med det samme. Rør ikke Classics forløb. Kernen har ca. 400 byte tilbage til alle fire |
+| `asm/tribe.s`, `tribe.inc`, `walk.s`, `core.s`, `flight.s`, `core.h` | kun tilføjelser, i en commit uden andet, så de andre kan hente den med det samme. Rør ikke Classics forløb. Pladsen står under "RAM" |
 | `crates/l2-sim/examples/common/image.rs` | nye tabeller i banebilledet (skud, vind): en egen funktion pr. gruppe og én linje i `build()`. REU: agent 2 `$53100`–`$534FF`, agent 4 `$53500`–`$53BFF`, de andre `$53C00`–`$53FFF`. Lav banebillederne forfra bagefter |
 | `test/paritet.*`, `examples/c64-paritet.rs`, `ovl.py`, `link.ld` | rettes ikke; meld, hvad der mangler |
 | `test/stammer.sh` | hver agent føjer sine evner til `SKILLS`-listen som det sidste; ved konflikt tages foreningen |
