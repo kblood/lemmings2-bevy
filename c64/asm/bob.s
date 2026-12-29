@@ -62,7 +62,7 @@ regs:
     sta 0xDF04
     rts
 
-/* for fx.c og common/anim.s */
+/* for fx.c og asm/anim.s */
 .globl bob_put
 bob_put:
     jsr regs
@@ -92,7 +92,9 @@ put:                        /* A = xx */
     sta 0xDF06
     lda xx
     cmp #148                /* 37 celler: der er plads til fire */
-    bcs miss
+    bcc 1f
+    jmp at_edge
+1:
     lda #0xB1
     sta 0xDF01
     lda ebuf
@@ -190,6 +192,126 @@ above:
 out:
     rts
 
+/* ved kanten: soejlerne udenfor tages ud af listen, foer den tegnes. Er den der ikke,
+ * laves den foerst uden at tegne; kan den ikke gemmes, tegnes den, mens den laves. */
+at_edge:
+    lda #0xB1
+    sta 0xDF01
+    lda ebuf
+    cmp bob_gen
+    beq 2f
+    ldx #1
+1:  stx side
+    jsr build
+    ldx side
+    lda #0
+    sta side
+    dex
+    bne out
+    lda #0xB1
+    sta 0xDF01
+    lda ebuf
+    cmp bob_gen
+    beq 2f
+    ldx #2
+    bne 1b
+2:  lda xx
+    cmp #160
+    bcs 3f
+    lsr                     /* 37-39: soejlerne foer celle 40 */
+    lsr
+    eor #0xff
+    sec
+    adc #40
+    asl
+    asl
+    asl
+    tax
+    lda #0
+    tay
+    beq 4f
+3:  sec                     /* -12..-1: soejlerne fra celle 0 */
+    ror
+    sec
+    ror
+    asl
+    asl
+    asl
+    tay
+    eor #0xff
+    clc
+    adc #1
+    pha
+    lda xx
+    and #3
+    sta xx
+    pla
+    ldx #32
+4:  sta col_min
+    stx col_max
+    sty col_add
+    lda ebuf+MORE
+    pha
+    jsr clip
+    pla
+    beq out
+    lda #0x80
+    sta 0xDF04
+    lda #0xB1
+    sta 0xDF01
+    lda #0
+    sta 0xDF04
+clip:
+    ldy #0                  /* Y: hvor der skrives */
+    sty ln
+    sty src                 /* hvor der laeses */
+    sty o0                  /* laengden af koden, laest og skrevet */
+    sty o1
+1:  ldx ln
+    lda ebuf+2,x
+    sta o2
+2:  lda o0
+    cmp o2
+    beq 4f
+    adc #13                 /* C = 0 */
+    sta o0
+    ldx src
+    lda ebuf+LIST,x
+    sec
+    sbc ln                  /* 8 * soejle */
+    cmp col_min
+    bcc 3f
+    cmp col_max
+    bcs 3f
+    lda ebuf+LIST,x
+    adc col_add             /* C = 0 */
+    sta ebuf+LIST,y
+    lda ebuf+LIST+1,x
+    sta ebuf+LIST+1,y
+    lda ebuf+LIST+2,x
+    sta ebuf+LIST+2,y
+    iny
+    iny
+    iny
+    clc
+    lda o1
+    adc #13
+    sta o1
+3:  inx
+    inx
+    inx
+    stx src
+    bne 2b                  /* altid */
+4:  ldx ln
+    lda o1
+    sta ebuf+2,x
+    inx
+    stx ln
+    cpx #28
+    bne 1b
+    sta ebuf+1
+    jmp blit
+
 /* ---------- et billede regnes om (og tegnes) ---------- */
 /* X = pladsen i listen, ln = linjen */
 build:
@@ -248,12 +370,12 @@ build:
     lda xx
     and #3
     sta shift
-    lda xx
-    cmp #148
+    ldx side
+    cpx #2
     bcc 5f
     /* ved kanten: soejler udenfor er $80, og listen gemmes ikke */
-    ldx #2
     stx part
+    lda xx
     cmp #160
     bcs 3f
     lsr
@@ -397,7 +519,10 @@ flush:
 3:  lda #0
     sta 0xDF04
     inc part
-4:  jsr blit
+4:  lda side
+    cmp #1
+    beq fresh               /* ikke tegne */
+    jsr blit
 /* en ny liste: intet over linje ln */
 fresh:
     ldx #0
@@ -502,14 +627,14 @@ walker:
     ldx pass
     bne next
 some:
-    sta state
+    sta kind
     /* har figuren en effekt (fx.c)? */
     lda fx_want
     bne 2f
     ldy number
     lda fuses,y
     bne 1f
-    lda state
+    lda kind
     beq 2f
     lsr
     lsr
@@ -518,7 +643,7 @@ some:
     lda special,y
     beq 2f
     pha
-    lda state
+    lda kind
     and #7
     tax
     pla
@@ -558,7 +683,7 @@ some:
     sec
     sbc #11
     sta xx
-    ldx state
+    ldx kind
     cpx anim_state
     beq 4f
     jsr new_state
@@ -861,7 +986,7 @@ top:        .space 2
 pass:       .space 1
 number:     .space 1
 todo:       .space 1
-state:      .space 1
+kind:       .space 1
 anims:      .space 4            /* {foerste billede (ord), antal, foerste mod venstre} */
 anim_state: .space 1
 o0:         .space 1
@@ -873,6 +998,10 @@ mask:       .space 1
 srclo:      .space 1
 mid:        .space 1
 part:       .space 1
+side:       .space 1            /* 1: lav listen uden at tegne, 2: tegn den klippet, 0 ellers */
+col_min:    .space 1
+col_max:    .space 1
+col_add:    .space 1
 ln:         .space 1
 src:        .space 1
 shift:      .space 1

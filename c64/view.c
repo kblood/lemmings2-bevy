@@ -49,7 +49,7 @@ void flip(void);
 
 struct view_head view_head;     /* banens; hentes af start.c */
 #define head view_head
-/* udsnittet i celler; i kernens RAM, for overlayet laeser det (common/anim.s)
+/* udsnittet i celler; i kernens RAM, for overlayet laeser det (asm/anim.s)
  * og fx.c ogsaa */
 extern int view_cam_x, view_cam_y;
 void call_view(void);
@@ -256,7 +256,7 @@ void view_render(void)
     tegn_mark(1);
     bob_page = (u8)(bitmap_at[hidden] >> 8);
     bob_target(marks);
-    call_view();            /* objekterne (common/anim.s) */
+    call_view();            /* objekterne (asm/anim.s) */
     tegn_mark(2);
 #ifndef AUTOTEST    /* autoplay har ikke gemt kernen i REU'en */
     /* Effekterne hentes kun, naar der er noget: en figur med en (set i

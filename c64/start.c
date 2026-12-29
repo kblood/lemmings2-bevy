@@ -139,28 +139,29 @@ static void cursor_shapes(void)
 }
 
 /* Listerne i REU $600000-$7FFFFF (asm/bob.s), der er regnet om til en anden bane,
-   gaelder ikke mere: bob_gen taeller op, og kun hver 255. gang nulstilles de alle
-   (2 sekunder; ved den foerste bane, for REU'en kan indeholde hvad som helst). */
+   gaelder ikke mere: bob_gen taeller op, og kun hver 255. gang slettes maerkerne, et for
+   hver 256 byte (ogsaa ved den foerste bane, for REU'en kan indeholde hvad som helst). */
 static void lists(void)
 {
     static u8 zero;
     if (!++bob_gen) bob_gen = 1;
     if (bob_gen == 1) {
-        u8 bank;
-        for (bank = 0x60; bank < 0x80; ++bank) {
-            P16(0xDF02) = (u16)&zero;
-            P16(0xDF04) = 0;
-            P8(0xDF06) = bank;
-            P16(0xDF07) = 0;            /* 64 KB */
-            P8(0xDF0A) = 0x80;          /* samme adresse i C64'en */
-            P8(0xDF01) = 0x90;
-        }
+        u8 bank, page = 0;
+        P16(0xDF02) = (u16)&zero;
+        P8(0xDF04) = 0;
+        P16(0xDF07) = 1;
         P8(0xDF0A) = 0;
+        for (bank = 0x60; bank < 0x80; ++bank)
+            do {
+                P8(0xDF05) = page;
+                P8(0xDF06) = bank;
+                P8(0xDF01) = 0xB0;      /* registrene bliver staaende */
+            } while (++page);
     }
     bob_init();
 }
 
-/* Objekternes celler (common/anim.rs) samlet i striber, som common/anim.s tegner: op
+/* Objekternes celler (common/anim.rs) samlet i striber, som asm/anim.s tegner: op
    til 13 celler ved siden af hinanden med samme slags og samme antal billeder. Stribens
    billeder ligger paa hver sin side fra dens foerste: 16 byte bitmap pr. celle fra 0 og
    2 byte skaerm pr. celle fra 208. R_STRIPS: "L2ST", antal; posterne fra +16 er cellens
@@ -168,7 +169,8 @@ static void lists(void)
    plads 4 og foerste side paa plads 8. Spriternes poster kopieres. */
 #define R_CELLS 0x30c00ul
 #define WIDE 13
-static u8 strip[10], strips_n, picture[256];
+#define PICTURE 0xc000              /* et billede ad gangen, i skaerm B, foer den bruges */
+static u8 strip[10], strips_n;
 static u16 strip_page, strip_list[WIDE];
 
 static u16 cell_lists(u8 bank, u8 blobs)
@@ -181,10 +183,10 @@ static u16 cell_lists(u8 bank, u8 blobs)
     for (f = 0; f < strip[3]; ++f, ++strip_page) {
         for (k = 0; k < n; ++k) {
             fetch((u16)&at, (u32)bank << 16 | (u16)(strip_list[k] + f * 2), 2);
-            fetch((u16)picture + k * 16, (u32)blobs << 16 | at, 16);
-            fetch((u16)picture + 208 + k * 2, (u32)blobs << 16 | (u16)(at + 16), 2);
+            fetch(PICTURE + k * 16, (u32)blobs << 16 | at, 16);
+            fetch(PICTURE + 208 + k * 2, (u32)blobs << 16 | (u16)(at + 16), 2);
         }
-        reu(STASH, picture, (u32)strip_page << 8, 256);
+        reu(STASH, (void *)PICTURE, (u32)strip_page << 8, 256);
     }
     return 1;
 }

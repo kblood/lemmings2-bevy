@@ -822,7 +822,7 @@ call_pre:
     jmp (hook_pre)
 call_draw:
     jmp (hook_draw)
-/* view.c: efter udsnittet, foer figurerne (common/anim.s) */
+/* view.c: efter udsnittet, foer figurerne (asm/anim.s) */
 .globl call_view, call_draw
 call_view:
     jmp (hook_view)
