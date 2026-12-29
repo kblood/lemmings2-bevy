@@ -504,7 +504,7 @@ fn own_states(skills: &[u8]) -> Vec<usize> {
         all.sort();
         all
     };
-    let mut files: Vec<String> = vec!["asm/tribe".into()];
+    let mut files: Vec<String> = vec!["asm/walk".into(), "asm/tribe".into()];
     for id in skills {
         files.extend(names("skills").into_iter().filter(|n| n.starts_with(&format!("skills/{id:02x}-"))));
     }
