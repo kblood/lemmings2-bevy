@@ -10,6 +10,7 @@
 //! Med PARITET_SEED=tal er baade tildelinger og mus tilfaeldige (samme tal,
 //! samme forloeb): musen ved figurer, objekter, der kan klikkes, og steder i
 //! banen, med og uden vifte, med korte og lange tryk.
+//! PARITET_ANTAL: antal lemminger (60).
 //! BILLEDER skriver pc'ens billeder (common/billede.rs, c64/test/billede.py).
 #[path = "common/image.rs"]
 mod image;
@@ -126,8 +127,10 @@ fn main() {
     let prog = Arc::new(Program::load(&src).unwrap());
     let level = Arc::new(Level::load(&prog, n).unwrap());
     let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
-    let mut s = Sim::new(assets, level.clone(), 60);
-    let reu = image::build(&prog, &s);
+    let total: u8 = std::env::var("PARITET_ANTAL").ok().filter(|v| !v.is_empty()).map_or(60, |v| v.parse().unwrap());
+    let mut s = Sim::new(assets, level.clone(), total.into());
+    let mut reu = image::build(&prog, &s);
+    reu[0x7f052] = total;
     std::fs::write(out.join("level.reu"), reu).unwrap();
 
     let lines: Option<Vec<Vec<String>>> = args.get(3).map(|f| {

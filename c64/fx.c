@@ -32,7 +32,7 @@ typedef uint16_t u16;
 
 enum { SPEAR, SPINNER, BALL, BOMB, ROPE, SPLASH, BALLOON, POP, BOOM, FUSE, LASER, FLAME, CHUTE, JET, CLUB, CANNON };
 #define TIMED 10
-#define LEMS 60
+#define LEMS CORE_LEMS
 
 struct image { u16 tile; u8 cols, rows; s8 dx, dy; u8 screen, frames; };
 struct timed { u8 what, age; int x, y; };

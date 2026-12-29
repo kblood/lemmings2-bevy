@@ -50,6 +50,7 @@ extern unsigned char tribe;
 extern unsigned char current[16];
 unsigned char can_take(unsigned char skill);
 
-/* Lem-record: 60 poster (MAX_LEMS) a 16 byte: X(i16), Y(i16), dir, state, frame. */
+/* Lem-record: 100 poster (MAX_LEMS) a 16 byte: X(i16), Y(i16), dir, state, frame. */
+#define CORE_LEMS 100
 extern unsigned char lems[];
 #endif

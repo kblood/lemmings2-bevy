@@ -5,8 +5,9 @@
 #ifndef L2LAYOUT_INC
 #define L2LAYOUT_INC
 
-/* Plads til lemminger: en stamme har 60. */
-.equ MAX_LEMS, 60
+/* Plads til lemminger: en stamme har 60, men en bane kan startes med 100 (REU $7F052).
+ * Ogsaa CORE_LEMS i core.h. */
+.equ MAX_LEMS, 100
 
 /* Cellens geometri: 16x8 pixel, banen 82x24 celler. */
 .equ CELL_W, 16

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paritet mellem pc (l2-sim) og C64-kernen i VICE for en hvilken som helst bane.
 
-    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus] [--seed N]
+    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus] [--seed N] [--antal N]
 
 BANE er 1-120 (eller stamme:nr, fx circus:4). Tildelingerne vaelges paa pc'en
 (banens evner paa skift, --skills: kun de naevnte af dem), eller laeses af FIL med linjer "trin evne [lemming]".
@@ -9,6 +9,7 @@ Musen styres i FIL med "trin mus x y [taster]" (banens punkter; 1 venstre knap, 
 eller flytter sig selv rundt ved figurerne med --mus.
 "trin nuke" i FIL dobbeltklikker paa atombomben (uden evner i FIL gives de stadig paa skift).
 Med --seed N er tildelinger og mus tilfaeldige; samme tal giver samme forloeb.
+--antal er antallet af lemminger (60; spillet kan startes med 100).
 Melder det foerste trin, der afviger, hvilke lemminger og felter, og hvad
 C64'en mangler. Kraever L2_DATA, llvm-mos, VICE_ROMS og xvfb.
 """
@@ -239,13 +240,18 @@ def main():
     p.add_argument("--skills", help="hex, fx 08,0f,1c")
     p.add_argument("--mus", action="store_true", help="en mus, der selv flytter sig")
     p.add_argument("--seed", help="tilfaeldige tildelinger og mus")
+    p.add_argument("--antal", type=int, help="antal lemminger (60, hoejst 100)")
     a = p.parse_args()
+    if a.antal is not None and not 1 <= a.antal <= 100:
+        p.error("--antal skal vaere 1-100")
     if not 1 <= a.passes <= 7000:
         p.error("--passes skal vaere 1-7000")
     if a.mus:
         os.environ["PARITET_MUS"] = "1"
     if a.seed:
         os.environ["PARITET_SEED"] = a.seed
+    if a.antal:
+        os.environ["PARITET_ANTAL"] = str(a.antal)
     if a.skills:
         os.environ["PARITET_SKILLS"] = a.skills
     build()

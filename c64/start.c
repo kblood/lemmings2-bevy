@@ -234,7 +234,7 @@ uint8_t start_core(uint8_t level, uint8_t total)
     /* proever kan bede om et andet antal end stammens 60 (hoejst det: MAX_LEMS); ellers giver
        kampagnen saa mange, som blev reddet paa banen foer */
     fetch((u16)b, 0x7f052ul, 1);
-    if (b[0] && b[0] <= 60) core_state[10] = b[0];
+    if (b[0] && b[0] <= CORE_LEMS) core_state[10] = b[0];
 #ifdef AUTOTEST
     if (core_fast == 1) return 1;
 #endif

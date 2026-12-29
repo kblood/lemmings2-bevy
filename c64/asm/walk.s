@@ -1141,11 +1141,11 @@ burst_pixel:
 .section ".bss", "aw", @nobits
 .globl blocker_count
 blocker_count: .space 1
+block_id: .space MAX_LEMS
 .section ".bss.gap", "aw", @nobits
 block_x: .space MAX_LEMS
 block_page: .space MAX_LEMS
 block_y: .space MAX_LEMS
-block_id: .space MAX_LEMS
 .section ".text.kern", "ax", @progbits
 block:
     inc frame

@@ -60,6 +60,7 @@ int main(void)
         cia[14] = 0x11;
     }
     core_set_minutes();
+    dma(0x91, &core_state[10], 0x7f052ul, 1);      /* antal lemminger */
     dma(0x91, head, 0x5c000ul, sizeof head);
     /* head[3] = 1: uden hash, som spillet (CYKLUS) */
     hash_on = head[3] != 1;

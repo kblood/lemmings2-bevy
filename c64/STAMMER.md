@@ -421,14 +421,14 @@ Hver bane har ca. **11136 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13746 | **4685**, heraf 256 til stak |
+| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 14726 | **3705**, heraf 256 til stak |
 | kernen, `$5000`–`$77FF` | `.kern` | 8352 | **1888** |
-| effekterne, samme sted | `.fxov` | 6940 | 3300 |
+| effekterne, samme sted | `.fxov` | 6976 | 3264 |
 | menuerne, `$5000`–`$87FF` | `.frontov` | 10510 | 3826 |
 | startstykket, `$A000`–`$B8FF` | `.startov` | 4241 | 2159 |
 | indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
-| `$8880`–`$8BFF` | `.gap` | 830 | 66 |
+| `$8880`–`$8BFF` | `.gap` | 890 | 6 |
 | `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 4096 | 0 |
 | `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | ingen | 0 | 192 + 186 |
 
@@ -588,7 +588,9 @@ Regler, der følger med:
 - **Jordpegeren:** `load_anim` husker, hvor en figur sidst gik, løb eller faldt
   (`keep_ptr` i `walk.s`: `ptr_x`, `ptr_odd` i `xrec` 13 og 15, `climb_y`). Klatreren og
   klippeklatreren falder med den (`drop_ptr`), når der intet er under dem.
-- Der er plads til 60 lemminger (`MAX_LEMS`), som er en stamme.
+- Der er plads til 100 lemminger (`MAX_LEMS` i `layout.inc`, `CORE_LEMS` i `core.h`). En
+  stamme er 60; de 100 kommer fra startprogrammets valg eller REU `$7F052`. Prøv dem med
+  `--antal 100` (`paritet.py`, `profil.py` og `gennem.py`).
 - Kun det faste plan (plan 4) holdes ved lige i `$00000`-`$266FF`; farveplanerne
   0-3 ændres ikke længere, og intet på C64'en læser dem.
 - `__rc6`-`__rc11` er frie i kode, der kun kaldes fra `core_pass`.
