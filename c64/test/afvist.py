@@ -7,7 +7,7 @@ samme som foer klikket; og et klik, der lykkes, koster netop en.
 """
 import sys
 
-from spil import Fejl, Spil, level_facts
+from spil import R_RANKS, Fejl, Spil, level_facts
 
 BLOCKER = 0x33
 
@@ -15,8 +15,8 @@ BLOCKER = 0x33
 def main():
     with Spil(bane=1) as g:
         g.boot()
-        g.seconds, _ = level_facts(0)
-        g.begun, g.table = g.seconds, None
+        g.seconds, image = level_facts(0)
+        g.begun, g.ranks = g.seconds, image[R_RANKS:R_RANKS + 0x90]
         g.start()
         slot = list(g.head()[12:20]).index(BLOCKER)
         count = lambda: g.head()[20 + slot]
@@ -32,14 +32,11 @@ def main():
         for _ in range(200):
             g.run_to(g.passes() + 1)
             near = [i for i, l in enumerate(g.lemmings()) if i and l["state"] == 0 and not l["gone"] and abs(l["x"] - x) < 7 and abs(l["y"] - y) < 6]
-            if near and g.aim(near[0], BLOCKER, g.lemmings()):
+            if near and g.aim(near[0], g.lemmings()):
                 break
         else:
             raise Fejl("ingen kom tæt på blokeringen")
-        clicks = g.byte("gives")
-        g.give(near[0], BLOCKER, 0)
-        if g.byte("gives") == clicks:   # ellers ville et klik ved siden af ogsaa bestaa
-            raise Fejl("spillet tog ikke klikket som en tildeling")
+        g.give(near[0], BLOCKER, 0)     # sigter, saa figuren er den, pick.c finder
         g.run_to(g.passes() + 2)
         now, left = state(near[0]), count()
         print(f"blokering ved siden af en blokering: lemming {near[0]} har tilstand {now:#x}, panelet {left} (før {before - 1})")

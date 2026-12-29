@@ -32,7 +32,7 @@ class Fejl(Exception):
 def symbols(prg):
     """Navne til adresser, og alle adresser for navne, der er flere af."""
     out = subprocess.run([MOS / "bin/llvm-nm", f"{prg}.elf"], capture_output=True, text=True, check=True).stdout
-    table, every = {}, {}
+    table, every, other = {}, {}, {}
     for line in out.splitlines():
         words = line.split(maxsplit=2)
         if len(words) < 3:
@@ -43,7 +43,9 @@ def symbols(prg):
             every.setdefault(name, []).append(int(at, 16))
             if kind in "BDT" or name not in table:
                 table[name] = int(at, 16)
-    return table, every
+        elif kind == "t":       # menuernes variable ligger i samme stykke som deres kode
+            other.setdefault(name, int(at, 16))
+    return {**other, **table}, every
 
 
 def free_port():
@@ -305,6 +307,8 @@ class Vice:
                 time.sleep(0.1)
             else:
                 raise Fejl("VICE's vindue kom ikke")
+            # X'ens egen gentagelse af en holdt tast ligner nye tryk
+            subprocess.run(["xset", "r", "off"], env=self.env, check=True)
             self.x("windowfocus", "--sync", self.window)
             self.x("mousemove", "--window", self.window, 300, 200)
 

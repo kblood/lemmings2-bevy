@@ -33,7 +33,7 @@ impl Random {
     }
 }
 
-/// Som `takes` i c64/view.c, saa planen kan klikkes ind.
+/// Kan figuren faa evnen (lidt strengere end reglerne: ikke een, den har i forvejen)?
 fn takes(s: &Sim, id: usize, skill: u16) -> bool {
     let Some(l) = s.lems.get(id) else { return false };
     if l.gone() || l.state as u16 == skill || skill == 0x18 && l.fuse != 0 {
@@ -68,34 +68,33 @@ fn takes(s: &Sim, id: usize, skill: u16) -> bool {
     s.m.l(words) >> (skill & 31) & 1 != 0
 }
 
-/// Som `view_pick` i c64/view.c: er der et sted at klikke, saa netop den figur
-/// faar evnen? Er flere ens, er det den foerste.
-fn pickable(s: &Sim, id: usize, skill: u16) -> bool {
+/// Som `pick_find` i c64/pick.c (pc'ens find_hover): er der et sted at klikke, saa netop
+/// den figur faar evnen? Den sidste i listen med den hoejeste rang vinder.
+fn pickable(s: &Sim, id: usize) -> bool {
     let me = &s.lems[id];
-    let rank = |k: usize| 1 + if takes(s, k, skill) { 2 } else { 0 } + (s.lems[k].state == 0) as usize;
+    let rank = |k: usize| (s.m.b(0x37dcc + s.lems[k].state as u32) + (s.lems[k].abil != 0) as u8).min(4);
     let mine = rank(id);
-    (-13..=2).any(|dy| {
-        (-6..=6).any(|dx| {
+    (-11..=0).any(|dy| {
+        (-5..=4).any(|dx| {
             let (x, y) = (me.x + dx, me.y + dy);
             s.lems.iter().enumerate().all(|(k, l)| {
                 k == id
                     || l.gone()
-                    || !(-6..=6).contains(&(x - l.x))
-                    || !(-13..=2).contains(&(y - l.y))
+                    || !(-5..=4).contains(&(x - l.x))
+                    || !(-11..=0).contains(&(y - l.y))
                     || rank(k) < mine
-                    || rank(k) == mine && k > id
+                    || rank(k) == mine && k < id
             })
         })
     })
 }
 
-/// Et trin med den tildeling, der hoerer til. Som C64'en: figuren skal kunne tage
-/// evnen foer trinnet (klikket) og efter det (kernen).
-fn step(s: &mut Sim, give: Option<(usize, u16)>) -> bool {
-    let click = give.is_none_or(|(id, skill)| takes(s, id, skill) && pickable(s, id, skill));
+/// Et trin med den tildeling, der hoerer til. Som C64'en og pc'en: figuren faar evnen
+/// lige efter trinnet. `click`: kun, hvis figuren ogsaa kan rammes med et klik.
+fn step(s: &mut Sim, give: Option<(usize, u16)>, click: bool) -> bool {
     s.pass(&Input::default());
     let Some((id, skill)) = give else { return true };
-    if !click || !takes(s, id, skill) {
+    if click && (!takes(s, id, skill) || !pickable(s, id)) {
         return false;
     }
     let Some(slot) = s.level.skills.iter().position(|&n| n == skill) else { return false };
@@ -105,13 +104,13 @@ fn step(s: &mut Sim, give: Option<(usize, u16)>) -> bool {
 /// Hele banen med en plan: reddede, antal tildelinger, der lykkedes, trinnet for
 /// den sidste redning og banens slutning. Kan figuren ikke tage evnen, proeves
 /// der igen i de naeste trin, som spil.py goer.
-fn play(start: &Sim, plan: &Plan, limit: usize) -> (usize, usize, usize, usize) {
+fn play(start: &Sim, plan: &Plan, limit: usize, click: bool) -> (usize, usize, usize, usize) {
     let mut s = start.clone();
     let (mut at, mut given, mut tries, mut last, mut pass) = (0, 0, 0, 0, 0);
     while pass < limit && !s.over {
         let give = plan.get(at).filter(|p| p.0 <= pass).map(|p| (p.1, p.2));
         let before = s.saved;
-        let ok = step(&mut s, give);
+        let ok = step(&mut s, give, click);
         pass += 1;
         if give.is_some() {
             tries += 1;
@@ -212,7 +211,7 @@ fn robust(start: &Sim, plan: &Plan, tries: usize) -> (usize, usize) {
             e.0 = (e.0 + random.n(4)).saturating_sub(1);
         }
         p.sort();
-        let (saved, ..) = play(start, &p, 6000);
+        let (saved, ..) = play(start, &p, 6000, true);
         sum += saved;
         worst = worst.min(saved);
     }
@@ -226,7 +225,7 @@ fn search(few: &Sim, dist: &[u32], until: Instant, threads: usize, want: usize) 
     let mut first = few.clone();
     let mut pass = 0;
     while first.lems.is_empty() && pass < 400 {
-        step(&mut first, None);
+        step(&mut first, None, true);
         pass += 1;
     }
     let archive = Mutex::new(Archive::default());
@@ -288,7 +287,7 @@ fn search(few: &Sim, dist: &[u32], until: Instant, threads: usize, want: usize) 
                             } else {
                                 wait = wait.saturating_sub(1);
                             }
-                            let ok = step(&mut s, give);
+                            let ok = step(&mut s, give, true);
                             if let Some((id, skill)) = give {
                                 if !ok {
                                     break;
@@ -381,7 +380,7 @@ fn return_to_start(a: &mut Archive, plan: &Plan) {
 /// taaler forskydninger.
 fn polish(full: &Sim, plan: Plan, until: Instant, random: &mut Random) -> ((usize, usize, usize), Plan) {
     let score = |p: &Plan| {
-        let (saved, given, ..) = play(full, p, 6000);
+        let (saved, given, ..) = play(full, p, 6000, true);
         if saved == 0 || given != p.len() {
             return (0, 0, 0);
         }
@@ -456,7 +455,7 @@ fn main() {
         let plan = parse(&std::fs::read_to_string(&args[2]).unwrap());
         let start = load(&prog, &src, n, total);
         // reddet, tildelinger der lykkedes, medalje, trinnet for den sidste redning, slut
-        let (saved, given, last, end) = play(&start, &plan, 9000);
+        let (saved, given, last, end) = play(&start, &plan, 9000, false);
         println!("{saved} {given} {:?} {last} {end}", medal(total, saved, start.level.gold_loss));
         return;
     }
@@ -480,7 +479,7 @@ fn main() {
         let file = out.join(format!("{n}.plan"));
         let mut found = found;
         found.sort_by_key(|(_, plan)| {
-            let (saved, given, ..) = play(&full, plan, 6000);
+            let (saved, given, ..) = play(&full, plan, 6000, true);
             (std::cmp::Reverse(if given == plan.len() { saved.min(1) + robust(&full, plan, 4).0 } else { 0 }), plan.len())
         });
         if let Ok(text) = std::fs::read_to_string(&file) {

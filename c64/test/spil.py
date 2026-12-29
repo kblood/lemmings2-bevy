@@ -7,7 +7,8 @@ BANE er 1-120 eller stamme:nr; uden noget spilles alle, der har en plan i
 build/spil/<bane>.plan (crates/l2-sim/examples/spil-loes.rs finder dem).
 Baner af samme stamme spilles i een omgang af programmet. Hver bane aabnes
 gennem menuerne (de fire hjoerner aabner alle baner), evnerne vaelges i panelet, og
-figurerne klikkes paa, mens spillet er paa pause ved det rigtige trin.
+figurerne klikkes paa, mens spillet er paa pause efter det rigtige trin. Et evnevalg og
+et klik paa banen slutter pausen som paa pc'en, saa P trykkes i samme aandedrag.
 
 Trinnet, hver evne blev givet i, laeses af spillets ur, og netop den liste spilles
 paa pc'en bagefter: C64'en skal have reddet lige saa mange og givet samme medalje.
@@ -27,6 +28,8 @@ ROOT = C64.parent
 TRIBES = "classic beach cavelem circus egyptian highland medieval outdoor polar shadow space sports".split()
 MEDALS = ["None", "Bronze", "Silver", "Gold"]
 S_MAIN, S_MAP, S_PREVIEW, S_RESULT = range(4)
+PAUSED = 1                      # view.h: MODE_PAUSED
+R_RANKS = 0x300A0               # pc'ens rang pr. tilstand i banebilledet (pick.c)
 LOESER = ROOT / "target/release/examples/spil-loes"
 
 
@@ -60,6 +63,8 @@ class Spil(Vice):
 
     # ---------- tilstand ----------
     def byte(self, name):
+        if name == "paused":
+            return int(self.read("panel_mode")[0] == PAUSED)
         return self.read(name)[0]
 
     def over(self):
@@ -95,11 +100,10 @@ class Spil(Vice):
 
     def head(self):
         """Panelet: evner og antal (view.c)."""
-        for at in self.every["head"]:
-            h = self.read(at, 32)
-            if h[:4] == b"L2GF":
-                return h
-        raise Fejl("panelets data findes ikke")
+        h = self.read("view_head", 32)
+        if h[:4] != b"L2GF":
+            raise Fejl("panelets data findes ikke")
+        return h
 
     # ---------- styring ----------
     def tap(self, key, done=None):
@@ -236,8 +240,8 @@ class Spil(Vice):
         """Koerer til mindst `target` trin er gaaet og holder pause der."""
         while self.passes() < target and self.playing():
             # stands efter hvert trin (fx_clock taeller dem), og tryk, saa pausen begynder
-            # netop efter trin `target`. I gang med mellemrum, pause med hoejre museknap: saa
-            # er korte skridt mulige, for tasten skal vaere set sluppet, foer den virker igen.
+            # netop efter trin `target`. I gang med mellemrum, pause med P: saa er korte
+            # skridt mulige, for tasten skal vaere set sluppet, foer den virker igen.
             # VICE's vindue er om at give et tryk videre; i almindelig fart er det under et
             # trin, i warp paa en travl maskine mange.
             stop = self.stop_at("fx_clock", 2)
@@ -261,8 +265,13 @@ class Spil(Vice):
                         break
                     if target - now <= 5:
                         self.warp(False)
-                self.x("mousedown", 3)
-                time.sleep(0.03)
+                self.x("keydown", "p")
+                # stadig et trin ad gangen: efter ophold indhenter VICE uret uden warp
+                for _ in range(60):
+                    time.sleep(0.03)
+                    if self.byte("paused") or not self.playing():
+                        break
+                    self.until_stop(0.3)
             finally:
                 self.drop_stop(stop)
                 if not self.running:
@@ -271,7 +280,7 @@ class Spil(Vice):
                 if self.byte("paused") or not self.playing():
                     break
                 self.wait_frames(1)
-            self.x("mouseup", 3)
+            self.x("keyup", "p")
             self.warp(True)
             self.settle()
             if self.playing():
@@ -298,85 +307,103 @@ class Spil(Vice):
             self.point(160, 80, 4)
             self.wait_frames(3)
 
-    def aim(self, wanted, skill, lems):
-        """Et punkt paa skaermen, hvor view_pick vaelger figuren (samme regel)."""
+    def aim(self, wanted, lems):
+        """Et punkt paa skaermen, hvor pick.c vaelger figuren (samme regel): den sidste i
+        listen med den hoejeste rang blandt dem i pc'ens felt."""
         cx, cy = self.camera()
-        rank = lambda l: 1 + 2 * self.takes(l, skill) + (l["state"] == 0)
+        rank = lambda l: min(4, self.ranks[l["state"]] + (l["abil"] != 0))
         me = lems[wanted]
         best = None
-        for dy in range(-13, 3):
-            for dx in range(-6, 7):
+        for dy in range(-11, 1):
+            for dx in range(-5, 5):
                 x, y = me["x"] + dx, me["y"] + dy
                 if not (3 <= x - cx <= 316 and 3 <= y - cy <= 157):
                     continue
-                near = [(-rank(l), i) for i, l in enumerate(lems)
-                        if not l["gone"] and -6 <= x - l["x"] <= 6 and -13 <= y - l["y"] <= 2]
-                if min(near)[1] == wanted:
+                near = [(rank(l), i) for i, l in enumerate(lems)
+                        if not l["gone"] and -5 <= x - l["x"] <= 4 and -11 <= y - l["y"] <= 0]
+                if max(near)[1] == wanted:
                     room = abs(dx) + abs(dy + 5)
                     if best is None or room < best[0]:
                         best = room, (x - cx, y - cy)
         return best and best[1]
 
-    def takes(self, l, skill):
-        """Som takes() i view.c, men uden tabellen paa $b104: kun det, der ses af figuren."""
-        state = l["state"]
-        bit = {0x02: 1, 0x0c: 2, 0x16: 4, 0x12: 8, 0x29: 0x10, 0x2a: 0x20, 0x28: 0x40, 0x0a: 0x80}.get(skill, 0)
-        if state == skill or l["abil"] & bit or skill == 0x18 and l["fuse"]:
-            return False
-        return self.table is None or bool(self.table[state * 8 + (4 if skill < 32 else 0) + 3 - (skill & 31) // 8] >> (skill & 7) & 1)
+    def with_pause(self, *press):
+        """Et tryk, der slutter pausen, og P lige efter: spillet naar hoejst et trin."""
+        self.warp(False)
+        head = self.byte("ev_head")
+        self.x(*press, "keydown", "p")
+        seen = self.until(lambda: (self.byte("ev_head") - head) & 15 >= 2, 100, 3)
+        self.until(lambda: self.byte("ev_head") == self.byte("ev_tail"), 100, 3)
+        self.settle()
+        self.x("keyup", "p")
+        self.x("mouseup", 1) if press[0] == "mousedown" else self.x("keyup", press[1])
+        self.settle()
+        self.warp(True)
+        if not seen:
+            raise Fejl(f"{press} naaede ikke frem")
+        if self.playing():
+            self.pause(1)
+            self.wait_frames(8)
+
+    def select(self, skill, before, keyboard):
+        """Vaelger evnen i god tid, for valget slutter pausen."""
+        slot = list(self.head()[12:20]).index(skill)
+        if not self.playing() or self.byte("panel_slot") == slot or self.passes() > before - 4:
+            return                      # give() goer det
+        self.pause(1)
+        self.choose(slot, keyboard)
+
+    def choose(self, slot, keyboard):
+        if keyboard:
+            self.with_pause("keydown", "qweasdzx"[slot])
+        else:
+            self.point(slot * 32 + 16, 180, 6)
+            self.with_pause("mousedown", 1)
+        if self.byte("panel_slot") != slot:
+            raise Fejl(f"plads {slot + 1} blev ikke valgt ({'tast' if keyboard else 'klik'})")
 
     def give(self, wanted, skill, keyboard):
-        """Vaelger evnen i panelet og klikker paa figuren. Giver trinnet og figuren: staar
-        flere oven i hinanden, kan kun den forreste vaelges, og en ens lige ved er lige saa god."""
+        """Under pause: vaelger evnen i panelet og klikker paa figuren. Giver trinnet og figuren:
+        staar flere oven i hinanden, kan kun den forreste vaelges, og en ens lige ved er lige
+        saa god."""
         head = self.head()
         slot = list(head[12:20]).index(skill)
         left = head[20 + slot]
+        if self.byte("panel_slot") != slot:
+            self.choose(slot, keyboard)
         lems = self.lemmings()
         if wanted >= len(lems) or lems[wanted]["gone"]:
             return None
         self.bring_into_view(lems[wanted]["x"], lems[wanted]["y"])
-        for _ in range(3):
-            if keyboard:
-                self.tap(str(slot + 1))
-            else:
-                self.point(slot * 32 + 16, 180, 6)
-                self.click()
-            if self.until(lambda: self.byte("skill") == skill):
-                break
-        else:
-            raise Fejl(f"evnen {skill:#x} blev ikke valgt (plads {slot + 1}, {'tast' if keyboard else 'klik'})")
-        at = self.aim(wanted, skill, lems)
+        at = self.aim(wanted, lems)
         if not at:
             me = lems[wanted]
             for twin in sorted(range(len(lems)), key=lambda i: abs(lems[i]["x"] - me["x"])):
                 l = lems[twin]
                 if twin != wanted and abs(l["x"] - me["x"]) <= 6 and l == dict(me, x=l["x"]):
-                    at = self.aim(twin, skill, lems)
+                    at = self.aim(twin, lems)
                     if at:
                         wanted = twin
                         break
             else:
                 return None
-        gives = self.byte("gives")
         self.point(*at)
-        trin = self.passes()
-        self.click()
-        if not self.until(lambda: self.byte("gives") != gives):
-            return None
-        if not self.until(lambda: self.head()[20 + slot] != left):
-            return None         # kernen afviste (figuren skiftede selv i samme trin)
-        if self.head()[20 + slot] != left - 1:
-            raise Fejl(f"antallet af evnen {skill:#x} er {self.head()[20 + slot]}, ventede {left - 1}")
+        trin = self.passes() - 1        # givet lige efter trinnet: som i pc'ens liste
+        self.with_pause("mousedown", 1)
+        now = self.head()[20 + slot]
+        if now == left:
+            return None                 # figuren kunne ikke
+        if now != left - 1:
+            raise Fejl(f"antallet af evnen {skill:#x} er {now}, ventede {left - 1}")
         return trin, wanted
 
     def play(self, plan, log):
         """Udfoerer planen. Giver listen over det, der faktisk blev givet."""
         self.begun = self.seconds
-        stock = sum(self.head()[20:28])
         done, name = [], {}
-        self.refused = 0
         for number, (at, skill, planned) in enumerate(plan):
-            self.run_to(at)
+            self.select(skill, at - 1, number & 1)
+            self.run_to(at + 1)
             for _ in range(4):
                 if not self.playing():
                     # alle gik tabt undervejs; dommen er, om pc'en siger det samme
@@ -396,34 +423,23 @@ class Spil(Vice):
             else:
                 # planen kan stadig lykkes uden; dommen er resultatet
                 log(f"       lemming {wanted} kunne ikke faa {skill:#04x} ved trin {at}-{self.passes()}: sprunget over")
-        self.run_to(self.passes() + 2)
-        # taget tilbage af kernen, efter at klikket var talt: figuren skiftede selv i trinnet
-        self.refused = len(done) - (stock - sum(self.head()[20:28])) if self.playing() else 0
+        # hurtig fart bruges ikke: den lukker faerre figurer ud pr. trin, saa listen ville
+        # give et andet resultat paa pc'en
         self.pause(0)
-        # hurtigt frem, til banen er slut
-        if self.playing():
-            self.point(304, 190, 6)
-            self.click()
+        self.warp(True)
         return done
 
-    def nuke(self):
-        """To klik paa NUKE inden for to sekunder; derfor uden warp."""
-        self.point(304, 170, 4)
-        self.warp(False)
-        for _ in range(6):
-            # et enkelt xdotool: at starte det to gange kan tage mere end de to sekunder
-            self.x("mousedown", 1, "sleep", 0.1, "mouseup", 1, "sleep", 0.2, "mousedown", 1, "sleep", 0.1, "mouseup", 1)
-            if self.until(lambda: not self.playing(), 50, 1.5):
-                break
-        self.warp(True)
+    def give_up(self):
+        """DEL: banen slutter med dem, der er reddet."""
+        self.tap("BackSpace", lambda: not self.playing())
 
     def finish(self, last, over, seconds=400):
-        """Venter paa banens slutning; staar der bare nogen tilbage, gives der op med
-        to klik paa NUKE, naar de sidste er reddet."""
+        """Venter paa banens slutning; staar der bare nogen tilbage, gives der op, naar de
+        sidste er reddet."""
         end = time.monotonic() + seconds
         while self.playing():
             if over - last > 300 and self.passes() > last + 40:
-                self.nuke()
+                self.give_up()
                 over = last
             if time.monotonic() > end:
                 raise Fejl(f"banen slutter ikke: trin {self.passes()}")
@@ -443,7 +459,7 @@ def read_plan(path):
 
 
 def level_facts(level):
-    """Banens tid i sekunder, evnetabellen ($b104) og guldgraensen fra banebilledet."""
+    """Banens tid i sekunder og banebilledet."""
     data = (BUILD / f"reu{level}.reu").read_bytes()
     return data[0x7F000] * 60 + data[0x7F068], data
 
@@ -474,7 +490,7 @@ def run_tribe(levels, options, points):
                 else:
                     game.to_preview(level)
                 game.seconds, image = level_facts(level)
-                game.table = None if level < 10 else image[0x4A000 + 0xB104 - 0x4000:][:0x480]
+                game.ranks = image[R_RANKS:R_RANKS + 0x90]
                 game.start()
                 plan = read_plan(BUILD / "spil" / f"{level + 1}.plan")
                 done = game.play(plan, say)
@@ -487,7 +503,7 @@ def run_tribe(levels, options, points):
                 problems = []
                 if (saved, medal) != (want[0], want[2]):
                     problems.append(f"pc'en siger {want[0]} {want[2]} med samme liste {done}")
-                if want[1] != len(done) - game.refused:
+                if want[1] != len(done):
                     problems.append(f"pc'en tog kun {want[1]} af {len(done)} tildelinger")
                 if folder:
                     game.picture(folder / f"{level + 1}-resultat.png")

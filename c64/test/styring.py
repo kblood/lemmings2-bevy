@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-from vicestyr import MOS, Fejl, Vice
+from vicestyr import Fejl, Vice
 
 
 MODES = {"paused": 1, "fan_mode": 3, "fast": 4}
@@ -24,10 +24,6 @@ MODES = {"paused": 1, "fan_mode": 3, "fast": 4}
 class Styring(Vice):
     def __init__(self, bane, mus=True, extra=()):
         super().__init__(bane=bane, mus=mus, extra=extra)
-        for line in subprocess.run([MOS / "bin/llvm-nm", f"{self.prg}.elf"], capture_output=True, text=True).stdout.splitlines():
-            f = line.split()
-            if len(f) == 3 and f[1] in "tT":
-                self.sym.setdefault(f[2], int(f[0], 16))
         self.new = "ev_head" in self.sym
 
     def byte(self, name, at=0):
@@ -114,8 +110,6 @@ class Styring(Vice):
 
     def begin(self, out=55):
         self.focus()
-        # X'ens egen gentagelse af en holdt tast ligner nye tryk
-        subprocess.run(["xset", "r", "off"], env=self.env, check=True)
         for _ in range(400):
             if self.byte("screen") == 2 and self.byte("redraw") == 0 and self.byte("spr_on"):
                 break

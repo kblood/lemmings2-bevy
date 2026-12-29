@@ -23,7 +23,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from spil import BUILD, C64, S_MAIN, S_MAP, S_PREVIEW, S_RESULT, TRIBES, Fejl, Spil, level_facts, map_points, on_pc, read_plan
+from spil import BUILD, C64, R_RANKS, S_MAIN, S_MAP, S_PREVIEW, S_RESULT, TRIBES, Fejl, Spil, level_facts, map_points, on_pc, read_plan
 
 HEAD = 0x30000              # banebilledets L2GF-hoved (view.c)
 
@@ -47,7 +47,7 @@ class Lang:
         self.random = random.Random(seed)
         self.options, self.seed = options, seed
         self.lines, self.counts = [], {}
-        self.first, self.images, self.stack = {}, {}, {}
+        self.first, self.images, self.stack, self.drawn = {}, {}, {}, set()
         self.saved, self.medal, self.kept = [0] * 120, [0] * 120, None
         self.now = "opstart"
         self.game = None
@@ -60,13 +60,29 @@ class Lang:
     def did(self, what):
         self.counts[what] = self.counts.get(what, 0) + 1
 
+    def where(self):
+        """Hvor spillet staar, naar noget gik galt."""
+        g, out = self.game, []
+        try:
+            for _ in range(8):
+                out.append(f"${g.pc() or 0:04x}")
+                time.sleep(0.05)
+            for name in ("state", "panel_mode", "level", "level_no", "screen", "redraw", "spr_on", "showing", "no_data", "keys", "buttons"):
+                if name in g.sym:
+                    out.append(f"{name}={g.byte(name)}")
+            out.append(f"trin={g.passes()} fx_clock={g.byte('fx_clock')} over={g.over()}")
+        except (Fejl, OSError, ValueError) as e:
+            out.append(str(e))
+        return " ".join(out)
+
     # ---------- eftersyn ----------
     def expect(self, ok, text):
         if not ok:
             raise Fejl(f"{self.now}: {text}")
 
-    def code(self, section):
-        """Koden er den samme som i ELF-filen; steder, koden selv retter, laeres foerste gang."""
+    def code(self, section, drawn=False):
+        """Koden er den samme som i ELF-filen; steder, koden selv retter, laeres foerste gang,
+        og foerste gang der er tegnet figurer (asm/bob.s retter sig selv)."""
         at, want = self.parts[section]
         got = self.game.read(at, len(want))
         moved = {i for i in range(len(want)) if got[i] != want[i]}
@@ -74,6 +90,11 @@ class Lang:
             self.expect(len(moved) < 64, f"{section} er ikke den, der blev bygget: {len(moved)} byte")
             self.images[section] = moved
             self.say(f"{section}: {len(moved)} byte retter koden selv")
+        if drawn and section not in self.drawn:
+            self.drawn.add(section)
+            self.expect(len(moved) < 64, f"{section} er ikke den, der blev bygget: {len(moved)} byte")
+            self.say(f"{section}: {len(moved - self.images[section])} byte mere, naar der er tegnet")
+            self.images[section] |= moved
         new = moved - self.images[section]
         self.expect(not new, f"{section} er aendret i RAM: " + ", ".join(f"${at + i:04x}={got[i]:02x} (var {want[i]:02x})" for i in sorted(new)[:8]))
 
@@ -117,7 +138,7 @@ class Lang:
         g = self.game
         g.seconds, image = level_facts(level)
         g.begun = g.seconds
-        g.table = None if level < 10 else image[0x4A000 + 0xB104 - 0x4000:][:0x480]
+        g.ranks = image[R_RANKS:R_RANKS + 0x90]
         self.level = level
         self.expect(g.byte("level") == level, f"bane {g.byte('level') + 1} blev hentet")
         head = g.head()
@@ -131,7 +152,7 @@ class Lang:
                     break
             self.pointer("trin")
             self.expect(n == 60, f"trin {n} uden trin 60")
-            self.code(".text")
+            self.code(".text", drawn=True)
             self.code(".kern")
             state = g.read("core_state", 19) + g.read("lems", 1600)[:g.read(g.sym["core_state"] + 8)[0] * 16]
         finally:
@@ -236,8 +257,7 @@ class Lang:
                 self.menu()
                 return
             if way == "giv op":
-                g.pause(0)
-                g.nuke()
+                g.give_up()
                 g.wait_front(S_RESULT)
                 self.did("givet op")
                 break
@@ -247,7 +267,8 @@ class Lang:
             try:
                 g.x("keydown", "r")
                 for _ in range(200):
-                    self.expect(g.until_stop(60) is not None, "spillet staar stille efter R")
+                    if g.until_stop(60) is None:
+                        raise Fejl(f"{self.now}: spillet staar stille efter R: {self.where()}")
                     if g.passes() < before:
                         break
                     time.sleep(0.01)
@@ -279,6 +300,8 @@ class Lang:
         try:
             self.game = Spil()
             self.parts = elf_parts(self.game.prg.with_name(self.game.prg.name + ".elf"))
+            at, want = self.parts[".frontov"]       # menuernes variable ligger bagest
+            self.parts[".frontov"] = at, want[:self.game.sym["__front_vars"] - at]
             self.game.points = points
             self.game.boot()
             self.game.open_all()
@@ -289,13 +312,14 @@ class Lang:
             ok = False
             self.say(f"FEJL {self.now}: {type(e).__name__} {e}")
             if self.game:
+                self.say("  " + self.where())
                 self.game.picture(BUILD / "tmp" / f"lang{self.seed}-fejl.png")
         if self.game:
             self.game.close()
         what = ", ".join(f"{v} {k}" for k, v in sorted(self.counts.items()))
         self.say(f"{'OK  ' if ok else 'FEJL'} froe {self.seed}: {what} ({time.monotonic() - begun:.0f} s)")
         if not self.options.vis:
-            print("\n".join(self.lines[-1:] if ok else self.lines[-4:]), flush=True)
+            print("\n".join(self.lines[-1:] if ok else self.lines[-6:]), flush=True)
         return ok
 
 
