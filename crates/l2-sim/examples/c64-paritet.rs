@@ -199,9 +199,6 @@ fn main() {
         // Uden en mus staar pc'ens paa billedets oeverste venstre hjoerne.
         let view = input.view.unwrap_or(s.scroll);
         let (x, y, keys) = mouse.unwrap_or((view.0 + 16, view.1 + 16, 0));
-        for v in [x, y, keys as i16, 0, view.0, view.1, 0, 0] {
-            mice.extend_from_slice(&v.to_le_bytes());
-        }
         // Et tryk i samme trin ville paa pc'en give evnen til den, musen er ved.
         let pressed = input.left && !was_left;
         was_left = input.left;
@@ -222,7 +219,16 @@ fn main() {
             }
             given += 1;
         }
+        let fan_on = s.mode == Mode::Fan;
         s.pass(&input);
+        // Rammer et nyt tryk en figur, naar det ikke objekterne (game.rs click); det
+        // afgoer spillet paa C64'en selv og siger det til kernen med tast 4.
+        let globals = s.globals();
+        let on = |name: &str| globals.iter().find(|g| g.0 == name).unwrap_or_else(|| panic!("{name}")).1;
+        let taken = pressed && !fan_on && s.over_lemming() && on("ok") != 0;
+        for v in [x, y, keys as i16 | (taken as i16) << 2, 0, view.0, view.1, 0, 0] {
+            mice.extend_from_slice(&v.to_le_bytes());
+        }
         fans.push(s.globals().iter().find(|g| g.0 == "fan strength").map_or(0, |g| g.1) as u8);
         let active = s.lems.iter().filter(|l| !l.gone()).count();
         writeln!(trace, "{i:4} {:08x} {active:2} {:2} {}", l2_sim::state_hash(&s), s.saved, s.over as u8).unwrap();
