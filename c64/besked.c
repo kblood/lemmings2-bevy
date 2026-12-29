@@ -18,8 +18,37 @@ extern u8 kdev;                         /* kio.s */
 
 static u8 *cursor, *line;               /* paa tekstskaermen, $0400 */
 
+static char drive[4] = " 1x";
+/* Hele prg'en deler 50 KB, saa ordene, der gaar igen, staar her: a-t i teksterne. */
+static const char *words[] = {
+/* a */ "THE ",
+/* b */ "L2LEVELS.PAK",
+/* c */ "SD CARD OR USB",
+/* d */ " DRIVE",
+/* e */ "LEMMINGS2",
+/* f */ "GAME DATA",
+/* g */ "L2DATA",
+/* h */ " IS ",
+/* i */ "THERE IS NO ",
+/* j */ drive,
+/* k */ "\nIS DAMAGED, NOT COMPLETE, OR FROM\nANOTHER VERSION OF THE GAME.",
+/* l */ "\n\nCOPY LEMMINGS2.PRG AND THE GAME DATA\n(L2LEVELS.PAK, OR ALL OF THE FOLDER\n"
+        "L2DATA) AGAIN, FROM THE SAME PACKAGE.",
+/* m */ "THE GAME DATA WAS NOT FOUND.\n\n",
+/* n */ "THERE IS NO COMMAND INTERFACE. ON AN\nULTIMATE, SWITCH IT ON IN THE MENU (\"C64\n"
+        "AND CARTRIDGE SETTINGS\"), AND PUT\nL2LEVELS.PAK IN THE FOLDER LEMMINGS2 ON\n"
+        "THE SD CARD OR USB STICK.\n\n",
+/* o */ "\n\nVICE: USE THE FOLDER L2DATA AS DRIVE 8.",
+/* p */ "YOUR PROGRESS IS NOT SAVED.\n\n",
+/* q */ "\n\nTHE GAME REMEMBERS IT UNTIL THE COMPUTER\nIS SWITCHED OFF, AND TRIES AGAIN AFTER\nTHE NEXT LEVEL.",
+/* r */ "FOLDER ",
+/* s */ "FIRE OR ANY KEY",
+/* t */ 0,                      /* filens navn */
+};
+#define FILE_NAME words['t' - 'a']
+
 /* Store bogstaver; \n er ny linje. */
-static void say(const char *s)
+static void plain(const char *s)
 {
     char c;
     while ((c = *s++)) {
@@ -28,24 +57,11 @@ static void say(const char *s)
     }
 }
 
-/* Datafilens sti. Ved Software IEC staar undermappen ikke i navnet (load.c): den er
-   gruppens nummer, de tre foerste cifre, delt med 8. */
-static void data_file(const char *file)
+/* Smaa bogstaver er words. */
+static void say(const char *s)
 {
-    static char folder[4] = "00/";
-    say("THE FILE L2DATA/");
-    if (load_by == BY_UCI) {
-        u8 i, n = 0;
-        for (i = 0; i < 3; ++i) n = (u8)(n << 4 | (file[i] <= '9' ? file[i] - '0' : file[i] - 'A' + 10));
-        /* tre cifre er 12 bit; det foerste er hoejst 3 */
-        n = (u8)(n >> 3 | (file[0] & 3) << 5);
-        for (i = 0; i < 2; ++i) {
-            u8 d = i ? n & 15 : n >> 4;
-            folder[i] = (char)(d < 10 ? '0' + d : 'A' - 10 + d);
-        }
-        say(folder);
-    }
-    say(file);
+    static char one[2];
+    while ((one[0] = *s++)) plain(one[0] >= 'a' ? words[one[0] - 'a'] : one);
 }
 
 /* 0 = intet nede, 1 = fire eller en tast, 2 = RUN/STOP eller en retning paa joysticket
@@ -83,16 +99,28 @@ static u8 steady(void)
     return now;
 }
 
-static void where_to_copy(void)
-{
-    say("\n\nCOPY LEMMINGS2.PRG AND THE GAME DATA\n(L2LEVELS.PAK, OR ALL OF THE FOLDER\n"
-        "L2DATA) AGAIN, FROM THE SAME PACKAGE.");
-}
-
-static const char no_ci[] =
-    "THERE IS NO COMMAND INTERFACE. ON AN\nULTIMATE, SWITCH IT ON IN THE MENU (\"C64\n"
-    "AND CARTRIDGE SETTINGS\"), AND PUT\nL2LEVELS.PAK IN THE FOLDER LEMMINGS2 ON\n"
-    "THE SD CARD OR USB STICK.\n\n";
+/* load.h: WHY_*, og derefter dem, der afhaenger af, hvor data kommer fra */
+#define NO_CARD 9
+#define CARD 10
+#define NO_PLACE 11
+#define NO_DRIVE 12
+#define PAK_BROKEN 13
+static const char *const texts[] = {
+    0,
+    "aFILE g/t\nIS MISSING.l",
+    "af CANNOT BE LOADED:\niANSWER FROMdj.",
+    "aFILE g/tkl",
+    "b CANNOT BE FOUND ANY MORE.\n\nPUT ac\nSTICK BACK.",
+    "pCHECK THAT aDISKhIN aDRIVE, AND\nTHAT IThNOT FULL OR WRITE PROTECTED.q",
+    "paDRIVE DOES NOT ANSWER.q",
+    "THIS LEVELhMADE FOR ANOTHER VERSION\nOF aPROGRAM.l",
+    "mnif INdj.o",
+    "pict WITH A\nre TO SAVE IN.q",
+    "pact MAY BE FULL,\nWRITE PROTECTED OR TAKEN OUT.q",
+    "mPUT b IN are\n(OR C64/e) ON ac\nSTICK, OR IN /TEMP.",
+    "mniDRIVEj.o",
+    "bkl",
+};
 
 uint8_t message(uint8_t why, const char *file, uint8_t back)
 {
@@ -112,68 +140,29 @@ uint8_t message(uint8_t why, const char *file, uint8_t back)
     memset((void *)0x0400, ' ', 1000);
     memset((void *)0xD800, 1, 1000);    /* sort og hvid er ens i alle vores paletter */
     cursor = line = (u8 *)0x0400 + 80;
-    switch (why) {
-    case WHY_SAVE:
-    case WHY_SAVE_DRIVE:
-        say("YOUR PROGRESS IS NOT SAVED.\n\n");
-        if (load_by == BY_NONE) say("THERE IS NO SD CARD OR USB STICK WITH A\nFOLDER LEMMINGS2 TO SAVE IN.");
-        else if (load_by < BY_DRIVE)
-            say("THE SD CARD OR USB STICK MAY BE FULL,\nWRITE PROTECTED OR TAKEN OUT.");
-        else if (why == WHY_SAVE_DRIVE) say("THE DRIVE DOES NOT ANSWER.");
-        else say("CHECK THAT THE DISK IS IN THE DRIVE, AND\nTHAT IT IS NOT FULL OR WRITE PROTECTED.");
-        say("\n\nTHE GAME REMEMBERS IT UNTIL THE COMPUTER\nIS SWITCHED OFF, AND TRIES AGAIN AFTER\n"
-            "THE NEXT LEVEL.");
-        break;
-    case WHY_BUILD:
-        say("THIS LEVEL IS MADE FOR ANOTHER VERSION\nOF THE PROGRAM.");
-        where_to_copy();
-        break;
-    case WHY_BROKEN:
-        if (load_by == BY_PAK) say("L2LEVELS.PAK");
-        else data_file(file);
-        say("\nIS DAMAGED, NOT COMPLETE, OR FROM\nANOTHER VERSION OF THE GAME.");
-        where_to_copy();
-        break;
-    case WHY_PAK:
-        say("L2LEVELS.PAK CANNOT BE FOUND ANY MORE.\n\nPUT THE SD CARD OR USB STICK BACK.");
-        break;
-    case WHY_NODATA:
-        say("THE GAME DATA WAS NOT FOUND.\n\n");
-        if (load_by == BY_NONE) {       /* Command Interface svarer */
-            say("PUT L2LEVELS.PAK IN THE FOLDER LEMMINGS2\n(OR C64/LEMMINGS2) ON THE SD CARD OR USB\nSTICK, OR IN /TEMP.");
-            break;
-        }
-        say(no_ci);
-        if (load_why == WHY_DRIVE) {
-            say("THERE IS NO DRIVE ");
-            break;
-        }
-        say("THERE IS NO GAME DATA IN DRIVE ");
-        break;
-    case WHY_FILE:
-        data_file(file);
-        say("\nIS MISSING.");
-        where_to_copy();
-        break;
-    default:
-        say("THE GAME DATA CANNOT BE LOADED:\nTHERE IS NO ANSWER FROM DRIVE ");
-        break;
-    }
-    if (why == WHY_DRIVE || (why == WHY_NODATA && load_by != BY_NONE)) {
-        if (kdev > 9) *cursor++ = '1';
-        *cursor++ = (u8)('0' + kdev % 10);
-        say(".");
-    }
-    if (why == WHY_NODATA && load_by != BY_NONE)
-        say("\n\nVICE: USE THE FOLDER L2DATA AS DRIVE 8.");
+    FILE_NAME = file;
+    drive[3] = 0;
+    if (kdev < 10) {
+        drive[1] = (char)('0' + kdev);
+        drive[2] = 0;
+    } else drive[2] = (char)('0' - 10 + kdev);
+    if (why == WHY_SAVE) {
+        if (load_by == BY_NONE) why = NO_CARD;
+        else if (load_by < BY_DRIVE) why = CARD;
+        else why = load_why;            /* WHY_SAVE eller WHY_SAVE_DRIVE */
+    } else if (why == WHY_NODATA) {
+        if (load_by == BY_NONE) why = NO_PLACE;     /* Command Interface svarer */
+        else if (load_why == WHY_DRIVE) why = NO_DRIVE;
+    } else if (why == WHY_BROKEN && load_by == BY_PAK) why = PAK_BROKEN;
+    say(texts[why]);
     /* drevets egen besked (load.c), men ikke "00, OK" */
     if (load_by >= BY_DRIVE && load_path[0] && (load_path[0] != '0' || load_path[1] != '0')) {
-        say("\n\nTHE DRIVE SAYS:\n");
-        say(load_path);
+        say("\n\naDRIVE SAYS:\n");
+        plain(load_path);
     }
     cursor = line = (u8 *)0x0400 + 20 * 40;
-    if (back != 2) say("FIRE OR ANY KEY: TRY AGAIN");
-    if (back) say(back == 2 ? "PRESS FIRE OR ANY KEY." : "\nRUN/STOP OR JOYSTICK LEFT: GO ON WITHOUT");
+    if (back != 2) say("s: TRY AGAIN");
+    if (back) say(back == 2 ? "PRESS s." : "\nRUN/STOP OR JOYSTICK LEFT: GO ON WITHOUT");
     P8(0xD011) = 0x1B;
     while (steady()) ;                  /* det tryk, der foerte hertil */
     while (!(r = steady())) ;

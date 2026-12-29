@@ -216,7 +216,7 @@ uint8_t load_failed(uint8_t reason, uint8_t back)
     P8(0x01) = 0x35;            /* RAM under KERNAL */
     dma(0x90, (void *)0xE000, UNDER_MESSAGE, 0x1000);
     message_in();
-    r = message(reason, name + 4, back);
+    r = message(reason, by == BY_UCI ? path + path_len : name + 4, back);
     dma(0x91, (void *)0xE000, UNDER_MESSAGE, 0x1000);
     P8(0x01) = 0x36;
     P8(0xD011) = d011;
@@ -286,6 +286,11 @@ uint8_t load_group(uint16_t group)
             *p++ = '/';
         }
         *hex(hex(p, group, 3), part, 3) = 0;
+        if (by == BY_UCI) {     /* til beskeden: med undermappen */
+            char *q = hex(path + path_len, group >> 3, 2);
+            *q++ = '/';
+            text(q, p);
+        }
         why = WHY_FILE;
         if (by == BY_UCI && !part && !partition(group >> 3)) {
             result = LOAD_MISSING;
