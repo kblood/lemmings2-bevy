@@ -294,6 +294,16 @@ fn main() {
     for ((x, y), (n, pass)) in odd.iter().take(12) {
         println!("    ({}, {}): pc {} gange, C64 {} gange, foerst trin {pass}", x * 16, y * 8, n[0], n[1]);
     }
+    // jorden: punkter, der ikke er baggrund paa C64, hvor pc'en intet har i naerheden
+    // (hvor der er gravet, skal billedet ogsaa vaere vaek)
+    let bg = std::fs::read(dir.join("c64.pics")).unwrap()[0];
+    let ghosts = |s: &Shot| {
+        let pc: Vec<bool> = (0..H * 160).map(|i| s.pc[2][i * 2] != 0 || s.pc[2][i * 2 + 1] != 0).collect();
+        (0..H as i32 * 160).filter(|&i| s.c64[2][i as usize * 2] != bg && !near(&pc, i % 160, i / 160)).collect::<Vec<_>>()
+    };
+    let most = shots.iter().map(|s| (ghosts(s), s.pass)).max_by_key(|g| g.0.len()).unwrap();
+    println!("JORD KUN PAA C64: hoejst {} punkter{}", most.0.len(),
+        most.0.first().map_or(String::new(), |i| format!(", trin {} ved ({}, {})", most.1, i % 160 * 2, i / 160)));
     if let Some(path) = args.get(3) {
         for (i, l) in list.iter().enumerate() {
             print!("{}{} trin {}", if i % 3 == 0 { "\n" } else { " | " }, l.0, l.1);
