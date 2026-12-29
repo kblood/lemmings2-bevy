@@ -198,13 +198,13 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
 | `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
+| `0x5A0000` | figurernes steder på de seneste 16 billeder (2 KB hver, se "Styring") |
 | `0x5E0000`, `0x5E8000` | kernen og menuerne (med deres variable), som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md), "RAM") |
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
 | `0x5D0000` | det, bufferen dækker, mens der hentes |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
-| `0x5F8000` | figurernes steder på de seneste 16 billeder (2 KB hver, se "Styring") |
 | `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
@@ -265,11 +265,11 @@ dem, der deler kolonne med den holdte retning.
 
 - Hvert tryk lægges i en kø (16) som en handling med sigtekornets sted og nummeret på det billede,
   der blev vist. `view_render` gemmer figurernes steder og udsnittet for de seneste 16 billeder i REU
-  `$5F8000` (2 KB hver), så `view_pick` finder figuren, der var under sigtekornet, da der blev
+  `$5A0000` (2 KB hver), så `view_pick` finder figuren, der var under sigtekornet, da der blev
   klikket. Om den kan få evnen, afgøres af dens tilstand nu. Mens et tryk venter, er sigtekornet gult.
 - Joystick, cursortaster og mus flytter spriten hvert billede, på linje 253, så den ikke flyttes,
   mens den tegnes. Billeder ved kanten tælles, og der scrolles så langt, som tiden svarer til (højst
-  64 punkter ad gangen).
+  64 punkter ad gangen). Kan banen ikke scrolles længere, koster markøren ved kanten intet.
 - Kernen ser vifte, sigte og kanoner på det sted, hvor der blev klikket.
 
 **1351 og portlinjerne:** SID'en måler POT i perioder på 512 cyklusser, og bit 6-7 i `$DC00` vælger
@@ -284,7 +284,7 @@ Målt med `test/styring.py` (VICE, 1 MHz, 56 lemminger ude, rigtige tryk fra xdo
 
 | | før | nu |
 |---|---|---|
-| klik, hvor markøren straks flyttes væk, rammer figuren (bane 11 og 46) | 0 af 40 | 30 af 30, når den gik, da der blev klikket |
+| klik, hvor markøren straks flyttes væk, rammer figuren (bane 11 og 46) | 0 af 40 | alle af over 200, når den gik, da der blev klikket |
 | to korte tryk på samme tast tæller som to (bane 11 og 46) | 2 af 40 | 40 af 40 |
 | pil eller joystick holdt i ca. 1 sekund: sprite står stille højst | 26-29 billeder | 0 |
 | største spring | 32 punkter | 5 |

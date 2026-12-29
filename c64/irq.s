@@ -692,10 +692,10 @@ PREV = 22
 ; en linje pr. bit i $DC01, otte kolonner fra bit 0 i $DC00
 keymap:	.byte LEAVE, 3, 5, 7, 0, NEXT, 0, 1		; DEL 3 5 7 9 + pund 1
 	.byte FIRE, 2, AGAIN, 0, 0, PAUSE, 0, ESCAPE	; RETURN W R Y I P * pil
-	.byte 0, 5, 6, 0, 0, LOCK, 0, 0			; hoejre A D G J L ; CTRL
+	.byte 0, 4, 6, 0, 0, LOCK, 0, 0			; hoejre A D G J L ; CTRL
 	.byte $87, 4, 6, 8, 0, PREV, 0, 2		; F7 4 6 8 0 - HOME 2
 	.byte $81, 7, CENTRE, 0, MENU, 0, 0, PAUSE	; F1 Z C B M . SHIFT mellemrum
-	.byte $83, 0, FAN, 0, 0, 0, 0, 0		; F3 S F H K : = C=
+	.byte $83, 5, FAN, 0, 0, 0, 0, 0		; F3 S F H K : = C=
 	.byte $85, 3, FAST, 0, 0, 0, 0, 1		; F5 E T U O @ pil-op Q
 	.byte 0, 0, 8, 0, MUSIC, 0, 0, MENU		; ned SHIFT X V N , / STOP
 ; evne, hjemme, fald, vundet

@@ -168,16 +168,15 @@ void view_panel(u8 selected, u8 say)
    blev vist, da det blev gjort. Derfor gemmes figurernes steder og udsnittet for de
    seneste 16 billeder i REU'en. */
 #define SEEN_CAM 0x7f0
-int view_ox, view_oy;
+struct view_seen view_seen;
 
 static void seen(u8 cmd, const void *at, u8 pic, u16 off, u16 len)
 {
     reu_cmd = cmd;
     reu_c64 = (u16)at;
-    off += 0x8000;          /* REU $5F8000, 2 KB pr. billede */
-    reu_addr[0] = (u8)off;
+    reu_addr[0] = (u8)off;  /* REU $5A0000, 2 KB pr. billede */
     reu_addr[1] = (u8)((off >> 8) + (u8)(pic << 3));
-    reu_addr[2] = 0x5f;
+    reu_addr[2] = 0x5a;
     reu_len = len;
     reu_transfer();
 }
@@ -185,8 +184,7 @@ static void seen(u8 cmd, const void *at, u8 pic, u16 off, u16 len)
 static void keep(u8 pic)
 {
     view_origin(LIVE);
-    seen(STASH, &view_ox, pic, SEEN_CAM, 2);
-    seen(STASH, &view_oy, pic, SEEN_CAM + 2, 2);
+    seen(STASH, &view_seen, pic, SEEN_CAM, sizeof view_seen);
     if (core_state[8]) seen(STASH, lems, pic, 0, (u16)core_state[8] * 16);
 }
 
@@ -195,10 +193,8 @@ void view_origin(u8 pic)
     if (pic == LIVE) {
         view_ox = camx * 8;
         view_oy = camy * 8;
-    } else {
-        seen(FETCH, &view_ox, pic, SEEN_CAM, 2);
-        seen(FETCH, &view_oy, pic, SEEN_CAM + 2, 2);
-    }
+        view_seen.count = core_state[8];
+    } else seen(FETCH, &view_seen, pic, SEEN_CAM, sizeof view_seen);
 }
 
 uint8_t view_skill(uint8_t slot)
@@ -386,7 +382,8 @@ int view_pick(u16 x, u8 y, u8 skill, u8 *can, u8 pic)
     view_origin(pic);
     lx = view_ox + (int)x;
     ly = view_oy + y;
-    for (i = 0; i < core_state[8]; ++i, l += 16) {
+    /* kun dem, der var sluppet ud paa det billede; resten i REU'en er fra en gammel bane */
+    for (i = 0; i < view_seen.count; ++i, l += 16) {
         int dx, dy;
         u8 ok, rank;
         static u16 at[2];

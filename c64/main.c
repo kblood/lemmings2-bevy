@@ -190,7 +190,8 @@ static u8 scrolled;             /* udsnittet er flyttet siden sidste billede */
 static u8 due, due_lem[DUE], due_skill[DUE];
 /* Musen til stammernes kerne: viften valgt, og et tryk, der endnu ikke er naaet til et
    trin, med stedet paa banen. */
-static u8 fan_mode, pointer_hit, pointer_down;
+static u8 fan_mode, pointer_hit;
+static u8 pointer_down;         /* 2: kernen skal se knappen oppe i naeste trin */
 static int hit_x, hit_y;
 
 /* Testudgaven spiller banens loesning fra REU $7F100 (u32 antal, saa poster
@@ -307,7 +308,7 @@ static void pointer(void)
     kview_x = (unsigned)(view_ox - 16);
     kview_y = (unsigned)(view_oy - 16);
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
-    if (!((buttons & 0x10 || kdown[1] & 1) && cy < 160)) pointer_down = 0;
+    if (pointer_down == 2 || !((buttons & 0x10 || kdown[1] & 1) && cy < 160)) pointer_down = 0;
     kmouse_keys = (u8)(((pointer_hit || pointer_down) ? 1 : 0) | (fan_mode ? 2 : 0));
     if (pointer_hit) {          /* trykket gaelder der, hvor det blev gjort */
         pointer_down = 1;
@@ -387,7 +388,7 @@ static void input(void)
             if (button == HIT_NONE) {
                 if (pointer_down && !paused) {
                     /* kernen skal se knappen oppe mellem to tryk */
-                    pointer_down = 0;
+                    pointer_down = 2;
                     ev_tail = tail;
                     return;
                 }
@@ -447,11 +448,17 @@ static int8_t pushed(u8 axis)
     return n;
 }
 
+static void edges(void)
+{
+    int8_t dx = pushed(0), dy = pushed(1);
+    if (lock) dy = 0;
+    if (dx || dy) scrolled |= view_scroll(dx, dy);
+}
+
 static void play(u8 frames)
 {
     u8 steps = 0, per, can, y;
     u16 x;
-    int8_t dx, dy;
     input();
     if (LEFT_LEVEL) return;
 #ifdef SCRIPT
@@ -471,10 +478,7 @@ static void play(u8 frames)
     /* valget ses straks, ikke foerst efter trinnet */
 #define PANEL() view_panel(skill, armed ? SAY_NUKE : paused ? SAY_PAUSE : fan_mode ? SAY_FAN : SAY_NOTHING)
     PANEL();
-    dx = pushed(0);
-    dy = pushed(1);
-    if (lock) dy = 0;
-    if (dx || dy) scrolled |= view_scroll(dx, dy);
+    edges();
 
     if (!paused) acc = (u8)(acc + frames);
     /* bliver tegningen for langsom, saenkes tempoet i stedet for at hakke */
@@ -482,8 +486,9 @@ static void play(u8 frames)
         if (steps) {            /* det, der er trykket imens */
             input();
             if (LEFT_LEVEL) return;
+            edges();
             /* vis hellere pausen og et scroll end et trin mere */
-            if (paused || scrolled || push[0] || push[1]) break;
+            if (paused || scrolled) break;
         }
 #ifdef AUTOTEST
         plan_step();

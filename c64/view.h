@@ -59,9 +59,16 @@ int view_pick(uint16_t x, uint8_t y, uint8_t skill, uint8_t *can, uint8_t pic);
 /* Panelets knap under skaermpunktet. */
 int view_button(uint16_t x, uint8_t y);
 uint8_t view_skill(uint8_t slot);
-/* Saetter view_ox og view_oy til billedets oeverste venstre hjoerne i banens punkter. */
+/* Saetter view_seen: billedets oeverste venstre hjoerne i banens punkter, og hvor mange
+   figurer der da var sluppet ud. */
 void view_origin(uint8_t pic);
-extern int view_ox, view_oy;
+struct view_seen {
+    int x, y;
+    uint8_t count;
+};
+extern struct view_seen view_seen;
+#define view_ox view_seen.x
+#define view_oy view_seen.y
 /* Traekker en evne fra lageret. 0 = der er ikke flere. */
 uint8_t view_take(uint8_t skill);
 void view_off(uint8_t d011, uint8_t d016);
