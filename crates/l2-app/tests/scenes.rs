@@ -81,7 +81,7 @@ fn same(name: &str, original: &[Vec<u8>], ours: &[Vec<u8>]) {
         let wrong: Vec<_> = (0..64_000).filter(|k| a[k * 4..][..4] != b[k * 4..][..4]).collect();
         if let Some(k) = wrong.first() {
             if let Ok(dir) = std::env::var("L2_DIFF") {
-                let rgb = |p: &[u8]| p.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect::<Vec<u8>>();
+                let rgb = |p: &[u8]| p.as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect::<Vec<u8>>();
                 std::fs::write(format!("{dir}/original.rgb"), rgb(a)).unwrap();
                 std::fs::write(format!("{dir}/ours.rgb"), rgb(b)).unwrap();
             }
@@ -124,7 +124,7 @@ fn the_talisman_is_awarded_as_in_the_original() {
         let (mut mine, mut cues, mut ticks) = (Award::load(&*s.src, &s.art, &r, tribe).unwrap(), Vec::new(), 0);
         while !mine.tick(&s.art, cues.len() == others.len(), &mut cues) {
             let c = mine.draw();
-            if !ours.is_empty() || c.rgba().chunks_exact(4).any(|p| p[..3] != [0; 3]) {
+            if !ours.is_empty() || c.rgba().as_chunks::<4>().0.iter().any(|p| p[..3] != [0; 3]) {
                 add(&mut ours, &c);
             }
             ticks += 1;

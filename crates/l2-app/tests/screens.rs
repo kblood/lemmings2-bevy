@@ -127,7 +127,7 @@ fn the_intro_can_be_skipped_and_leads_to_the_menu() {
         loud |= p.front.film.iter().any(|v| v[0].abs() > 0.05);
     }
     assert!(loud && p.front.place() == Place::Intro);
-    assert!(p.front.canvas.rgba().chunks_exact(4).any(|p| p[..3] != [0; 3]));
+    assert!(p.front.canvas.rgba().as_chunks::<4>().0.iter().any(|p| p[..3] != [0; 3]));
     p.tick(Pad { mouse: (1, 1), left: true, ..Default::default() });
     assert_eq!(p.front.place(), Place::Logo);
     p.wait(200);

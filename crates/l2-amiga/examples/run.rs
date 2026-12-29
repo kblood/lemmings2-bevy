@@ -17,7 +17,7 @@ fn main() {
         let p = a.frame().unwrap_or_else(|e| panic!("frame {}: {e}", a.frames));
         slowest = slowest.max(t.elapsed().as_secs_f64());
         sound.extend(a.take_sound());
-        if every > 0 && a.frames % every == 0 {
+        if every > 0 && a.frames.is_multiple_of(every) {
             std::fs::write(format!("{dir}/{:05}.rgb", a.frames), rgb(&p)).unwrap();
         }
     }

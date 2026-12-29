@@ -108,7 +108,7 @@ impl Award {
     fn piece(&self, art: &Art, out: &mut Image, i: usize, group: usize, far: i32) {
         let [x, y, vx, vy] = std::array::from_fn(|k| art.prog.s16((PIECES + i * 8 + k * 2) as u32) as i32);
         if let Some(f) = self.bank.frame(0, i) {
-            let (x, y) = (x + (vx * far >> 8) + f.dx as i32, y + (vy * far >> 8) + f.dy as i32);
+            let (x, y) = (x + ((vx * far) >> 8) + f.dx as i32, y + ((vy * far) >> 8) + f.dy as i32);
             // The pictures have eight colours; the medal says which eight (`$17038`).
             out.blit_map(&f.image, x, y, |v| if v & 7 == 0 { 0 } else { v & 7 | (group as u8) << 3 });
         }

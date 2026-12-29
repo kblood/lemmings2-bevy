@@ -209,14 +209,14 @@ pub fn minimap(sim: &Sim, out: &mut Image) {
     // and the blitter drops an odd one.
     let (lo, hi) = (sim.level.min_scroll, sim.level.max_scroll);
     let (lo, hi) = ((lo.0 as i32, lo.1 as i32), (hi.0 as i32, hi.1 as i32));
-    let wide = (cols + 3) / 4 & !1;
+    let wide = ((cols + 3) / 4) & !1;
     let left = lo.0 >> 7;
     let spare = ((cols + 3 - (hi.0 >> 4) - 20) >> 3).max(1) - 1;
     let words = wide / 2 - left - spare;
     let x = (18 + (WIDE - wide) / 2 + spare) & !1;
     let below = rows - ((hi.1 + 0xc0) >> 3);
     let top = lo.1 >> 3;
-    let y = 64 + (84 - rows >> 1) + (below >> 1) + (top >> 1);
+    let y = 64 + ((84 - rows) >> 1) + (below >> 1) + (top >> 1);
     let lines = rows - below - top;
     for r in 0..lines.max(0) {
         for c in 0..words.max(0) * 16 {

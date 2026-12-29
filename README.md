@@ -14,7 +14,12 @@ cargo run --release -p l2-app
 
 Your copy is searched in `L2_DATA`, then `local-data/game`, then the folder this project uses on
 the development machine. Options: `--data FOLDER`, `--level N` (0-119, ten per tribe, and 120-123
-for practice), `--mute`, `--shot FILE` (saves a picture of the window after three seconds and quits).
+for practice), `--mute`, `--no-intro` (starts with the main menu), `--shot FILE` (saves a picture of the
+window after three seconds and quits).
+
+The original's scenes are there: the intro, the award of a piece of the talisman, and the ending. A
+click or any key of the table but M skips the intro; the ending can be left with Esc (*not in the
+original*). A scene whose files are missing is left out.
 
 Needs Rust 1.97 or newer; Bevy is 0.20.1.
 
@@ -32,23 +37,38 @@ Needs Rust 1.97 or newer; Bevy is 0.20.1.
 | arrows | scroll (*not in the original*) |
 | F11 | full screen (*not in the original*) |
 
-Progress is saved in `%APPDATA%\lemmings2-bevy` (`L2_SAVES` changes that).
+Progress is saved in `%APPDATA%\lemmings2-bevy`, on Linux `~/.local/share/lemmings2-bevy` (`L2_SAVES`
+changes that).
 
 ## Web
 
 ```
-cargo build --release -p l2-app --target wasm32-unknown-unknown
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130     # the version in Cargo.lock
+sh crates/l2-app/web/build.sh                        # makes target/web
+L2_DATA=<folder of the game> python3 crates/l2-app/web/serve.py
 ```
 
-This builds. The page expects the game's files at `assets/game/` beside it (list: `file_list()` in
-`l2-data/src/source.rs`). It has **not been run in a browser yet**: the start of the sound, which
-browsers allow only after a click, is untested, and saves last only as long as the page.
+Then open the address it prints. `serve.py` answers this machine only and reads the game's files
+from their own folder; they are not copied. A page without them (`assets/game/` beside it) asks for
+the folder of your copy and reads it in the browser; nothing is sent anywhere.
+
+The options are in the address: `?no-intro`, `?level=3`, `?mute`. The sound starts with the click on
+"Play", which browsers ask for. Progress and the saved game are kept in the browser (`localStorage`).
+The program is 28 MB, 6.6 MB when the server compresses it (`serve.py` does not); `wasm-opt` is used
+if it is there.
+
+`node crates/l2-app/web/test.mjs` plays the page in Chromium without a window or sound (needs
+Playwright): loading, intro, sound only after the click, mouse and keys, saves at the next visit, and
+the choice of a folder.
 
 ## Crates
 
 * `l2-data`: reads the files: levels, styles, sprites, fonts, music, effects.
 * `l2-sim`: the rules. No Bevy, no clock, no randomness from outside: the same input gives the same
   game. One call of `Sim::pass` is one pass of the original's main loop, 12.5 per second.
+* `l2-amiga`: a small Amiga for the intro: 68000 (crate `m68k`), copper, blitter, sound and the few calls
+  of the system that `l2intro` makes. The intro is the original program, run from your copy.
 * `l2-app`: screens, drawing and sound mixing as plain Rust that works without a window, and
   `main.rs`, which connects them to Bevy.
 
@@ -58,7 +78,8 @@ browsers allow only after a click, is untested, and saves last only as long as t
 cargo test --release
 ```
 
-Tests that need the game's files say "skipped" without them.
+Most tests that need the game's files say "skipped" without them. `original.rs` and `pictures` fail
+instead; `L2_ALLOW_MISSING=1` skips the recordings, which are not part of the repository.
 
 * `l2-sim/tests/stages.rs`: one or more small scenes per stage of the plan.
 * `l2-sim/tests/original.rs`: replays recordings of the original from `../out/bevy-work` and compares
@@ -77,7 +98,9 @@ Tests that need the game's files say "skipped" without them.
   All 51 skills occur. Kayaker and Surfer need water, so only the random sets cover them.
 
 * `l2-app/tests/screens.rs`: a campaign from menu to second level, saving, practice, keys, all 124
-  levels drawn, all music playing.
+  levels drawn, all music playing, and the way through the intro, the award and the ending.
+* `l2-app/tests/scenes.rs`: the award and the ending against the original's own code, run in `l2-amiga`:
+  every picture and every sound of three awards and of the ending, and the small map of all 124 levels.
 * `l2-app/tests/pictures`: what is drawn against what the original draws, pixel by pixel: every frame
   of 123 states facing both ways, all 51 skills on built terrain both ways, and 24 real levels. It
   **fails** without the game's files. `scenes.json` holds only hashes; `node ../tools/oracle_pictures.mjs
@@ -89,13 +112,12 @@ Tools: `cargo run --release -p l2-app --example shots -- shots` saves pictures o
 
 ## Not done, or not checked
 
-* The intro, the talisman's award scene ("Award me!" leads to the map) and the ending.
 * The original's disk screens: there is one saved game plus automatic progress.
 * The PAL/NTSC switch.
-* The main tune also plays when you come back to the menu; the original plays it only at start.
-* The comment for a silver medal is kept inside its table; the original can read past the end.
-* The small map in the preview is centred by our own calculation.
-* The mouse and keys were tested on the plain Rust side, not by hand in the window.
+* The intro takes its time from an estimate of the 68000's and the blitter's speed, so its length can differ
+  a little from a real Amiga. Its sound was measured, not listened to.
+* The window was tried with mouse and keys on a virtual screen with software drawing, and the page in
+  Chromium only.
 * The view of the map was compared with what the program draws in a 68000 emulator, without the pointer
   and the panel. Those, the menus and the sound were compared with its code and data only, and nothing
   with a real Amiga.
