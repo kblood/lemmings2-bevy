@@ -78,9 +78,9 @@ uint8_t boot_first(void)
     fetch((u16)chosen, 0x7f053ul, 2);
     if (chosen[0] == 0xB5) fetch((u16)&many, 0x7f052ul, 1);
     if (!front_init()) {
-        const char *s = "mangler datafilerne (mappen l2data).\nse c64/lagring.md.";
+        const char *s =     /* PETSCII */
+            "MANGLER DATAFILERNE (MAPPEN L2DATA).\rSE C64/LAGRING.MD.";
         view_off(vic11, vic16);
-        /* smaa bogstaver vises som store i tegnsaettet */
         for (; *s; ++s) {
             u8 c = (u8)*s;
             __asm__ volatile("jsr $ffd2" : "+a"(c) : : "x", "y", "c", "v");
