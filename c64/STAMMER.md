@@ -404,6 +404,36 @@ stykke, sjældent i brug) 60600, bane 101 98100, bane 12 (3 stykker) 103900, ban
 62000–185000, mest på bane 37 (80200 → 184900). Ét trin ved 12,5 Hz er ca.
 78800 cyklusser, så 1 MHz sakker bagud på de tunge baner, også uden deling.
 
+## Hastighed: hvor tiden går (29/12)
+
+Cyklustal fra `CYKLUS=1 paritet.py` er nu uden prøvens hash, som spillet ikke
+regner (ca. 11 % på en bane med 60 lemminger). Ældre tal i dette dokument er med
+hash og kan derfor ikke sammenlignes. Tallene er kun regelmotoren
+(`core_pass`), ikke tegningen.
+
+Jordstemplerne (`terrain.s`) skrev før ét punkt ad gangen (10-12
+REU-overførsler pr. punkt) og skriver nu et 16-punkts ord ad gangen. VICE 1 MHz,
+`--mus`, snit (største) cyklusser pr. trin:
+
+| Bane | trin | før | efter | største før | efter |
+|---|---|---|---|---|---|
+| 12 (beach 2) | 2500 | 665.000 | 314.000 | 3,17 mio. | 1,76 mio. |
+| 101 (space 1) | 2500 | 151.000 | 147.000 | 1,83 mio. | 0,70 mio. |
+| 46 (egyptian 6) | 2500 | 203.000 | 198.000 | 1,12 mio. | 1,13 mio. |
+| 96 (shadow 6) | 2500 | 207.000 | 204.000 | 1,09 mio. | 1,09 mio. |
+
+Ét trin ved 12,5 Hz er ca. 78.800 cyklusser. Med 50-60 lemminger når tunge
+baner det ikke: alene det faste pr. lemming (hent og gem post og xrec, celle,
+jordprøve) er ca. 1.300 cyklusser. Profilen (VICE 3.9 `profile flat`) viser
+ellers: hældte dråber (`lib/pour.s`, 30-45 % på bane 37 og 101), attractorens
+hørertest (ca. 20 % på bane 46 og 96) og bytning af kodestykker.
+`common/anim.s` fylder i overlayet, så bane 13 nu bytter mere (74.000 → 90.000
+i snit over 800 trin).
+
+Tegningen er ikke gjort billigere. Effekterne koster mest DMA af selve `fx.c`
+ud og hjem (vokser med dens størrelse). Objekterne tegnes hvert billede oven på
+en frisk hentet baggrund.
+
 ## Hvem bruger hvad
 
 Allerede i kernen: digger 11, climber 12, builder 13, basher 14, miner 15,
