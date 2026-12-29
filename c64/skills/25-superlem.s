@@ -3,9 +3,9 @@
  * noget, bliver den kastet. Stadiet (pc: skudpostens +$1a) er 1 afsaet, 2/3
  * ligeud (mest vandret/lodret), 4 drejer, 5-9 landing.
  *
- * pc'en laegger posten i en af de seks skudpladser; her har den sin egen, og
- * der er hoejst en superlem ad gangen som paa pc'en (en figur i tilstand 0x25
- * spaerrer for den naeste). De andre skud taelles ikke med. */
+ * pc'en laegger posten i en af de seks skudpladser. Her er den for sig, men paa
+ * baner med skud (lib/shot) optager den ogsaa en plads (v26, art 5). Der er
+ * hoejst en superlem ad gangen: en figur i tilstand 0x25 spaerrer for den naeste. */
 /* needs: lib/move */
 .include "layout.inc"
 .include "tribe.inc"
@@ -15,16 +15,30 @@
     .word step25, enter25
 
 .section ".text", "ax", @progbits
+.weak shots, free_shot, hold_shot, drop_shot
 enter25:
     jsr airborne        /* en anden flyver allerede? */
     bcs 1f
-    lda #0x25
-    jsr load_anim
+    lda #>shots
+    beq 2f
+    jsr free_shot
+    bcs 1f
+    sta v26
+    ldx #5
+    jsr hold_shot
+2:  lda #0x25
+    jsr load_anim       /* holdt den et kast, slippes den nye plads (som pc'en) */
+    lda #0x29
+    sta snd_own
     lda stat
     ora #8              /* holder skud */
     sta stat
     lda #1
-    sta s_how
+    ldx #>shots
+    beq 3f
+    jsr slot
+    lda shots+26,x
+3:  sta s_how
     lda px
     sta s_tx
     lda px+1
@@ -38,7 +52,17 @@ enter25:
     sta ent_ok
     rts
 
+/* X = pladsen i shots */
+slot:
+    lda v26
+    .rept 5
+    asl
+    .endr
+    tax
+    rts
+
 /* C=1: en figur flyver som superlem. */
+.globl airborne, s_how, s_tx, s_ty
 airborne:
     lda #<lems
     sta scan+1
@@ -84,7 +108,11 @@ let_go:
     sta stat
     lda #0
     sta s_how
-    rts
+    ldx #>shots
+    beq 1f
+    lda v26
+    jmp drop_shot
+1:  rts
 
 step25:
     lda #(-9 & 0xff)

@@ -21,6 +21,8 @@
 ; ---------- een gang: ligger, hvor bss og stakken er bagefter ----------
 .section BOOT,"ax",@progbits
 once:
+	lda #0
+	sta 0xDF0A		; begge adresser taeller op (reu.s roerer den ikke)
 #ifdef AUTOTEST
 	; autoplay koerer uden menuer og med kun 512 KB REU: intet at gemme, og
 	; startstykket skal bare paa plads

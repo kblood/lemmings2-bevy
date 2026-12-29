@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paritet mellem pc (l2-sim) og C64-kernen i VICE for en hvilken som helst bane.
 
-    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus]
+    python3 c64/test/paritet.py BANE [BANE ...] [--passes N] [--script FIL] [--skills 08,0f] [--mus] [--seed N] [--antal N]
 
 BANE er 1-120 (eller stamme:nr, fx circus:4), eller 121-124: oevebanerne, hvor --skills er
 de hoejst otte valgte evner. Tildelingerne vaelges paa pc'en
@@ -9,11 +9,14 @@ de hoejst otte valgte evner. Tildelingerne vaelges paa pc'en
 Musen styres i FIL med "trin mus x y [taster]" (banens punkter; 1 venstre knap, 2 viften valgt),
 eller flytter sig selv rundt ved figurerne med --mus.
 "trin nuke" i FIL dobbeltklikker paa atombomben (uden evner i FIL gives de stadig paa skift).
+Med --seed N er tildelinger og mus tilfaeldige; samme tal giver samme forloeb.
+--antal er antallet af lemminger (60; spillet kan startes med 100).
 Melder det foerste trin, der afviger, hvilke lemminger og felter, og hvad
 C64'en mangler. Kraever L2_DATA, llvm-mos, VICE_ROMS og xvfb.
 """
 import argparse
 import glob
+import hashlib
 import os
 import pathlib
 import struct
@@ -42,12 +45,26 @@ def sh(cmd, **kw):
 
 def build():
     BUILD.mkdir(parents=True, exist_ok=True)
+    sh(["cargo", "build", "-q", "-p", "l2-sim", "--example", "c64-paritet"])
+    # samme kilder som sidst: samme prg (build.sh skriver build/ovl/map igen)
+    parts = [p for d in ("asm", "common", "lib", "skills", "tribes", "ovl") for p in (C64 / d).rglob("*") if p.is_file()]
+    parts += [C64 / p for p in ("ovl.py", "link.ld", "test/paritet.c")]
+    digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(parts)))
+    # det, ovl.py selv laeser af miljoeet, giver en anden prg af de samme kilder
+    digest.update(f"{MOS} {os.environ.get('OVL_PAGE_ALL')}".encode())
+    digest = digest.hexdigest()
+    stamp = BUILD / "kilder"
+    ovl = C64 / "build/ovl/map"
+    if stamp.exists() and ovl.exists() and (BUILD / "paritet.prg.elf").exists() \
+            and stamp.read_text() == digest + ovl.read_text():
+        return
+    stamp.unlink(missing_ok=True)
     sh(["sh", "ovl.sh"], cwd=C64)
     objs = (C64 / "build/ovl/objs").read_text().split()
     asm = sorted(glob.glob("asm/*.s", root_dir=C64))
     sh([MOS / "bin/mos-c64-clang", "-Oz", "-Iasm", "-Wl,-T,build/ovl/ovl.ld", "-T", "link.ld",
         "test/paritet.c", *asm, *objs, "-o", "build/paritet/paritet.prg"], cwd=C64)
-    sh(["cargo", "build", "-q", "-p", "l2-sim", "--example", "c64-paritet"])
+    stamp.write_text(digest + ovl.read_text())
 
 
 def skill_name(n):
@@ -87,8 +104,8 @@ def vice(d, image, passes, script, dump, nohash=False):
     image[0xA0000:0xA0000 + len(mouse)] = mouse
     reu = d / "run.reu"
     reu.write_bytes(image)
-    cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "400000")) + 10_000_000
-    env = dict(os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw")
+    cycles = passes * int(os.environ.get("CYCLES_PER_PASS", "1500000")) + 10_000_000
+    env = dict({"VICE_TIMEOUT": "1800"}, **os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw -debugcart")
     sh(["sh", C64 / "test/run.sh", BUILD / "paritet.prg", d / "run.png", str(cycles), "1024"], env=env)
     out = reu.read_bytes()
     if out[0x5C006:0x5C008] != b"OK":
@@ -110,6 +127,22 @@ def terrain_diff(c64, pc, cols):
 
     return f"{len(at)} bytes; " + ", ".join(f"({x},{y}) plan {p}: pc {bit(pc, x, y, p)} c64 {bit(c64, x, y, p)}"
                                             for y, x, p in points[:8])
+
+
+def sound_diff(out, d, passes):
+    """Lydene pr. trin, uden raekkefoelgen (C64'en gaar gennem objekterne bagfra). Koen har
+    8 pladser, og den nyeste tager den sidste, saa derudover sammenlignes kun antallet 8."""
+    theirs = [sorted(int(n, 16) for n in l.split()) for l in (d / "pc.snd").read_text().split("\n")]
+    kinds, bad = {}, []
+    for i in range(passes):
+        at = 0xD0000 + i * 16
+        got = sorted(out[at + 1:at + 1 + min(out[at], 8)])
+        for n in theirs[i]:
+            kinds[n] = kinds.get(n, 0) + 1
+        if got != theirs[i] and not (len(theirs[i]) > 8 and len(got) == 8 and set(got) <= set(theirs[i])):
+            bad.append(f"trin {i}: pc {[hex(n) for n in theirs[i]]} c64 {[hex(n) for n in got]}")
+    said = "  lyde: " + ", ".join(f"{n:#04x} x{k}" for n, k in sorted(kinds.items()))
+    return said, bad
 
 
 def run(level, passes, script_file):
@@ -148,12 +181,17 @@ def run(level, passes, script_file):
     wind = next((i for i in range(passes) if out[0x90000 + i] != theirs[i]), None)
     if wind is not None:
         lines_t.append(f"  viftens styrke afviger foerst i trin {wind}: pc {theirs[wind]} c64 {out[0x90000 + wind]}")
+    said, bad = sound_diff(out, d, passes)
+    if os.environ.get("LYDE"):
+        lines.append(said)
+    if bad:
+        lines_t.append(f"  lydene afviger i {len(bad)} trin: " + "; ".join(bad[:8]))
     if os.environ.get("CYKLUS"):
         # en koersel til uden hash: den regner spillet ikke
         timed = vice(d, image, passes, script, 0xFFFF, nohash=True)
         spent = sorted(struct.unpack_from(f"<{passes}I", timed, 0xC0000))
-        lines_t.append(f"  cyklusser pr. trin: snit {sum(spent) // passes}, median {spent[passes // 2]}, stoerste {spent[-1]}")
-    if first is None and (ground or wind is not None):
+        lines.append(f"  cyklusser pr. trin: snit {sum(spent) // passes}, median {spent[passes // 2]}, stoerste {spent[-1]}")
+    if first is None and lines_t:
         return False, "\n".join([f"{head}: sporet stemmer i {passes} trin"] + lines_t + lines)
     if first is None:
         _, _, saved, over = pc[-1].split()[1:]
@@ -177,6 +215,15 @@ def run(level, passes, script_file):
             if diff and shown < 8:
                 shown += 1
                 lines.append(f"  trin {first - back} lemming {k}: " + ", ".join(diff))
+    if first:  # var jorden eller objekterne allerede forskellige foer trinnet?
+        early = d / "foer"
+        early.mkdir(exist_ok=True)
+        sh([*args[:2], str(first), early, *args[4:]])
+        out = vice(d, image, first, script, 0xFFFF)
+        for what, at in (("terraenet", terrain_diff(out, (early / "pc.terrain").read_bytes(), image[0x7F064])),
+                         ("objekterne", object_diff(out, (early / "pc.objects").read_bytes(), image[0x41000:0x41180]))):
+            if at:
+                lines.append(f"  {what} afveg allerede foer trin {first}: {at}")
     return False, "\n".join(lines + lines_t)
 
 
@@ -194,16 +241,24 @@ def main():
     p.add_argument("--script")
     p.add_argument("--skills", help="hex, fx 08,0f,1c")
     p.add_argument("--mus", action="store_true", help="en mus, der selv flytter sig")
+    p.add_argument("--seed", help="tilfaeldige tildelinger og mus")
+    p.add_argument("--antal", type=int, help="antal lemminger (60, hoejst 100)")
     a = p.parse_args()
+    if a.antal is not None and not 1 <= a.antal <= 100:
+        p.error("--antal skal vaere 1-100")
     if not 1 <= a.passes <= 7000:
         p.error("--passes skal vaere 1-7000")
     if a.mus:
         os.environ["PARITET_MUS"] = "1"
+    if a.seed:
+        os.environ["PARITET_SEED"] = a.seed
+    if a.antal:
+        os.environ["PARITET_ANTAL"] = str(a.antal)
     if a.skills:
         os.environ["PARITET_SKILLS"] = a.skills
     build()
     ok = True
-    with ThreadPoolExecutor(min(8, len(a.levels))) as pool:
+    with ThreadPoolExecutor(min(int(os.environ.get("JOBS", 8)), len(a.levels))) as pool:
         def one(n):
             try:  # en bane, der fejler, maa ikke skjule de andres
                 return run(n, a.passes, a.script)
@@ -216,4 +271,5 @@ def main():
     sys.exit(0 if ok else 1)
 
 
-main()
+if __name__ == "__main__":
+    main()

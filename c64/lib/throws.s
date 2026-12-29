@@ -39,7 +39,10 @@ enter_throw:
     lda dir+1
     sta shots+S_SPD+1,x
 2:  lda e_state
-    jsr load_anim
+    jsr load_anim           /* holdt den et i forvejen, slippes det nye som paa pc'en */
+    lda stat
+    ora #8
+    sta stat
     lda #1
     sta v2a
     lda #0
@@ -62,6 +65,23 @@ enter_throw:
 .globl throws
 throws:
     sta stone
+    /* snurretoppens retning skrives hver omgang, ogsaa naar den er kastet og
+     * posten er blevet en andens (saa skifter hans pil spids) */
+    tax
+    bne 2f
+    lda v26
+    .rept 5
+    asl
+    .endr
+    tax
+    lda #15
+    bit dir+1
+    bpl 1f
+    lda #1
+1:  sta shots+S_DIR,x
+    lda #0
+    sta shots+S_DIR+1,x
+2:
     lda #13
     sta t_at_frame
     lda #0x15
@@ -85,6 +105,9 @@ throws:
 2:  lda frame
     cmp t_at_frame
     bne 4f
+    lda stat
+    and #0xf7
+    sta stat
     /* kastet: (x-4, y-6) fart 6/5 og -5; snurretop (x-1, y-8) 7/6 og -4 */
     lda stone
     beq 5f
@@ -126,7 +149,8 @@ throws:
     bcs 1f
     jsr run_along
     bcs 3b
-    jsr let_go
+    lda v26
+    jsr drop_shot
     jmp walk_on
 1:  jsr probe
     bne 2f
@@ -157,8 +181,8 @@ let_go:
     lda shots+S_MOV,x
     cmp #1
     bne 1f
-    lda #0
-    sta shots+S_MOV,x
+    lda v26
+    jmp drop_shot
 1:  rts
 
 /* PC run_along: to loeberskridt med kontakt imellem. C=0: stoppet. */
@@ -215,7 +239,6 @@ call_spin:
 spin_vec: .word shot_rts
 
 .section ".data.throws", "aw", @progbits
-.balign 2
 .globl ball_vec, spin_vec
 e_state: .byte 0
 e_type: .byte 0

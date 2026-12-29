@@ -11,7 +11,7 @@
 //!     $1400 Classic: eksplosionens stumper ($49f42), 53 billeder à 160 byte
 
 use l2_data::{gfx::CLEAR, program::Program};
-use l2_sim::Sim;
+use l2_sim::{Sim, mem::LINKS};
 
 pub const AT: usize = 0x76800;
 pub const END: usize = 0x7a400;
@@ -23,11 +23,11 @@ const SPARE: usize = 0x7c000;
 const SPARE_END: usize = 0x7d000;
 
 /// Effekternes numre (fx.c har de samme) og billederne i fællesbanken.
-const IMAGES: [usize; 15] = [2, 6, 7, 8, 0xb, 0xe, 0, 1, 0xa, 0xf, 0x10, 0x11, 0x13, 0x15, 9];
-/// Ballon, faldskærm, eksplosion, stråle og flamme får egne farver på bar baggrund.
-const HOT: [usize; 6] = [6, 7, 8, 10, 11, 12];
+const IMAGES: [usize; 16] = [2, 6, 7, 8, 0xb, 0xe, 0, 1, 0xa, 0xf, 0x10, 0x11, 0x13, 0x15, 9, 0x14];
+/// Granat, ballon, faldskærm, eksplosion, stråle, flamme og kanonens lunte får egne farver på bar baggrund.
+const HOT: [usize; 8] = [3, 6, 7, 8, 10, 11, 12, 15];
 
-fn wanted(effect: usize, skills: &[u8]) -> bool {
+fn wanted(effect: usize, skills: &[u8], cannon: bool) -> bool {
     let has = |list: &[u8]| list.iter().any(|s| skills.contains(s));
     match effect {
         0 => has(&[0x05, 0x1b]),
@@ -41,6 +41,7 @@ fn wanted(effect: usize, skills: &[u8]) -> bool {
         12 => has(&[0x28]),
         13 => has(&[0x2b]),
         14 => has(&[0x0f]),
+        15 => cannon,
         _ => true,
     }
 }
@@ -84,9 +85,11 @@ pub fn write(
     }
 
     let mut end = if classic { PARTICLES } else { END - AT };
+    // kanoner med lunte: link-art 1 (objects.rs run_objects)
+    let cannon = (0..64).any(|i| s.m.l(LINKS + i * 6) != 0 && s.m.w(LINKS + i * 6 + 4) == 1);
     let mut tile = 0;
     for (effect, &anim) in IMAGES.iter().enumerate() {
-        if !wanted(effect, skills) {
+        if !wanted(effect, skills, cannon) {
             continue;
         }
         let frames: Vec<_> = (0..common.anims[anim].len()).map(|i| common.frame(anim, i)).collect();

@@ -7,8 +7,27 @@
 //! 1 = venstre knap holdes, 2 = viften er valgt; det gaelder til naeste linje.
 //! `trin nuke` dobbeltklikker paa panelets atombombe; andet klik falder i trinnet.
 //! Med PARITET_MUS flytter en mus sig selv rundt ved figurerne.
+//! Med PARITET_SEED=tal er baade tildelinger og mus tilfaeldige (samme tal,
+//! samme forloeb): musen ved figurer, objekter, der kan klikkes, og steder i
+//! banen, med og uden vifte, med korte og lange tryk.
+//! PARITET_ANTAL: antal lemminger (60).
+//! BILLEDER skriver pc'ens billeder (common/billede.rs, c64/test/billede.py).
 #[path = "common/image.rs"]
 mod image;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/art.rs"]
+mod art;
+#[path = "common/billede.rs"]
+mod billede;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/canvas.rs"]
+mod canvas;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/level_view.rs"]
+mod level_view;
+#[allow(dead_code)]
+#[path = "../../l2-app/src/text.rs"]
+mod text;
 
 use l2_data::{level::Level, program::Program, source::find_folder};
 use l2_sim::{Assets, Button, Input, Mode, Sim, terrain::PLANE};
@@ -35,6 +54,70 @@ fn takes(s: &Sim, k: usize, skill: u16) -> bool {
     s.m.l(words) >> (skill & 31) & 1 != 0
 }
 
+/// Tilfaeldige tal (xorshift), saa et forloeb kan gentages.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 20) as usize % n.max(1)
+    }
+
+    fn between(&mut self, lo: i16, hi: i16) -> i16 {
+        lo + self.roll((hi - lo) as usize + 1) as i16
+    }
+}
+
+/// Den tilfaeldige mus: stedet i nogle trin, evt. fulgt af en figur, og knappen.
+#[derive(Default)]
+struct Wild {
+    left: usize,
+    follow: Option<usize>,
+    at: (i16, i16),
+    fan: bool,
+    /// 0 ingen tryk, ellers trykkes i `press` trin af hver `press + pause`.
+    press: usize,
+    pause: usize,
+    phase: usize,
+}
+
+impl Wild {
+    fn step(&mut self, s: &Sim, d: &mut Dice) -> (i16, i16, u8) {
+        if self.left == 0 {
+            self.left = 4 + d.roll(60);
+            self.follow = None;
+            self.at = match d.roll(8) {
+                0 => (d.between(0, s.cols as i16 * 16 - 1), d.between(0, s.rows as i16 * 8 - 1)),
+                1 | 2 => {
+                    let hot: Vec<usize> = (0..s.cols * s.rows).filter(|&i| s.cells.get(i).unwrap_or(0) & 0x1800 == 0x1800).collect();
+                    match hot.get(d.roll(hot.len())) {
+                        Some(&i) => ((i % s.cols) as i16 * 16 + d.between(0, 15), (i / s.cols) as i16 * 8 + d.between(0, 7)),
+                        None => (d.between(0, 300), d.between(0, 160)),
+                    }
+                }
+                _ => {
+                    self.follow = (!s.lems.is_empty()).then(|| d.roll(s.lems.len()));
+                    (d.between(-90, 90), d.between(-90, 50))
+                }
+            };
+            self.fan = d.roll(3) == 0;
+            self.press = [0, 1, 1, 2, 6, 30][d.roll(6)];
+            self.pause = 1 + d.roll(12);
+            self.phase = d.roll(8);
+        }
+        self.left -= 1;
+        self.phase += 1;
+        let mut at = self.at;
+        if let Some(l) = self.follow.map(|k| &s.lems[k]) {
+            at = (l.x + at.0, l.y + at.1);
+        }
+        let held = self.press != 0 && self.phase % (self.press + self.pause) < self.press;
+        (at.0.max(0), at.1.max(0), held as u8 | (self.fan as u8) << 1)
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let n: usize = args[0].parse().unwrap();
@@ -53,9 +136,11 @@ fn main() {
     }
     let level = Arc::new(level);
     let assets = Arc::new(Assets::load(&src, prog.clone(), level.style).unwrap());
-    let mut s = Sim::new(assets, level.clone(), 60);
+    let total: u8 = std::env::var("PARITET_ANTAL").ok().filter(|v| !v.is_empty()).map_or(60, |v| v.parse().unwrap());
+    let mut s = Sim::new(assets, level.clone(), total.into());
     s.no_clock = practice;
-    let reu = image::build(&prog, &s);
+    let mut reu = image::build(&prog, &s);
+    reu[0x7f052] = total;
     std::fs::write(out.join("level.reu"), reu).unwrap();
 
     let lines: Option<Vec<Vec<String>>> = args.get(3).map(|f| {
@@ -94,10 +179,21 @@ fn main() {
     let (mut trace, mut lems, mut script) = (String::new(), Vec::new(), Vec::new());
     let (mut mouse, mut mice, mut fans) = (None::<(i16, i16, u8)>, Vec::new(), Vec::new());
     let mut given = 0;
+    let mut pictures = billede::Pictures::new(&src, &prog, out);
+    let mut last_given = None;
+    let mut heard = String::new();
+    let mut was_left = false;
+    let seed: Option<u64> = std::env::var("PARITET_SEED").ok().filter(|v| !v.is_empty()).map(|v| v.parse().unwrap());
+    let mut dice = Dice(seed.unwrap_or(0).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (n as u64 + 1) << 32 ^ 0x2545_f491);
+    let (mut wild, mut next_give) = (Wild::default(), 20);
     for i in 0..passes {
         // Evnen gives efter trinnene: se paa en kopi, hvem der kan faa den der.
         let wanted = match &list {
             Some(list) => list.iter().find(|a| a.0 == i).map(|a| (a.1, a.2)),
+            None if seed.is_some() => (i >= next_give && !skills.is_empty()).then(|| {
+                next_give = i + 1 + dice.roll(40);
+                (skills[dice.roll(skills.len())], None)
+            }),
             None => (i >= 60 && i % 25 == 10 && !skills.is_empty()).then(|| (skills[given % skills.len()], None)),
         };
         if let Some(&(_, x, y, keys)) = moves.iter().rfind(|m| m.0 == i) {
@@ -113,12 +209,18 @@ fn main() {
                 mouse = Some(((l.x + dx).max(0), (l.y - 24).max(0), held as u8 | (fan as u8) << 1));
             }
         }
+        if seed.is_some() {
+            mouse = Some(wild.step(&s, &mut dice));
+        }
+        // Musen kan ikke staa under det nederste billede (dér er panelet).
+        if let Some(m) = &mut mouse {
+            m.1 = m.1.min((level.max_scroll.1 & !15) + 175);
+        }
         let mut input = Input::default();
         if let Some((x, y, keys)) = mouse {
             // Billedet flyttes, saa punktet ligger over panelet; musen gives paa skaermen.
             let (lo, hi) = (level.min_scroll, level.max_scroll);
             let to = |v: i16, lo: i16, hi: i16| v.min(hi).max(lo) & !15;
-            let y = y.min((hi.1 & !15) + 175);
             let view = (to(x - 176, lo.0, hi.0), to(y - 96, lo.1, hi.1));
             input.view = Some(view);
             input.mouse = (x - view.0 - 16, y - view.1 - 16);
@@ -126,6 +228,8 @@ fn main() {
             input.key = ((keys & 2 != 0) != (s.mode == Mode::Fan)).then_some(Button::Fan);
             // et klik paa en figur maa ikke give den en evne: det goer spillet selv
             s.counts = [0; 8];
+        } else if let Some(p) = &mut pictures {
+            input.view = Some(p.view(&s, last_given));
         }
         if let Some(clicks) = nuke.map(|n| n.wrapping_sub(i)).filter(|d| *d <= 2) {
             // to klik med et trin imellem
@@ -135,28 +239,46 @@ fn main() {
         // Uden en mus staar pc'ens paa billedets oeverste venstre hjoerne.
         let view = input.view.unwrap_or(s.scroll);
         // Klik paa panelet naar ikke kernen; den faar atombomben foer naeste trin.
+        let on_panel = input.mouse.1 >= 160;
         let (x, y) = (view.0 + input.mouse.0 + 16, view.1 + input.mouse.1 + 16);
-        let keys = if input.mouse.1 < 160 { mouse.map_or(0, |m| m.2) } else { 0 };
-        for v in [x, y, keys as i16, s.nuke as i16, view.0, view.1, 0, 0] {
-            mice.extend_from_slice(&v.to_le_bytes());
-        }
+        let keys = if on_panel { 0 } else { mouse.map_or(0, |m| m.2) };
+        let (nuked, photo) = (s.nuke as i16, pictures.as_ref().is_some_and(|p| p.wanted(i)));
+        // Et tryk i samme trin ville paa pc'en give evnen til den, musen er ved.
+        let pressed = input.left && !was_left && !on_panel;
+        was_left = input.left;
+        let wanted = if pressed && list.is_none() { None } else { wanted };
         if let Some((skill, lemming)) = wanted {
             let lemming = lemming.or_else(|| {
                 let mut after = s.clone();
                 after.pass(&input);
                 let can: Vec<usize> = (0..after.lems.len()).filter(|&k| takes(&after, k, skill)).collect();
-                (!can.is_empty()).then(|| can[given * 7 % can.len()])
+                (!can.is_empty()).then(|| can[if seed.is_some() { dice.roll(can.len()) } else { given * 7 % can.len() }])
             });
             if let Some(k) = lemming {
                 if k < s.lems.len() {
                     input.give = Some((k, skill));
+                    last_given = Some(k);
                     script.extend_from_slice(&(i as u16).to_le_bytes());
                     script.extend_from_slice(&[k as u8, skill as u8]);
                 }
             }
             given += 1;
         }
+        let fan_on = s.mode == Mode::Fan;
         s.pass(&input);
+        if let Some(p) = &mut pictures {
+            p.take(i, &s);
+        }
+        // lydene, uden panelets klik (5), som ikke er kernens
+        writeln!(heard, "{}", s.sounds.iter().filter(|n| **n != 5).map(|n| format!("{n:x}")).collect::<Vec<_>>().join(" ")).unwrap();
+        // Rammer et nyt tryk en figur, naar det ikke objekterne (game.rs click); det
+        // afgoer spillet paa C64'en selv og siger det til kernen med tast 4.
+        let globals = s.globals();
+        let on = |name: &str| globals.iter().find(|g| g.0 == name).unwrap_or_else(|| panic!("{name}")).1;
+        let taken = pressed && !fan_on && s.over_lemming() && on("ok") != 0;
+        for v in [x, y, keys as i16 | (taken as i16) << 2, nuked, view.0, view.1, photo as i16, 0] {
+            mice.extend_from_slice(&v.to_le_bytes());
+        }
         fans.push(s.globals().iter().find(|g| g.0 == "fan strength").map_or(0, |g| g.1) as u8);
         let active = s.lems.iter().filter(|l| !l.gone()).count();
         writeln!(trace, "{i:4} {:08x} {active:2} {:2} {}", l2_sim::state_hash(&s), s.saved, s.over as u8).unwrap();
@@ -177,4 +299,5 @@ fn main() {
     std::fs::write(out.join("script.bin"), script).unwrap();
     std::fs::write(out.join("mouse.bin"), mice).unwrap();
     std::fs::write(out.join("pc.fan"), fans).unwrap();
+    std::fs::write(out.join("pc.snd"), heard).unwrap();
 }

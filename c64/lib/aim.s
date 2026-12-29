@@ -7,7 +7,7 @@
 .include "tribe.inc"
 .include "lib/shot.inc"
 
-.equ REU_SLOPE, 0x5a600      /* programmets $38206, 512 byte */
+.equ REU_SLOPE, 0x5ac00      /* programmets $38206, 1024 byte: haeldningen er hoejst 813 */
 
 .section ".ovl.init", "a", @progbits
     .word aim_init
@@ -16,22 +16,17 @@
 
 .section ".data", "aw", @progbits
 .globl rope_vec
-.balign 2
 
-.section ".text.aiminit", "ax", @progbits
+.section ".text.g.sigt.aiminit", "ax", @progbits
 aim_init:
     lda #<run_spear
     sta shot_run+6
     lda #>run_spear
     sta shot_run+7
-    lda #<leave_aim
-    sta hook_leave
-    lda #>leave_aim
-    sta hook_leave+1
     rts
 
 /* ---------- sigtet ---------- */
-.section ".text.aimown", "ax", @progbits
+.section ".text.g.skud.aimown", "ax", @progbits
 /* C=1: ingen sigter */
 .globl aim_none
 aim_none:
@@ -42,8 +37,9 @@ aim_none:
     rts
 3:  sec
     rts
-/* pc leave: en figur med sigtemaerket gaar i en ny tilstand: sigtet slippes
+/* (lib/shot.s leave_shot) pc leave: en figur med sigtemaerket gaar i en ny tilstand: sigtet slippes
  * for alle, ogsaa naar det nu er en andens */
+.globl leave_aim
 leave_aim:
     lda xrec+X_STAT
     and #16
@@ -86,7 +82,7 @@ aim_begin:
     rts
 
 /* A/X = tabel, Y = tillaeg: billedet efter musens retning (pc aim_frame) */
-.section ".text.aimframe", "ax", @progbits
+.section ".text.g.skud.aimframe", "ax", @progbits
 .globl aim_frame
 aim_frame:
     sta f_tab
@@ -130,12 +126,14 @@ f_tab: .word 0
 f_add: .byte 0
 
 /* ---------- klikket (pc click) ---------- */
-.section ".text.click", "ax", @progbits
+.section ".text.res.click", "ax", @progbits
 aim_click:
     lda kmouse_click
-    beq 9f
-    lda #0xfe            /* alle poster er gemt */
-    sta tick_index
+    beq 1f
+    jmp aim_clicked
+1:  rts
+.section ".text.g.sigt.click", "ax", @progbits
+aim_clicked:
     jsr aim_none
     bcs 9f
     lda aiming
@@ -169,7 +167,7 @@ call_rope:
 rope_vec: .word shot_rts     /* lib/rope.s */
 
 /* C=1: ikke affyret (pc launch_spear) */
-.section ".text.spear", "ax", @progbits
+.section ".text.g.sigt.spear", "ax", @progbits
 launch_spear:
     jsr free_shot
     bcs 9f
@@ -217,7 +215,7 @@ aim_at_mouse:
     rts
 
 /* ---------- affyringen (pc launch) ---------- */
-.section ".text.launch", "ax", @progbits
+.section ".text.g.sigt.launch", "ax", @progbits
 /* posten fra (S_X, S_Y) mod (LTX, LTY); C=1: for taet paa eller spidsen i
  * jorden. seg: farten (rebets laengde). */
 .globl launch
@@ -277,7 +275,7 @@ launch:
     lda dn
     sta reu_addr
     lda dn+1
-    and #1
+    and #3
     clc
     adc #>REU_SLOPE
     sta reu_addr+1
@@ -294,12 +292,18 @@ launch:
     lda #0x91
     sta reu_cmd
     jsr reu_transfer
-    lda reach
-    lsr
-    lsr
-    clc
-    adc #<0x401c
+    /* (langt over eller under er tallet negativt, og pc'en slaar op i $7fxx) */
     ldx #>0x401c
+    lda reach
+    bpl 3f
+    ldx #>(0x401c + 0x3f00)
+3:  lsr
+    lsr
+    cpx #>0x401c
+    beq 3f
+    ora #0xc0
+3:  clc
+    adc #<0x401c
     bcc 4f
     inx
 4:  ldy #1
@@ -385,7 +389,7 @@ launch:
     sec
     rts
 
-.section ".text.aimmath", "ax", @progbits
+.section ".text.g.sigt.aimmath", "ax", @progbits
 /* C=1: |sv[x]| >= 16 */
 small:
     clc
@@ -520,7 +524,7 @@ root: .space 2, 0
 rem: .space 3, 0
 trial: .space 3, 0
 
-.section ".text.mul", "ax", @progbits
+.section ".text.g.sigt.mul", "ax", @progbits
 /* mp = mx * my (uden fortegn) */
 mul16:
     lda #0
@@ -547,7 +551,7 @@ mul16:
     bne 1b
     rts
 
-.section ".text.div", "ax", @progbits
+.section ".text.g.sigt.div", "ax", @progbits
 /* dn = dn / dd, dr = resten (uden fortegn) */
 div32:
     lda #0
@@ -578,7 +582,7 @@ div32:
     bne 1b
     rts
 
-.section ".text.sqrt", "ax", @progbits
+.section ".text.g.sigt.sqrt", "ax", @progbits
 /* root = isqrt(dn) (dn aendres) */
 sqrt:
     ldx #2
@@ -633,7 +637,7 @@ sqrt:
     rts
 
 /* ---------- lige flugt (pc fly_straight) ---------- */
-.section ".text.straight", "ax", @progbits
+.section ".text.g.sigt.straight", "ax", @progbits
 .globl fly_straight
 fly_straight:
     MOV T0, S_VX
@@ -670,7 +674,7 @@ fly_straight:
 9:  rts
 
 /* ---------- spyd, pil og reb i luften (pc run_spear) ---------- */
-.section ".text.runspear", "ax", @progbits
+.section ".text.g.skud.runspear", "ax", @progbits
 .globl run_spear
 run_spear:
     lda sv+S_MOV

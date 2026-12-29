@@ -26,7 +26,8 @@ explode:
  * igen, kastet som de andre. */
 .globl blow_up
 blow_up:
-    sec
+    lda #0
+    cmp nudge                /* C = 0: et punkt til venstre for figuren */
     lda px
     sbc #11
     sta t_x
@@ -45,10 +46,16 @@ blow_up:
     lda #2
     ldy #0
     jsr queue_stamp
+    lda #0
+    cmp nudge
     lda px
+    sbc #0
     sta bx
     lda px+1
+    sbc #0
     sta bx+1
+    lda #0
+    sta nudge
     lda py
     sta by
     lda py+1
@@ -73,6 +80,8 @@ blow_up:
     sta current,y
     dey
     bpl 5b
+    lda #9
+    jsr snd
     jmp xrec_fetch
 
 /* Alle figurer kastes vaek fra (bx, by) (pc blast; ogsaa til granaterne i
@@ -201,3 +210,5 @@ dy: .byte 0
 vx: .byte 0
 self: .byte 0
 self_at: .word 0
+.globl nudge
+nudge: .byte 0               /* obj-katapult.s: pc'ens nx er et punkt til venstre */

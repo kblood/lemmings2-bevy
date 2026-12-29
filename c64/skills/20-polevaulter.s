@@ -6,6 +6,8 @@
 .include "layout.inc"
 .include "tribe.inc"
 
+.equ SOLID_PLANE_OFF, (4 * PLANE_SIZE)
+
 .equ REU_PATHS, 0x53100
 
 .section ".ovl.states", "a", @progbits
@@ -227,7 +229,9 @@ by_dir:
 1:  rts
 
 /* pc path(): en prikket bane fra (v2a, v2c). C = 1: stoppet af jorden,
- * A = hvor mange punkter der var igen. */
+ * A = hvor mange punkter der var igen. Som paa pc'en foelger ordets plads med
+ * fra punkt til punkt, saa en bane ud over banens side laeser raekken over
+ * eller under. */
 path:
     /* antallet: v28 >> 1 under $80, ellers banens eget (0) */
     ldx #0
@@ -280,13 +284,20 @@ path:
     sta t_y+1
     lda #0
     sta low
-step_dot:
     jsr solid_at
     beq 1f
     lda count
     sec
     rts
-1:  dec count
+1:  lda t_at
+    sta dot
+    lda t_at+1
+    sta dot+1
+    lda t_x
+    and #15
+    sta dot_bit
+next_dot:
+    dec count
     bne 2f
     clc
     rts
@@ -325,28 +336,76 @@ step_dot:
     and #7
 6:  tax
     lda step_x,x
-    ldy #0
-    cmp #0x80
-    bcc 7f
-    dey
-7:  clc
-    adc t_x
-    sta t_x
-    tya
-    adc t_x+1
-    sta t_x+1
-    lda step_y,x
-    ldy #0
-    cmp #0x80
+    beq 8f
+    bmi 7f
+    inc dot_bit
+    lda dot_bit
+    cmp #16
     bcc 8f
-    dey
-8:  clc
-    adc t_y
-    sta t_y
+    lda #0
+    sta dot_bit
+    lda #2
+    ldy #0
+    jsr dot_move
+    jmp 8f
+7:  dec dot_bit
+    bpl 8f
+    lda #15
+    sta dot_bit
+    lda #(-2 & 0xff)
+    ldy #0xff
+    jsr dot_move
+8:  lda step_y,x
+    beq 1f
+    bmi 9f
+    lda row_stride
+    ldy #0
+    jsr dot_move
+    jmp 1f
+9:  sec
+    lda #0
+    sbc row_stride
+    ldy #0xff
+    jsr dot_move
+1:  lda dot+1
+    bpl 2f
+    jmp next_dot            /* over jorden i hukommelsen */
+2:
+    /* byten: ordets hoeje (plads + 1) har de otte punkter til venstre */
+    lda dot_bit
+    lsr
+    lsr
+    lsr
+    eor #1
+    clc
+    adc dot
+    sta reu_addr
+    lda dot+1
+    adc #>SOLID_PLANE_OFF
+    sta reu_addr+1
+    lda #(SOLID_PLANE_OFF >> 16)
+    adc #0
+    sta reu_addr+2
+    jsr one_byte
+    lda dot_bit
+    and #7
+    tax
+    lda bits,x
+    and one
+    bne 3f
+    jmp next_dot
+3:  lda count
+    sec
+    rts
+/* dot += Y:A; bevarer X */
+dot_move:
+    clc
+    adc dot
+    sta dot
     tya
-    adc t_y+1
-    sta t_y+1
-    jmp step_dot
+    adc dot+1
+    sta dot+1
+    rts
 
 /* A = byten paa punktbanernes plads "at", som taelles op */
 byte_next:
@@ -359,6 +418,10 @@ byte_next:
     sta reu_addr+1
     lda #(REU_PATHS >> 16)
     sta reu_addr+2
+    inc at
+    bne one_byte
+    inc at+1
+one_byte:
     lda #<one
     sta reu_c64
     lda #>one
@@ -370,15 +433,13 @@ byte_next:
     lda #0x91
     sta reu_cmd
     jsr reu_transfer
-    inc at
-    bne 1f
-    inc at+1
-1:  lda one
+    lda one
     rts
 
 .section ".rodata", "a", @progbits
 step_x: .byte 0, 1, 1, 1, 0, 0xff, 0xff, 0xff
 step_y: .byte 0xff, 0xff, 0, 1, 1, 1, 0, 0xff
+bits: .byte 0x80, 0x40, 0x20, 0x10, 8, 4, 2, 1
 
 .section ".data", "aw", @progbits
 vrow: .space 8
@@ -388,5 +449,7 @@ at: .space 2
 count: .byte 0
 low: .byte 0
 one: .byte 0
+dot: .word 0
+dot_bit: .byte 0
 flies: .byte 0
 rest: .byte 0

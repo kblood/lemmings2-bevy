@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "reu.h"
+#include "snd.h"
 #include "uci.h"
 #include "load.h"
 #include "front.h"
@@ -25,7 +26,7 @@ typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 sfx, mouse_moved, mouse_click, spr_on, cury;
+extern volatile u8 mouse_moved, mouse_click, spr_on, cury;
 extern volatile u16 curx;
 
 /* numrene i front.bin, som i c64-front.rs */
@@ -626,7 +627,7 @@ void front_result(uint8_t n, uint8_t saved, uint8_t total, int gold_loss)
     res_medal = !saved ? 0 : lost <= gold_loss ? 3 : lost > total / 2 ? 1 : 2;
     /* gem resultatet, medmindre et tidligere reddede flere */
     if (res_medal) {
-        sfx = 4;
+        snd((u8)(SND_MEDAL + res_medal - 1));
         if (res_saved >= SAVE->now.saved[n]) {
             SAVE->now.saved[n] = res_saved;
             SAVE->now.medal[n] = res_medal;
@@ -655,7 +656,7 @@ static int click(u16 x, u8 y)
             if (corners == 15) {
                 corners = 0;
                 SAVE->all_open = 1;
-                sfx = 2;
+                snd(SND_CHEAT);
                 store();
             }
             return -1;
@@ -698,7 +699,7 @@ static int click(u16 x, u8 y)
                 preview((u8)(level_no + 1));
             return -1;
         }
-        sfx = 1;
+        snd(SND_MENU);
         hand(128);
         return level_no;
     case S_SKILLS:
@@ -711,7 +712,7 @@ static int click(u16 x, u8 y)
         return -1;
     case S_TRIBE:
         if (y < 0xa8) return -1;
-        sfx = 1;
+        snd(SND_MENU);
         hand(128);
         return PRACTICE + (u8)(x >> 4) / 5;     /* x / 80 uden 16 bit division */
     default:
@@ -735,7 +736,7 @@ static int click(u16 x, u8 y)
         else return -1;
         break;
     }
-    sfx = 1;
+    snd(SND_MENU);
     return -1;
 }
 
@@ -801,7 +802,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
     else if (!redraw) {
         /* hoejre museknap (og mellemrum) virker ogsaa som tilbage */
         if ((pressed & (IN_MENU | IN_PAUSE)) && screen != S_MAIN) {
-            sfx = 1;
+            snd(SND_MENU);
             go(S_MAIN);
         }
         else if ((pressed & IN_AGAIN) && screen == S_RESULT) play = level_no;

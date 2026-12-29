@@ -19,7 +19,7 @@ const REU_MUSIC: usize = 0x53f00;
 const REU_WIND: usize = 0x53900;
 const REU_PARTFRAMES: usize = 0x54800;
 const REU_SHOTFRAMES: usize = 0x59000;
-const REU_SLOPE: usize = 0x5a600;
+const REU_SLOPE: usize = 0x5ac00;
 const REU_POURRULES: usize = 0x5ba00;
 const REU_CELLS: usize = 0x55000;
 const REU_MASKFIRST: usize = 0x56f80;
@@ -75,6 +75,10 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     for a in 0..22 {
         reu[REU_MUSIC + a] = s.m.b(0x37e6c + a as u32);
     }
+    // og dens lyd (pc enter.rs, ordet paa $386d0 + 2 * (stamme - 1))
+    if s.a.index > 0 {
+        reu[REU_MUSIC + 22] = s.m.w(0x386d0 + (s.a.index as u32 - 1) * 2) as u8;
+    }
     wind(s, &mut reu);
     masks(s, &mut reu);
     shots(prog, s, &mut reu);
@@ -102,10 +106,10 @@ fn swing_tables(s: &Sim, reu: &mut [u8]) {
 
 /// Objektdele i jorden (objects.rs animate_part og terrain.rs redraw), for
 /// C64'en har ikke stilens animationer. Hovedet: antal dele, der proeves hvert
-/// trin, antal dele i alt, billedets sted ved start. $10: op til 32 masker af
+/// trin, antal dele i alt, billedets sted ved start, antal staalceller med huller. $10: op til 32 masker af
 /// 16 byte (maske 0 er tom). $210: delene, de levende foerst: u16 laengde,
 /// u16 delens plads fra OBJECTS, u8 art (1 loeber og taelles her, 2 loeber og
-/// taelles af objects.s, 4 gyngens maaler), u8 billeder, u8 celler, u8 0; saa
+/// taelles af objects.s (i Classic anim.s), 4 gyngens maaler), u8 billeder, u8 celler, u8 0; saa
 /// pr. celle: soejle, raekke, venter (maske + 1), en maske pr. billede. Celler
 /// uden fast jord (NOT_SOLID) er udeladt; de kan kun aendre farverne.
 fn terrain_anim(s: &Sim, reu: &mut [u8]) {
@@ -120,8 +124,7 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
         .collect();
     let mut masks: Vec<[u16; 8]> = vec![[0; 8]];
     let mut mask_of = |tile: u16| -> u8 {
-        let t = s.a.style.tiles.get(tile as usize).copied().unwrap_or([0; 32]);
-        let m: [u16; 8] = std::array::from_fn(|y| t[y] | t[8 + y] | t[16 + y] | t[24 + y]);
+        let m = skills::tile_mask(s, tile);
         let i = masks.iter().position(|&x| x == m).unwrap_or_else(|| {
             masks.push(m);
             masks.len() - 1
@@ -145,7 +148,7 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
                 4
             } else if !runs {
                 0
-            } else if linked && has_objects {
+            } else if linked && (has_objects || s.a.index == 0) {
                 2
             } else {
                 1
@@ -179,6 +182,23 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
         }
         r += s.m.u(r + 2) as u32;
     }
+    // Staalceller med huller, som ingen del har: et stempel genopretter dem
+    // (steel_scan). De bliver en stille del ved nulordet efter sidste post.
+    let holes: Vec<usize> = (0..s.cols * s.rows).filter(|&i| skills::steel_holes(s, i)).collect();
+    assert!(holes.len() <= 8, "for mange staalceller med huller");
+    let holed = holes.len() as u8;
+    let has = |i: usize| parts.iter().any(|p| p.3.iter().any(|c| c.1 as usize * s.cols + c.0 as usize == i));
+    let lone: Vec<_> = holes
+        .into_iter()
+        .filter(|&i| !has(i))
+        .map(|i| {
+            let id = mask_of((s.cells.get(i).unwrap_or(0) & 0x3ff) as u16);
+            ((i % s.cols) as u8, (i / s.cols) as u8, 0, vec![id])
+        })
+        .collect();
+    if !lone.is_empty() {
+        parts.push((0, (r - OBJECTS) as u16, 1, lone));
+    }
     // En celle, en levende del tegner hvert trin, venter ikke paa en stille.
     let live: std::collections::HashSet<(u8, u8)> =
         parts.iter().filter(|p| p.0 & 3 != 0).flat_map(|p| p.3.iter().map(|c| (c.0, c.1))).collect();
@@ -187,10 +207,11 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
     }
     parts.sort_by_key(|p| p.0 == 0);
     assert!(parts.len() < 256);
-    let h = &mut reu[REU_TERR..REU_TERR + 6];
+    let h = &mut reu[REU_TERR..REU_TERR + 7];
     h[0] = parts.iter().filter(|p| p.0 != 0).count() as u8;
     h[1] = parts.len() as u8;
     h[2..4].copy_from_slice(&s.level.start_scroll.0.to_le_bytes());
+    h[6] = holed;
     h[4..6].copy_from_slice(&s.level.start_scroll.1.to_le_bytes());
     for (i, m) in masks.iter().enumerate() {
         for (y, w) in m.iter().enumerate() {
@@ -242,7 +263,9 @@ fn swings(s: &Sim) -> u32 {
     n
 }
 
-/// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen.
+/// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen. $7f037: Classics baal
+/// (link-art 8; walk.s): top, hoejde, foerste kolonne og bredde i celler, u16 billedtaellerens
+/// plads fra OBJECTS, foerste og sidste billede, der braender.
 fn record(s: &Sim, reu: &mut [u8]) {
     let level = &s.level;
     reu[0x7f000] = s.minutes as u8;
@@ -252,9 +275,18 @@ fn record(s: &Sim, reu: &mut [u8]) {
     // en doer kan spanne to celler - den foerste findes raekker foerst.
     let mut door = None;
     let mut water = 0x7f00e;
+    let mut fire: Vec<(u8, u8)> = Vec::new();
     for y in (0..720).step_by(8) {
         for x in (0..s.cols * 16).step_by(16) {
             let c = s.cell(x as i16, y as i16);
+            let link = LINKS + (c >> 22 & 63) * 6;
+            if s.a.classic() && c & 0x1800 == 0x800 && s.m.l(link) != 0 && s.m.w(link + 4) == 8 {
+                let r = s.m.l(link);
+                assert!(c >> 20 & 3 == 0 && s.m.w(r + 10) == 0x5f);
+                fire.push((y as u8, (x / 16) as u8));
+                reu[0x7f03b..0x7f03d].copy_from_slice(&((r - OBJECTS + 0x1c) as u16).to_le_bytes());
+                reu[0x7f03d..0x7f03f].copy_from_slice(&[s.m.w(r + 6) as u8, s.m.w(r + 8) as u8]);
+            }
             // Store contiguous runs of water cells as (row, first, end).
             if c & 0x0fc0_1800 == 0x401000 {
                 let col = (x / 16) as u8;
@@ -272,6 +304,12 @@ fn record(s: &Sim, reu: &mut [u8]) {
                 }
             }
         }
+    }
+    assert!(!s.a.classic() || water < 0x7f037, "vandet naar ind i baalet");
+    if let (Some(a), Some(b)) = (fire.first(), fire.last()) {
+        let (high, wide) = (b.0 - a.0 + 8, b.1 - a.1 + 1);
+        assert!(fire.len() == (high / 8 * wide) as usize, "baalet er ikke et rektangel");
+        reu[0x7f037..0x7f03b].copy_from_slice(&[a.0, high, a.1, wide]);
     }
     // Oevebanerne har ingen udgang (kun Classic bruger stedet).
     let (x, y) = door.unwrap_or_else(|| if s.no_clock { (0, 0) } else { panic!("ingen udgang") });
@@ -330,7 +368,7 @@ fn shots(prog: &Program, s: &Sim, reu: &mut [u8]) {
             }
         }
     }
-    for a in 0..512 {
+    for a in 0..1024 {
         reu[REU_SLOPE + a] = prog.u8(0x38206 + a as u32);
     }
 }

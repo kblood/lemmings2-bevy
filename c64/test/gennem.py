@@ -2,11 +2,12 @@
 """Koerer det rigtige spil (build/l2c64.prg) skjult i VICE med datafilerne som drev 8 og
 klikker sig gennem menuer, banestart, resultat, gem, hent, naeste bane og genstart:
 
-    python3 test/gennem.py MAPPE [bane] [--klik N] [--intro]
+    python3 test/gennem.py MAPPE [bane] [--klik N] [--intro] [--antal N]
 
 Skaermbillederne kommer i MAPPE; bane er 1-120. --klik giver N evner til tilfaeldige figurer
 paa banen (lang proeve af stakken; de skal kunne overleve saa laenge), --intro begynder med
-introen. Vaelg ikke en stammes sidste bane (10, 20 ...): efter den kommer kortet, ikke naeste bane.
+introen, --antal giver hver bane N lemminger (som startprogrammets 100) og klikker foerst, naar
+alle er ude. Vaelg ikke en stammes sidste bane (10, 20 ...): efter den kommer kortet, ikke naeste bane.
 
 Klik og taster skrives i irq.s' variable gennem VICE's monitor (kun denne maskine), saa
 intet afhaenger af X; reddede lemminger skrives ind i kernens status. Kraever build.sh,
@@ -35,6 +36,11 @@ if "--klik" in sys.argv:
     at = sys.argv.index("--klik")
     clicks = int(sys.argv[at + 1])
     del sys.argv[at:at + 2]
+antal = 0
+if "--antal" in sys.argv:
+    at = sys.argv.index("--antal")
+    antal = int(sys.argv[at + 1])
+    del sys.argv[at:at + 2]
 out = pathlib.Path(sys.argv[1]).resolve()
 first = int(sys.argv[2]) if len(sys.argv) > 2 else 11
 out.mkdir(parents=True, exist_ok=True)
@@ -57,6 +63,10 @@ class Vice:
             shutil.copy(ROMS / f, tmp / "C64" / f)
         shutil.copytree(C64 / "build/l2data", tmp / "data", ignore=lambda d, n: ["lemmings2.sav"])
         subprocess.run([sys.executable, C64 / "image.py", "--start", tmp / "start.reu", *(["--intro"] if intro else [])], check=True)
+        if antal:
+            with open(tmp / "start.reu", "r+b") as f:
+                f.seek(0x7F052)
+                f.write(bytes([antal]))
         env = {k: v for k, v in os.environ.items() if k != "WAYLAND_DISPLAY"} | {"GDK_BACKEND": "x11"}
         self.data = tmp / "data"
         self.p = subprocess.Popen(
@@ -176,7 +186,15 @@ def main():
             v.click(100, 100)
             v.wait("banen", playing)
             v.shot("4-bane")
+            for key, at, bit, name in ("N", 7, 0x10, "music_off"), ("L", 2, 0x20, "snd_off"):
+                for want in 1, 0:
+                    v.write((sym["ktap"] + at, [bit]), (sym["ktap"] + 8, [0x80]))
+                    v.wait(f"{key}: {name} = {want}", lambda: (v.read(sym[name])[0] != 0) == want)
+            if antal:
+                v.wait(f"alle {antal} er ude", lambda: v.read(sym["core_state"] + 8)[0] == antal)
+                v.shot("4a-alle-ude")
             random.seed(1)
+            hits = 0
             for n in range(clicks):
                 v.click(random.randrange(8) * 32 + 16, 175)
                 time.sleep(0.3)
@@ -187,8 +205,10 @@ def main():
                 y = lem[2] - 8 * word(sym["view_cam_y"]) - 5
                 if not lem[13] and 0 <= x < 320 and 0 <= y < 160:
                     v.click(x, y)
+                    hits += 1
                 time.sleep(0.3)
             if clicks:
+                print(f"{hits} af {clicks} figurer var paa billedet og blev klikket")
                 v.shot("4b-efter-klik")
                 stacks("banen")
                 if v.read(state) == [0]:
@@ -201,7 +221,7 @@ def main():
             v.click(100, 100)
             v.wait("naeste bane", lambda: playing() and v.read(level)[0] == first)
             total = v.read(sym["core_state"] + 10)[0]
-            print("lemminger paa naeste bane:", total, "(45 blev reddet)" if total == 45 else "FEJL: skulle vaere 45")
+            print("lemminger paa naeste bane:", total, "(som oensket)" if total == (antal or 45) else f"FEJL: skulle vaere {antal or 45}")
             v.shot("6-naeste")
             v.write((sym["mouse_click"], [0]), (sym["ktap"] + 1, [4]), (sym["ktap"] + 8, [0x80]))      # R
             v.wait("genstart begynder", lambda: v.read(sym["core_active"])[0] <= 2)

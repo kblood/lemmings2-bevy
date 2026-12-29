@@ -82,6 +82,10 @@ clear_status:
     lda #0
     sta reu_len+1
     jsr reu_transfer
+    lda #0
+    sta snd_n               /* lydene (tribe.s) */
+    sta snd_second
+    sta snd_frame
     jsr tribe_init
     jsr hash_init
     jsr clear_out
@@ -157,6 +161,7 @@ finish:
     sta core_state + ST_STATE
     sta status + 8
 pass_over:
+    jsr events
     ldy #4
     lda status + 8
     sta (__rc2), y
@@ -170,6 +175,7 @@ clock_one:
     bpl clock_ret              /* >= 0: færdig */
     lda #50                     /* SECOND */
     sta core_state + ST_REFRESHES
+    sta snd_second
     dec core_state + ST_SECONDS
     bpl clock_ret
     lda #59
@@ -204,6 +210,44 @@ nuke_one:
     lda #75
     sta fuses-1,x
 4:  rts
+/* Lydene fra pc'ens events(): "let's go", klappen og de sidste ti sekunder. snd_frame
+ * er pc'ens frame_no + 1 og bliver staaende paa 46; musikken begynder ved 45 (main.c). */
+events:
+    lda status + 8
+    ora core_state + ST_NUKE    /* pc'ens frame_no staar stille efter atombomben */
+    bne clock_ret
+    ldx snd_frame
+    cpx #46
+    beq 3f
+    inx
+    stx snd_frame
+    cpx #15
+    bne 1f
+    lda #12
+    jmp snd
+1:  cpx #31
+    bne 2f
+    lda #8
+    ldx tribe
+    cpx #2
+    bne 4f
+    lda #0x19
+4:  jmp snd
+2:  cpx #45
+    beq clock_ret
+    cpx #10
+    bcc clock_ret
+3:  lda snd_second
+    beq clock_ret
+    lda #0
+    sta snd_second
+    lda core_state + ST_MINUTES
+    bne clock_ret
+    lda core_state + ST_SECONDS
+    cmp #11
+    bcs clock_ret
+    lda #7
+    jmp snd
 
 /* Release: spejler game.rs release(). */
 release_one:
@@ -300,6 +344,8 @@ clear_xrec:
     bpl clear_xrec
     lda core_state + ST_COUNT
     sta tick_index
+    lda #1
+    sta xrec_in
     jsr enter_walk
     jsr store_record
     lda tribe
@@ -326,13 +372,34 @@ next_record:
     inc __rc5
 next_done:
     rts
-store_record:
+/* Byte 7 (tilstandens hoeje byte) er altid 0 og springes over. */
+.macro record op
     ldy #15
-    .rept 16
-    lda current, y
-    sta (__rc4), y
+    .irp at, 15, 14, 13, 12, 11, 10, 9, 8
+    \op \at
     dey
     .endr
+    dey
+    .irp at, 6, 5, 4, 3, 2, 1
+    \op \at
+    dey
+    .endr
+    \op 0
+.endm
+.macro put at
+    lda current+\at
+    sta (__rc4), y
+.endm
+.macro get at
+    lda (__rc4), y
+    sta current+\at
+.endm
+store_record:
+    record put
+    rts
+.globl load_record
+load_record:
+    record get
     rts
 
 /* solve.rs assigns a slot before release and movement. */
@@ -353,12 +420,7 @@ plan_next:
     dex
     bne plan_next
 plan_load:
-    ldy #15
-plan_copy:
-    lda (__rc4),y
-    sta current,y
-    dey
-    bpl plan_copy
+    jsr load_record
     lda requested_skill
     jsr assign_skill
     jmp store_record
@@ -408,6 +470,12 @@ live_record:
     cmp door+13
     bcs full_record
 flat_candidate:
+    ldy #LEM_Y
+    lda (__rc4),y
+    sec
+    sbc door+54                 /* baalet */
+    cmp door+55
+    bcc full_record
     ldy #LEM_DIR
     lda (__rc4),y
     ldy #0
@@ -445,12 +513,7 @@ flat_candidate:
     inc core_active
     jmp skip_record
 full_record:
-    ldy #15
-    .rept 16
-    lda (__rc4), y
-    sta current, y
-    dey
-    .endr
+    jsr load_record
     lda current + 13
     bne skip_record
     inc changed
@@ -464,6 +527,8 @@ full_record:
     jmp save_tick
 lost_lem:
     inc current + 13
+    lda #0x0b
+    jsr snd
 save_tick:
     jsr store_record
     lda current + 13
@@ -478,9 +543,10 @@ skip_record:
 /* Som paa pc'en: stemplerne, saa tildelingen (efter alle figurers trin, saa
  * fx en ny blocker ikke vender dem, der staar senere i listen), saa hashen. */
 ticks_done:
-    jsr call_draw               /* Classic: objekternes billedtaellere */
     jsr flush_digs
+    jsr call_draw               /* overlayet: jordens og objekternes billeder */
     jsr give_classic
+    jsr take_mouse
     lda hash_on
     beq hashed_all
     jsr first_record
@@ -488,12 +554,7 @@ ticks_done:
     sta remaining
     beq hashed_all
 hash_next:
-    ldy #12
-hash_load:
-    lda (__rc4),y
-    sta current,y
-    dey
-    bpl hash_load
+    jsr load_record
     jsr fold
     jsr next_record
     dec remaining
@@ -515,11 +576,7 @@ give_classic:
 1:  jsr next_record
     dex
     bne 1b
-2:  ldy #15
-3:  lda (__rc4),y
-    sta current,y
-    dey
-    bpl 3b
+2:  jsr load_record
     lda requested_skill
     jsr assign_skill
     jmp store_record
@@ -608,6 +665,9 @@ t_hi:
 current: .space 16
 .globl core_active
 core_active: .space 1
+.globl snd_frame
+snd_frame: .space 1
+snd_second: .space 1      /* et sekund er gaaet (pc last_seconds) */
 .globl core_fast
 core_fast: .space 1
 .globl hash_on

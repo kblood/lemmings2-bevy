@@ -3,13 +3,10 @@
  * loeb mod en vaeg.
  *
  * Mister den vaeggen (0x7d) uden noget under sig, falder den med pc'ens gamle
- * jordpeger: stedet, hvor klatringen begyndte, gemt i xrec 13/14. */
+ * jordpeger (walk.s drop_ptr). */
 /* needs: lib/column lib/slide */
 .include "layout.inc"
 .include "tribe.inc"
-
-.equ ptr_x, xrec + 13
-.equ ptr_y, xrec + 14
 
 .section ".ovl.states", "a", @progbits
     .byte 0x2a
@@ -23,24 +20,8 @@ enter2a:
     beq 1f
     ldy #0x20
     jmp grant
-    /* jordpegeren: gaaende staar den et skridt tilbage, loebende her */
-1:  lda state
-    cmp #1
-    beq 5f
-    cmp #2
-    beq 5f
-    tax
-    bne 2f
-    sec
-    lda px
-    sbc dir
-    jmp 6f
-5:  lda px
-6:  sta ptr_x
-    lda py
-    sta ptr_y
     /* vaeg bagved: vend bare om og bliv */
-2:  lda #1
+1:  lda #1
     bit dir+1
     bmi 3f
     lda #(-1 & 0xff)
@@ -59,9 +40,17 @@ enter2a:
     adc dir
     sta stale_dx,x
 7:  jmp reverse
-4:  lda #0x2a
+4:  lda state
+    pha
+    lda #0x2a
     jsr load_anim
-    lda #0
+    pla
+    bne 5f
+    sec                 /* gaaende staar jordpegeren et skridt tilbage */
+    lda px
+    sbc dir
+    sta ptr_x
+5:  lda #0
     sta v28
     sta v28+1
     lda #(-10 & 0xff)
@@ -80,18 +69,7 @@ enter7d:
     jsr down
     dec left
     bne 1b
-    lda #0x40
-    jsr load_anim
-    ldx tick_index
-    sec
-    lda ptr_x
-    sbc px
-    sta stale_dx,x
-    sec
-    lda ptr_y
-    sbc py
-    sta stale_dy,x
-    rts
+    jmp drop_ptr
 2:  lda #0x7d
     jmp load_anim
 

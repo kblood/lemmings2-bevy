@@ -2,8 +2,8 @@
  * svinger foer lemmingerne i hvert trin, griber en figur i luften (catch ->
  * tilstand 0x4f) og slipper den ved et klik. Hoveder ($cda90) og led
  * ($cdb1c) ligger i REU'en, hvor banebilledet har pc'ens udgangsstand; leddene
- * skrives ogsaa i objektets dele.
- * Ikke med: viften (swing_wide). */
+ * skrives ogsaa i objektets dele. Viften bestemmer, hvor vidt de svinger
+ * (swing_wide). */
 /* kun: 14 */
 /* needs: lib/click, lib/wind */
 .include "layout.inc"
@@ -910,6 +910,8 @@ swing_input:
 9:  rts
 
 release:
+    lda #0x2f
+    jsr snd
     lda #0
     sta done_n
     sta tick_index
@@ -970,6 +972,8 @@ release:
     jsr set_velocity
     jsr store_record
     jsr xrec_store
+    lda #0x1c
+    jsr snd
 7:  inc tick_index
     jsr next_record
     dec left

@@ -5,6 +5,7 @@
  * $5D000 tildelinger {u16 trin, u8 lemming, u8 evne};
  * $94000 spor a 8 byte (oevebanerne har kode paa $60000); $70000 lemmingposter i dumptrinnet og trinnet foer;
  * $90000 viftens styrke pr. trin;
+ * $D0000 lydene pr. trin a 16 byte {antal, op til 8 numre} (tribe.s: snd);
  * $C0000 cyklusser pr. trin (u32);
  * $A0000 musen og billedets sted pr. trin a 16 byte {x, y, taster, atombombe, vx, vy}. */
 #include "core.h"
@@ -17,6 +18,7 @@ static struct { unsigned pass; unsigned char lemming, skill; } give;
 unsigned char g_minutes;
 static unsigned char nuke;
 extern unsigned char core_state[];
+extern unsigned char snd_n;     /* og koen lige efter */
 
 /* CIA2: timer B taeller underloeb af A: 32 bit cyklusser (ogsaa DMA'ens) */
 static unsigned long cycles(void)
@@ -58,6 +60,7 @@ int main(void)
         cia[14] = 0x11;
     }
     core_set_minutes();
+    dma(0x91, &core_state[10], 0x7f052ul, 1);      /* antal lemminger */
     dma(0x91, head, 0x5c000ul, sizeof head);
     /* head[3] = 1: uden hash, som spillet (CYKLUS) */
     hash_on = head[3] != 1;
@@ -78,10 +81,12 @@ int main(void)
         dma(0x91, &kview_x, at + 8, 2);
         dma(0x91, &kview_y, at + 10, 2);
         spent = cycles();
+        snd_n = 0;
         core_pass(out);
         spent = cycles() - spent;
         dma(0x90, &spent, 0xc0000ul + (unsigned long)i * 4, 4);
         dma(0x90, &fan, 0x90000ul + i, 1);
+        dma(0x90, &snd_n, 0xd0000ul + (unsigned long)i * 16, 9);
         {
             const unsigned long *s = core_status();
             for (unsigned char j = 0; j < 4; ++j) row[j] = ((const unsigned char *)s)[j];
@@ -97,5 +102,6 @@ int main(void)
     head[3] = 0x4b4f;
     dma(0x90, head, 0x5c000ul, sizeof head);
     *(volatile unsigned char *)0xd020 = 5;
+    *(volatile unsigned char *)0xd7ff = 0;  /* VICE's -debugcart: stop her */
     for (;;) {}
 }

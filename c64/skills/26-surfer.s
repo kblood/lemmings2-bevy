@@ -19,6 +19,8 @@ enter26:
     stx v2a+1
     lda #0x2d
     sta v2c+1
+    lda #0x32
+    sta snd_own
     rts
 
 step26:

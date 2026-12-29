@@ -157,8 +157,8 @@ Ikke prøvet eller ikke klar endnu (se også loggen i `PLAN-C64.md`):
 - grafikken kører char-kanal (40×25 celler, scrolling i cellesteg) med VIC-II sprite-overlay
   for de otte nærmeste gående lemminger; VIC-II multicolour-bitmap-mode (kriterie 63) er
   ikke verificeret — $d011-writes sad ikke i standalone-PRGs under VICE, forensik parkeret
-- lyd: SID-musik og fire lydeffekter verificeret som signal i VICE-WAV-optagelse
-  (`c64/test/run-snd.sh` og `sfx.sh` uden warp)
+- lyd: SID-musik og spillets egne lydeffekter, målt i VICE (`c64/test/musik.py` og `lyd.sh`,
+  se `c64/MUSIK.md`), men ikke hørt af nogen i spillet
 - tastatur og joystick port 2 læses via CIA1-matricen; evne-valg (QWERTZ) og giv (mellemrum)
   er verificeret headless via AUTOTEST-injektion; levende tast/joystick-test afventer
   brugerens maskine (C64U `machine input`), fordi SDL/VICE ignorerer syntetiske

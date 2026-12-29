@@ -1,8 +1,9 @@
-# Musikken på C64
+# Musik og lydeffekter på C64
 
 Status 29/12 2026: alle 14 melodier er med i spillet: titlen (`Maintune`), slutmelodien (`endtune`)
-og de tolv stammers, hver i fuld længde og med originalens gentagelse. Hvilke registre der skrives,
-er prøvet i VICE. **Ingen har hørt de nye udgaver**, og de er ikke prøvet på en C64 Ultimate.
+og de tolv stammers, hver i fuld længde og med originalens gentagelse, og alle spillets lydeffekter. Hvilke registre der skrives,
+er prøvet i VICE, og effekterne er optaget og målt mod originalen. **Ingen har hørt melodierne eller effekterne i spillet**: målingerne
+siger, at tone, styrke og længde passer, ikke at det lyder godt. Intet af det her er prøvet på en C64 Ultimate.
 
 ## I spillet
 
@@ -10,7 +11,7 @@ er prøvet i VICE. **Ingen har hørt de nye udgaver**, og de er ikke prøvet på
 
 | fil | indhold | i REU'en | i `l2levels.pak` |
 |---|---|---|---|
-| `build/music.bin` (256 KB) | titlen på 0, slutmelodien på +$20000 | `$80000` | efter banerne |
+| `build/music.bin` (256 KB) | titlen på 0, lydeffekterne på +$18000, slutmelodien på +$20000 | `$80000` | efter banerne |
 | `build/tunes.bin` (2 MB) | de tolv stammer, tre i hver 512 KB: på +0 (188 KB), +$2E000 og +$57000 (168 KB hver) | `$A00000` | `0x4840000` |
 
 En melodi er `L2TU`, u16 antal billeder, u16 billedet, den fortsætter fra efter det sidste, og
@@ -20,7 +21,15 @@ stammens nummer med banen og slutmelodien, når den skal bruges (i mappen `l2dat
 grupper, [LAGRING.md](LAGRING.md)). En bane spiller sin stammes nummer (banens nummer / 10, samme stil
 som pc'en bruger). `irq.s` spiller ét billede pr. rasterafbrydelse fra en ring på 64 billeder, som
 hovedløkken fylder fra REU'en. Tempoet holder derfor, også når spillet har travlt. Lydeffekterne
-låner stemme 3. På NTSC går det 20 % for hurtigt.
+låner stemme 3. En banes melodi begynder i trin 45 som på pc'en, efter "let's go" og klappen.
+
+**NTSC** har 60 billeder i sekundet, så hvert sjette springes over (musik og effekter); tempoet er da
+det samme som på PAL. Tonerne er 3,8 % (0,65 halvtone) højere, fordi chippens ur er hurtigere; det er
+ikke rettet.
+
+**N** slår musikken fra og til (den står stille imens), **L** effekterne. Pc'en bruger M til musikken, men
+M er menuen her, og pc'en har intet valg for effekterne. Virker også i menuerne. `music_off` og
+`snd_off` (irq.s) er til andre, der vil vise eller ændre valget.
 
 ### Slutmelodien
 
@@ -61,6 +70,49 @@ titlens plads (`music.bin` med halvdelene byttet om; samme kode). I slutningen s
 `intro/scene.py --guld --rundt` efter, at billederne er dem i `music.bin`, også forfra. `--guld` hørte til, da den
 blev spillet på kortet, og bruges ikke mere.
 Pakkens indhold er sammenlignet med de steder, `load.c` læser; den er ikke prøvet på maskinen.
+
+## Lydeffekterne
+
+Spillets egne samples (`l2-data` `sfx.rs`, 54 lyde) er omsat til én SID-stemme på 50 billeder i sekundet.
+
+**Data.** `musik/src/effekter.rs` laver 64 pladser a 512 byte (nummer × 512) på +$18000 i `music.bin`,
+altså REU `$98000`. Et billede er 4 byte: tone lo/hi, kontrol (bølgeform og gate; bit 1-3 er pulsens halve
+bredde) og AD/SR som i musikken. Kontrol 0 slutter. For hver effekt laves 17 bud: optagelsens egen tone og styrke
+pr. billede med trekant, savtak eller tre pulsbredder og støj, hvor tonen er utydelig (tre grænser), ren
+støj, og `retro-c64-sound`s analyse. Det bud, der ligger tættest på originalen, vælges, med et tillæg for
+billeder, hvor tonen er mere end tre halvtoner forkert.
+
+**Hændelser.** `snd` (tribe.s; A = pc'ens nummer, bevarer X og Y) lægger nummeret i en kø på 8. Kernen og
+overlayene kalder den, hvor `l2-sim` kalder `sound()`; `load_anim` klarer tilstandene (udgang, plask, fald,
+brand, svimmel), og `snd_own` er evnens egen lyd ved tildeling (ellers 13). Panelet siger 5, menuerne `$34`,
+snyd 12 og medaljerne `$36`-`$38` (`asm/snd.h`). En ny evne skal altså selv kalde `lda #nr; jsr snd`.
+
+**Afspilleren** (irq.s). `snd_pump` i hovedløkken tager den nyeste i køen og henter 64 billeder til en ring
+under I/O, og flere, mens den spiller. Afbrydelsen skriver ét billede ad gangen på stemme 3 og giver den tilbage
+til musikken bagefter. Som på pc'en er der én effekt ad gangen, og en ny afbryder den gamle; dog tager
+smålydene (panel, stål, evne givet, byggerens sidste klodser, menuklik) ikke de første 10 billeder (0,2 s) fra
+en anden.
+
+**Sådan prøves det:**
+
+    LYDE=1 python3 c64/test/paritet.py 16 118 --mus     # samme numre i samme trin som pc'en
+    sh c64/test/lyd.sh                                  # optager alle effekter i VICE og måler dem
+    python3 c64/test/musik.py --bane 20 --sekunder 40   # hvilke effekter og melodier spillet spiller
+    cd c64/musik && cargo run --release -- effekter [mappe]   # bud og mål; mappe: wav-filer at høre
+    cargo run --release -- lyd                          # kun effekterne forfra i music.bin
+
+Målt 29/12 i VICE (`test/lyd.sh`, reSID 8580, alle 54 effekter gennem spillets afspiller, mod originalens samples):
+
+- Tonen: medianen højst 0,6 halvtone forkert i de billeder, hvor originalen har en tydelig tone. Undtaget er `$2a`
+  (kontakten), der kun har fire sådanne billeder.
+- Styrkens forløb: korrelation 0,70-1,00.
+- Længden passer for 53. `$36` måles til 0,74 s mod 0,94 s: halen er under målingens grænse på 5 %.
+
+Paritet på 31 baner (400-3040 trin): samme lyde i samme trin som pc'en. De sjældne er prøvet for sig: `$20`
+(fælden på bane 17 og 19) med et script på bane 19, og `$33` og `$30` (bålet på bane 6, bane 109 og 110) med
+indgangen flyttet hen over dem i både pc og C64 (en midlertidig ændring af prøven). Bålet på bane 6 og 7 manglede helt i kernen indtil da. I spillet selv
+(bane 20, PAL og NTSC) kom menuklik, "let's go", klap og udgang med de rette registre, melodien begyndte efter dem,
+og en effekt varede 0,45-0,47 s på NTSC mod 0,46 s på PAL.
 
 ## Udgangspunktet
 
@@ -150,9 +202,18 @@ pulsbredde (`$D403`), AD (`rate & $F0`), SR (`rate | $F0`), kontrol. `$D418` = 1
 
 Forskellen på VICE og maskinen er ikke undersøgt. Maskinen har ingen fysiske SID-chips.
 
+### Instrumenterne
+
+`cargo run --release -- maal [melodi ...]` måler hvert instruments grundtone på to måder og tæller for hver
+stemme de billeder, hvor den er tavs, men skulle høres, eller hænger. Fundet og rettet 29/12: to trommer
+(cavelem, circus, egyptian, shadow, space; 6-12 % af tiden) havde fået en periode, der gav 10-30 Hz og dermed
+stort set stilhed, og to instrumenter lå en halv til en hel halvtone forkert. Tilbage afviger kun to
+instrumenter med præcis en oktav eller en oktav og en kvint; dér passer den valgte tone med melodiens andre
+instrumenter. Ingen stemme er tavs i mere end ét billede eller hænger i mere end to.
+
 ## Mangler
 
-- At nogen lytter til numrene, i VICE og på en C64 Ultimate.
+- At nogen lytter til numrene og effekterne, i VICE og på en C64 Ultimate.
 - Målt loadtid på C64 Ultimate.
 - Originalens slutsekvens (billederne i `endseq.dat`).
 - Ikke undersøgt: at spille de rigtige samples gennem "Ultimate Audio" fra REU'en.

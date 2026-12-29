@@ -92,6 +92,7 @@ run_step:
     jsr load_anim
     lda #1
     sta frame
+    sta ptr_odd             /* pc'ens jordpeger er nu noget andet (walk.s) */
     lda #4
     sta v2e
     lda #0
@@ -120,9 +121,6 @@ run_wall:
 1:  lda abilities
     and #8
     beq 2f
-    ldx tick_index
-    lda py
-    sta climb_y,x
     lda #0x12
     bne run_enter
 2:  lda turned

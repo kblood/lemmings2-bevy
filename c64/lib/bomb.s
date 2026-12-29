@@ -7,7 +7,7 @@
 .section ".ovl.init", "a", @progbits
     .word bomb_init
 
-.section ".text.bomb", "ax", @progbits
+.section ".text.g.skud.bomb", "ax", @progbits
 bomb_init:
     lda #<run_bomb
     sta shot_run+4

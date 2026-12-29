@@ -15,9 +15,9 @@
  *   free_shot      A = en fri post, C=1: ingen
  *   drop_shot      A = post: fri
  *   special_shot   C=1: der er et skud af art 5 undervejs
- *   hold_shot      A = post, X = art: holdt af figuren nr. tick_index
- * En holdt post, hvis ejer har forladt tilstanden, regnes for fri (pc'en
- * slipper den ved indgangen til en ny tilstand).
+ *   hold_shot      A = post, X = art: holdt
+ * Figuren, der holder en post, har maerket 8 i stat og postens nummer i v26;
+ * hook_leave slipper den, naar figuren faar en ny tilstand eller er vaek.
  */
 .include "layout.inc"
 .include "tribe.inc"
@@ -35,22 +35,21 @@
 /* ---------- data ---------- */
 .section ".data", "aw", @progbits
 .globl shots, sv, limits, shot_run, hook_ropes
-.balign 2
 hook_ropes: .word shot_rts
 /* art -> trin (arternes filer saetter deres) */
 shot_run: .word shot_rts, shot_rts, shot_rts, shot_rts, shot_rts, shot_rts
 shots:  .space 32*NSHOTS, 0
 sv:     .space SV_SIZE, 0
-owner:  .space NSHOTS, 0
 limits: .space 8, 0               /* venstre, top, hoejre, bund */
 .globl s_slot
 s_slot: .byte 0
 at: .byte 0
 n_plant: .byte 0
 plants: .space 5*NPLANT, 0        /* x, y, billede */
+p_digs: .space NPLANT, 0          /* stempler i koe foer den */
 
 /* ---------- ord i sv ---------- */
-.section ".text.shops", "ax", @progbits
+.section ".text.res.shops", "ax", @progbits
 .globl shot_rts
 shot_rts:
     rts
@@ -143,12 +142,46 @@ put_t:
     sta t_y+1
     rts
 
-.section ".text.shinit", "ax", @progbits
+/* pc leave: det holdte skud slippes; ellers sigtet (lib/aim). Bevarer Y. */
+.weak leave_aim
+.section ".text.res.shleave", "ax", @progbits
+.globl leave_shot
+leave_shot:
+    lda stat
+    and #8
+    beq 1f
+    eor stat
+    sta stat
+    lda v26
+    jmp drop_shot
+1:  lda #>leave_aim
+    beq 2f
+    jmp leave_aim
+2:  rts
+
+.section ".text.res.shops", "ax", @progbits
+/* Hvert trin: intet at goere, hvis alle poster er fri og intet skal tegnes
+ * (rebene slippes, foer deres post er tom). */
+shot_tick:
+    lda n_plant
+    .irp k, 0, 32, 64, 96, 128, 160
+    ora shots+S_MOV+\k
+    ora shots+S_SHOWN+\k
+    .endr
+    beq 1f
+    jmp shots_go
+1:  rts
+
+.section ".text.g.skud.shinit", "ax", @progbits
 shot_init:
     lda #<shots
     sta fx_shots
     lda #>shots
     sta fx_shots+1
+    lda #<leave_shot
+    sta hook_leave
+    lda #>leave_shot
+    sta hook_leave+1
     lda #<limits
     sta reu_c64
     lda #>limits
@@ -168,7 +201,7 @@ shot_init:
     jmp reu_transfer
 
 /* ---------- posterne ---------- */
-.section ".text.shslot", "ax", @progbits
+.section ".text.g.skud.shslot", "ax", @progbits
 /* A = post -> X = dens plads i shots */
 slot_x:
     asl
@@ -220,9 +253,6 @@ hold_shot:
     lda kind
     sta shots+30,x
     pla
-    tax
-    lda tick_index
-    sta owner,x
     rts
 
 .globl free_shot
@@ -233,41 +263,14 @@ free_shot:
     jsr slot_x
     lda shots+26,x
     beq found
-    cmp #1
-    bne 3f
-    ldy at              /* holdt: er ejeren der endnu? */
-    lda owner,y
-    cmp tick_index
-    beq found
-    jsr owner_holds
-    bcs found
-3:  inc at
+    inc at
     lda at
     cmp #NSHOTS
     bne 1b
-    sec
-    rts
+    rts                 /* C = 1 */
 found:
     lda at
     clc
-    rts
-/* A = ejeren; C=1, naar den ikke laengere holder noget */
-owner_holds:
-    jsr record_at
-    ldy #13
-    jsr record
-    bne 2f
-    ldy #6
-    jsr record
-    cmp #0x10
-    beq 1f
-    cmp #0x1b
-    beq 1f
-    cmp #0x25
-    beq 1f
-2:  sec
-    rts
-1:  clc
     rts
 
 /* A = figurens nummer: record laeser derefter dens post */
@@ -327,7 +330,7 @@ quadrant: .byte 0, 8, 0x18, 0x10   /* (x<0) + 2*(y<0) */
 .globl t_tab, ang
 t_tab: .word 0
 
-.section ".text.shang", "ax", @progbits
+.section ".text.g.skud.shang", "ax", @progbits
 /* A/X = en fart (lav/hoej): A = 0-8, C=1: negativ */
 quant:
     stx q_neg
@@ -473,7 +476,7 @@ around:
 .globl seg
 seg: .byte 0
 
-.section ".text.shthrow", "ax", @progbits
+.section ".text.g.skud.shthrow", "ax", @progbits
 /* farten (TH_VX, TH_VY) = (A, X), fortegnsbytes */
 .globl throw_speed
 throw_speed:
@@ -561,7 +564,7 @@ throw_tip:
 keep_x: .byte 0
 
 /* ---------- flugten ---------- */
-.section ".text.shfall", "ax", @progbits
+.section ".text.g.skud.shfall", "ax", @progbits
 /* posten falder et trin; seg = bremsens taeller (pc fall_shot) */
 .globl fall_shot
 fall_shot:
@@ -649,7 +652,7 @@ shift3_t0:
 2:  lda sv+T0
     rts
 
-.section ".text.shbounds", "ax", @progbits
+.section ".text.g.skud.shbounds", "ax", @progbits
 .globl check_bounds
 check_bounds:
     ldx #4              /* hoejre + 8 <= x */
@@ -700,7 +703,7 @@ limit:
     ldx #T0
     jmp adds
 
-.section ".text.shrun", "ax", @progbits
+.section ".text.g.skud.shrun", "ax", @progbits
 /* C=1: stadig undervejs og paa banen (pc alive) */
 .globl alive
 alive:
@@ -754,17 +757,28 @@ fly_turn:
 1:  rts
 
 /* ---------- trinnet ---------- */
-.section ".text.shtick", "ax", @progbits
-shot_tick:
+.section ".text.g.skud.shtick", "ax", @progbits
+.weak s_how
+shots_go:
     lda #0
     sta tick_at
 1:  lda tick_at
-    jsr load_shot
-    lda sv+S_MOV
+    jsr slot_x
+    lda shots+S_MOV,x
     bne 2f
-    sta sv+S_SHOWN
-    beq 4f
+    sta shots+S_SHOWN,x
+    beq next_slot
 2:  sta fx_live         /* fx.c skal tegne */
+    lda tick_at
+    jsr load_shot
+    ldx #>s_how             /* superlemmens stadie er dens posts bevaegelse */
+    beq 5f
+    ldx sv+S_TYPE
+    cpx #5
+    bne 5f
+    lda s_how
+    sta sv+S_MOV
+5:
     lda sv+S_SHOWN
     cmp #5
     beq 3f
@@ -782,6 +796,7 @@ shot_tick:
     sta call_at+1
     jsr call_it
 4:  jsr store_shot
+next_slot:
     inc tick_at
     lda tick_at
     cmp #NSHOTS
@@ -797,7 +812,7 @@ call_it:
 call_at: .word 0
 
 /* ---------- det, der saetter sig i jorden ---------- */
-.section ".text.shplant", "ax", @progbits
+.section ".text.g.skud.shplant", "ax", @progbits
 /* A = billede: tegnes ved (LFX, LFY), naar trinnets stempler skylles
  * (pc plant: queue(.., DRAW)) */
 .globl plant
@@ -806,6 +821,8 @@ plant:
     cpx #NPLANT
     bcs 9f
     sta p_img
+    lda dig_count
+    sta p_digs,x
     inc n_plant
     lda n_plant
     asl
@@ -831,6 +848,9 @@ flush_plants:
     bne 1f
     rts
 1:  jsr flush_digs
+    lda dig_last
+    sta p_last
+    jsr steel_scan          /* common/redraw */
     lda #0
     sta p_at
 2:  lda p_at
@@ -849,6 +869,7 @@ flush_plants:
     sta p_y+1
     lda plants+4,x
     jsr draw_frame
+    jsr again
     inc p_at
     lda p_at
     cmp n_plant
@@ -856,6 +877,16 @@ flush_plants:
     lda #0
     sta n_plant
     rts
+
+/* Stemplerne, der kom i koe efter det satte (rebkasterens udpakkede), skal ogsaa
+ * ligge oven paa det: de er de sidste i ringen (terrain.s) og skrives igen. */
+again:
+    ldx p_at
+    sec
+    lda p_last
+    sbc p_digs,x
+    sta dig_count
+    jmp flush_digs
 
 /* A = billede, i (p_x, p_y) */
 draw_frame:
@@ -872,90 +903,20 @@ draw_frame:
     sta reu_addr
     lda #(REU_SHOTFRAMES >> 16)
     sta reu_addr+2
-    lda #<frame_buf
-    sta reu_c64
-    lda #>frame_buf
-    sta reu_c64+1
-    lda #36
-    sta reu_len
-    lda #0
-    sta reu_len+1
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
-    lda frame_buf+2
-    bne 8f
-    rts
-8:  sta f_rows
-    /* hjoernet: + (dx, dy) */
-    ldx #0
-    lda frame_buf
-    bpl 1f
-    dex
-1:  clc
-    adc p_x
-    sta p_x
-    txa
-    adc p_x+1
-    sta p_x+1
-    ldx #0
-    lda frame_buf+1
-    bpl 2f
-    dex
-2:  clc
-    adc p_y
-    sta p_y
-    txa
-    adc p_y+1
-    sta p_y+1
-    lda #4
-    sta f_at
-3:  ldx f_at
-    lda frame_buf,x
-    sta f_bits
-    lda frame_buf+1,x
-    sta f_bits+1
     lda p_x
-    sta f_x
-    lda p_x+1
-    sta f_x+1
-    lda #16
-    sta f_left
-4:  asl f_bits
-    rol f_bits+1
-    bcc 5f
-    lda f_x
     sta t_x
-    lda f_x+1
+    lda p_x+1
     sta t_x+1
     lda p_y
     sta t_y
     lda p_y+1
     sta t_y+1
-    jsr pour_pixel
-5:  inc f_x
-    bne 6f
-    inc f_x+1
-6:  dec f_left
-    bne 4b
-    inc p_y
-    bne 7f
-    inc p_y+1
-7:  inc f_at
-    inc f_at
-    dec f_rows
-    bne 3b
-9:  rts
+    jmp stamp_frame
 
 .section ".data.shplant", "aw", @progbits
 p_img: .byte 0
 p_at: .byte 0
+p_last: .byte 0
 p_x: .word 0
 p_y: .word 0
-f_rows: .byte 0
-f_at: .byte 0
-f_left: .byte 0
-f_bits: .word 0
-f_x: .word 0
 tick_at: .byte 0
-frame_buf: .space 36, 0

@@ -261,6 +261,7 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 |---|---|
 | `0x000000` | banen (se nedenfor) |
 | `0x080000` | titelmelodien (`music.bin`) |
+| `0x098000` | lydeffekterne (64 × 512 byte, også i `music.bin`) |
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
 | `0x0C0000` | øvebanernes figurbilleder (`oeve.bin`) |

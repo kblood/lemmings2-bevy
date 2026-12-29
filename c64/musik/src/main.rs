@@ -2,8 +2,11 @@
 //!   cargo run --release -- [tune] [ud-mappe] [sekunder]    en melodi som original.wav, sid.wav og tune.sid
 //!   cargo run --release -- reu [../build/music.bin]        det, spillet bruger (music.bin og tunes.bin)
 //!   cargo run --release -- proev [mappe]                   sammenlign filerne med modulerne (MUSIK.md)
+//!   cargo run --release -- maal | effekter | optaget | lyd maalinger, og effekterne alene (MUSIK.md)
 //! Kraever L2_DATA.
+mod effekter;
 mod instr;
+mod maal;
 mod proev;
 use instr::{Instrument, power};
 use l2_data::{STYLES, mmd::{Module, Player}, source::{Source, find_folder}};
@@ -265,12 +268,16 @@ fn tune(src: &impl Source, name: &str, slot: &mut [u8]) {
 const SLOTS: [(usize, usize); 3] = [(0, 0x2E000), (0x2E000, 0x29000), (0x57000, 0x29000)];
 const BANK: usize = 0x80000;
 
-/// To filer: `music.bin` (REU $80000, 256 KB) med titlen og på +$20000
-/// slutmelodien, og `tunes.bin` med stammernes tolv.
+/// Lydeffekterne i `music.bin`: 64 pladser a 512 byte (`effekter.rs`).
+const FX: usize = 0x18000;
+
+/// To filer: `music.bin` (REU $80000, 256 KB) med titlen, effekterne på `FX` og på
+/// +$20000 slutmelodien, og `tunes.bin` med stammernes tolv.
 fn reu(src: &(impl Source + Sync), out: &str) {
     let mut area = vec![0u8; 0x40000];
     let mut tunes = vec![0u8; STYLES.len() / 3 * BANK];
     let mut work: Vec<(String, &mut [u8])> = ["Maintune", "endtune"].iter().map(|n| n.to_string()).zip(area.chunks_mut(0x20000)).collect();
+    work[0].1 = &mut std::mem::take(&mut work[0].1)[..FX];
     let names: Vec<String> = STYLES.iter().map(|s| format!("{s}/tune")).collect();
     for (names, bank) in names.chunks(3).zip(tunes.chunks_mut(BANK)) {
         let mut bank = bank;
@@ -280,7 +287,6 @@ fn reu(src: &(impl Source + Sync), out: &str) {
             work.push((name.clone(), slot));
         }
     }
-    // fire ad gangen
     let work = std::sync::Mutex::new(work);
     std::thread::scope(|s| for _ in 0..4 {
         s.spawn(|| loop {
@@ -289,6 +295,9 @@ fn reu(src: &(impl Source + Sync), out: &str) {
         });
     });
     drop(work);
+    // lydeffekterne ligger mellem titlen og slutmelodien (irq.s: snd_pump)
+    let fx = effekter::area(src);
+    area[FX..FX + fx.len()].copy_from_slice(&fx);
     std::fs::write(out, area).unwrap();
     std::fs::write(std::path::Path::new(out).with_file_name("tunes.bin"), tunes).unwrap();
 }
@@ -297,6 +306,22 @@ fn main() {
     let src = find_folder().expect("L2_DATA");
     let mut args = std::env::args().skip(1);
     let name = args.next().unwrap_or("classic/tune".into());
+    if name == "effekter" {
+        return effekter::report(&src, args.next().as_deref());
+    }
+    if name == "optaget" {
+        return effekter::recorded(&src, args.collect());
+    }
+    if name == "lyd" {
+        // kun effekterne forfra i en music.bin, der findes
+        let path = args.next().unwrap_or("../build/music.bin".into());
+        let (mut area, fx) = (std::fs::read(&path).expect("music.bin"), effekter::area(&src));
+        area[FX..FX + fx.len()].copy_from_slice(&fx);
+        return std::fs::write(path, area).unwrap();
+    }
+    if name == "maal" {
+        return maal::report(&src, args.collect());
+    }
     if name == "reu" {
         return reu(&src, &args.next().unwrap_or("../build/music.bin".into()));
     }

@@ -11,7 +11,7 @@ enum { SAY_NOTHING, SAY_PAUSE, SAY_NUKE, SAY_FAN, SAY_AGAIN };
 /* c64-gfx.rs' hoved til banens spilskaerm */
 struct view_head {
     char magic[4];
-    uint8_t cols, rows, bg, brick, mc1, colour, mc2, spare;
+    uint8_t cols, rows, bg, brick, mc1, colour, mc2, pour;
     uint8_t skills[8], counts[8];
     uint8_t xmin, xmax, ymin, ymax;     /* scrollgraenser i celler */
 };

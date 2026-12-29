@@ -281,13 +281,13 @@ fn sprite(px: &[u8; 24 * 21]) -> [u8; 64] {
 }
 
 /// Laegger et lemmingbillede i vinduet; (ox, oy) er billedets hjoerne der.
-fn window(w: usize, img: &[u8], ox: i32, oy: i32) -> [u8; 24 * 21] {
+/// `high`: figurkoden for hver af pc'ens farver fra 4 og op.
+fn window(w: usize, img: &[u8], ox: i32, oy: i32, high: &[u8; 32]) -> [u8; 24 * 21] {
     let mut out = [0u8; 24 * 21];
     for (i, &v) in img.iter().enumerate() {
         let (x, y) = (ox + (i % w) as i32, oy + (i / w) as i32);
         if v != CLEAR && (0..24).contains(&x) && (0..21).contains(&y) {
-            // Som pc'en: to planer, medmindre pixlen kun findes i de oevrige.
-            out[(y * 24 + x) as usize] = if v & 3 != 0 { v & 3 } else { 2 };
+            out[(y * 24 + x) as usize] = if v < 4 { v } else { high[v as usize & 31] };
         }
     }
     out
@@ -325,6 +325,18 @@ fn main() {
         for _ in 0..40 {
             s.pass(&Input::default());
         }
+        // Kun det, der er i udsnittet, tegnes: se forbi hver af de andre luger.
+        let at_start = s.scroll;
+        for e in 1..4 {
+            let [x, y] = [0, 2].map(|k| s.m.w(l2_sim::mem::ENTRANCES + e * 8 + k));
+            if x != 0 || y != 0 {
+                let within = |v: i16, lo: i16, hi: i16| v.min(hi).max(lo) & !15;
+                let (lo, hi) = (s.level.min_scroll, s.level.max_scroll);
+                s.scroll = (within(x - 176, lo.0, hi.0), within(y - 96, lo.1, hi.1));
+                s.pass(&Input::default());
+            }
+        }
+        s.scroll = at_start;
         s.counts = Default::default();
         let (w, h) = (s.cols * 16, s.rows * 8);
         let mut img = vec![0u8; w * h];
@@ -389,13 +401,15 @@ fn main() {
             }
             mc = convert(&px, w, h, Some(bg), Some(lemming.map(usize::from))).0;
         }
-        // Byggebrikkerne: pc'ens farve 7.
-        let brick = match &look {
-            Some(l) => l.colour(colours[7]),
-            None => near(rgb(colours[7])) as u8,
-        };
-        // De skal kunne ses, ogsaa hvor man bygger ud i det tomme.
-        let brick = if brick == bg as u8 || look.is_some() && brick == 11 { 15 } else { brick };
+        // Byggebrikkerne: pc'ens farve 7, og det, der haeldes ud: farve 4.
+        let [brick, pour] = [7, 4].map(|v| {
+            let c = match &look {
+                Some(l) => l.colour(colours[v]),
+                None => near(rgb(colours[v])) as u8,
+            };
+            // De skal kunne ses, ogsaa hvor man bygger ud i det tomme.
+            if c == bg as u8 || look.is_some() && c == 11 { 15 } else { c }
+        });
         assert!(mc.bitmap.len() <= SCREEN - BITMAP);
         let look_rgb = match &look {
             Some(l) => colours.map(|c| C64[l.colour(c) as usize].map(f32::from)),
@@ -436,7 +450,7 @@ fn main() {
         reu[HEADER..HEADER + 4].copy_from_slice(b"L2GF");
         reu[HEADER + 4..HEADER + 12].copy_from_slice(&[
             (s.cols * 2) as u8, s.rows as u8, bg as u8, brick,
-            lemming[0], lemming[1], lemming[2], 0,
+            lemming[0], lemming[1], lemming[2], pour,
         ]);
         for i in 0..8 {
             reu[HEADER + 12 + i] = skills[i] as u8;
@@ -451,7 +465,7 @@ fn main() {
 
         // Objekternes billeder ligger oeverst i lemmingernes omraade.
         reu[anim::HEAD..anim::HEAD + 10].copy_from_slice(&anims.head);
-        // Lemmingerne: et vindue paa 24x21 med hjoernet i (x-12, y-18).
+        // Lemmingerne: et vindue paa 24x21.
         reu[ANIM_TABLE..SPRITES_END].fill(0);
         if practice {
             icons(&art, &canvases, bg, true, &mut reu);
@@ -461,6 +475,14 @@ fn main() {
         let base = if practice { (PRACTICE_SPRITES - SPRITES) / 64 } else { 0 };
         let sprites_end = if practice { SPRITES + bank.len() } else { anims.at };
         reu[anims.at..anims.at + anims.data.len()].copy_from_slice(&anims.data);
+        // Evner med tre planer: kappe, svaerd, tromme osv. i den figurfarve, der ligner mest.
+        let high: [u8; 32] = std::array::from_fn(|v| {
+            let p = lab(rgb(colours[v & 15]));
+            1 + (0..3).min_by(|&a, &b| {
+                let d = |k: usize| dist(p, lab(C64[lemming[k] as usize].map(f32::from)));
+                d(a).total_cmp(&d(b))
+            }).unwrap() as u8
+        });
         let mut next = 0;
         let mut put = |reu: &mut [u8], state: usize, frames: Vec<[u8; 64]>, left: usize| {
             let at = ANIM_TABLE + state * 4;
@@ -479,7 +501,7 @@ fn main() {
             }
         };
         let walk = art.walker.iter().enumerate()
-            .map(|(i, f)| sprite(&window(f.w, &f.px, 10 - (i & 15) as i32, 8)))
+            .map(|(i, f)| sprite(&window(f.w, &f.px, 10 - (i & 15) as i32, 8, &high)))
             .collect();
         let walk: Vec<[u8; 64]> = walk;
         let mut next_frames = walk.len() * 64;
@@ -487,10 +509,11 @@ fn main() {
         // Tilstandene og deres haandtag staar i tabellen over animationer.
         let mut seen = [false; STATES];
         seen[0] = true;
-        // C64-kernens egne tilstande foerst; resten til der ikke er mere plads.
+        // Kernens hyppigste foerst, saa de tilstande, banens kode kan saette, og til
+        // sidst resten, til der ikke er mere plads.
         const FIRST: [u32; 17] = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x33, 0x40, 0x5d, 0x6b, 0x7b, 0x7d, 1, 3, 4];
         // Saa de tilstande, banens kode har (evnerne og det faelles), og til sidst resten.
-        let own_states = own_states(&ids);
+        let own_states = own_states(&s, &ids);
         let entry = |state: usize| (1..STATES as u32).find(|i| s.m.w(0xb54c + i * 20 + 14) as u16 as usize == state);
         let order: Vec<u32> = FIRST.into_iter().chain(own_states.iter().copied().filter_map(entry)).chain(1..STATES as u32).collect();
         for i in order {
@@ -501,8 +524,24 @@ fn main() {
                 continue;
             }
             let Some(anim) = art.lemmings.get(state) else { continue };
-            let frames: Vec<_> = anim.frames.iter()
-                .map(|f| sprite(&window(f.w, &f.px, hx + 12, hy + 18)))
+            // Classic har tilstandens faste hotspot; stammerne figurens eget (view.c),
+            // og saa ligger billedet samme sted i vinduet hver gang.
+            let (ox, oy) = if s.a.index == 0 { (hx + 12, hy + 18) } else { (4, 2) };
+            // Kun udpakningen er vendt (enter.rs, l.left / 4).
+            let left = match state { 5 => 0x40 / 4, 0x2d => 0x24 / 4, _ => anim.left };
+            // 0x7b skifter hotspot efter retningen (enter.rs), men kernen har een pr.
+            // tilstand: den faar venstres, og de hoejrevendte billeder flyttes et punkt.
+            let shrug = state == 0x7b && s.a.index != 0;
+            // Disse har en tredje plan, som pc'en ikke viser (`rich` i enter.rs).
+            let two = matches!(state, 0x17 | 0x24 | 0x2e | 0x7f | 0x80);
+            let flat = |px: &[u8]| -> Vec<u8> {
+                px.iter().map(|&v| if two && v & 3 == 0 { CLEAR } else if two && v != CLEAR { v & 3 } else { v }).collect()
+            };
+            if shrug {
+                reu[0x7a600 + i as usize * 20 + 2..][..2].copy_from_slice(&(-8i16).to_le_bytes());
+            }
+            let frames: Vec<_> = anim.frames.iter().enumerate()
+                .map(|(k, f)| sprite(&window(f.w, &flat(&f.px), ox - (shrug && k < left as usize) as i32, oy, &high)))
                 .collect();
             if frames.len() * 64 > sprites_end - SPRITES - next_frames {
                 // de andre kommer banens kode ikke i
@@ -512,7 +551,11 @@ fn main() {
                 continue;
             }
             next_frames += frames.len() * 64;
-            put(&mut reu, state, frames, anim.left);
+            put(&mut reu, state, frames, left);
+        }
+        // Skien og kuglen i luften viser de samme billeder (level_view.rs lemming).
+        for (air, ground) in [(0x87, 0x1e), (0x88, 0x0d)] {
+            reu.copy_within(ANIM_TABLE + ground * 4..ANIM_TABLE + ground * 4 + 4, ANIM_TABLE + air * 4);
         }
         let tiles = c64fx::write(&prog, &s, &ids, &look_rgb, lemming, bg as u8, C64.all(), |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
         if practice {
@@ -609,9 +652,12 @@ fn write_png(path: &str, rgb: &[u8]) {
     enc.write_header().unwrap().write_image_data(rgb).unwrap();
 }
 
-/// Tilstandene, som banens kode paa C64 har en rutine til: `.byte 0xNN` med
-/// `.word` efter i kernen, `common/` og evnernes filer (med deres `needs:`).
-fn own_states(skills: &[u8]) -> Vec<usize> {
+/// Tilstandene, som banens kode paa C64 kan saette en figur i: `.byte 0xNN` med
+/// `.word` efter og `lda #0xNN` foer `load_anim` eller `enter...` i kernen,
+/// `common/` (efter `kun:`) og evnernes filer (med deres `needs:`), stammens
+/// egne danse og udgang, og dem, objekterne selv naevner (link-art 7 og 8).
+fn own_states(s: &Sim, skills: &[u8]) -> Vec<usize> {
+    use l2_sim::mem::LINKS;
     let c64 = std::path::Path::new("c64");
     let names = |dir: &str| -> Vec<String> {
         let mut all: Vec<String> = std::fs::read_dir(c64.join(dir)).unwrap()
@@ -620,15 +666,34 @@ fn own_states(skills: &[u8]) -> Vec<usize> {
         all.sort();
         all
     };
-    let mut files: Vec<String> = vec!["asm/tribe".into()];
+    let links: Vec<(u32, i16)> = (0..64).map(|i| (s.m.l(LINKS + i * 6), s.m.w(LINKS + i * 6 + 4))).filter(|l| l.0 != 0).collect();
+    let mut states: Vec<usize> = vec![0x50 + s.a.index];
+    if skills.contains(&6) {
+        states.extend([0x43 + s.a.index - 1, 0x60 + s.a.index - 1]);
+    }
+    for &(r, kind) in &links {
+        match kind {
+            7 => states.push(s.m.w(r + 14) as u16 as usize),
+            8 => states.push(s.m.w(r + 10) as u16 as usize),
+            _ => {}
+        }
+    }
+    let mut files = names("asm");
     for id in skills {
         files.extend(names("skills").into_iter().filter(|n| n.starts_with(&format!("skills/{id:02x}-"))));
     }
-    files.extend(names("common"));
-    let mut states = Vec::new();
+    if s.a.index != 0 {
+        files.extend(names("common"));
+    }
     let mut at = 0;
     while at < files.len() {
         let text = std::fs::read_to_string(c64.join(format!("{}.s", files[at]))).unwrap();
+        at += 1;
+        // "kun: 1,2,6": kun med et objektlink af den art (ovl.py)
+        let only = text.lines().find_map(|l| l.strip_prefix("/* kun: ")?.strip_suffix(" */"));
+        if only.is_some_and(|o| !o.split(',').any(|k| links.iter().any(|l| k.trim().parse() == Ok(l.1)))) {
+            continue;
+        }
         for line in text.lines() {
             if let Some(list) = line.strip_prefix("/* needs: ").and_then(|l| l.strip_suffix(" */")) {
                 for n in list.split([' ', ',']).filter(|n| !n.is_empty()) {
@@ -638,15 +703,28 @@ fn own_states(skills: &[u8]) -> Vec<usize> {
                 }
             }
         }
-        let code: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-        for pair in code.windows(2) {
-            if let Some(n) = pair[0].strip_prefix(".byte 0x").and_then(|n| usize::from_str_radix(n, 16).ok()) {
-                if pair[1].starts_with(".word") && !states.contains(&n) {
-                    states.push(n);
-                }
+        let code: Vec<&str> = text.lines().map(|l| l.split("/*").next().unwrap().trim()).filter(|l| !l.is_empty()).collect();
+        for (i, line) in code.iter().enumerate() {
+            let next = &code[i + 1..(i + 3).min(code.len())];
+            let line = line.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(':').trim();
+            let hex = |p| line.strip_prefix(p).and_then(|n: &str| usize::from_str_radix(n, 16).ok());
+            let n = match (hex(".byte 0x"), hex("lda #0x")) {
+                (Some(n), _) if next.first().is_some_and(|l| l.starts_with(".word")) => n,
+                (_, Some(n)) if next.iter().any(|l| l.contains("load_anim") || l.contains(" enter")) => n,
+                _ => continue,
+            };
+            // de andre stammers danse og udgange
+            if n < STATES && !matches!(n, 0x43..=0x4d | 0x50..=0x5b | 0x60..=0x6a) {
+                states.push(n);
             }
         }
-        at += 1;
+    }
+    states.sort();
+    states.dedup();
+    for (air, ground) in [(0x87, 0x1e), (0x88, 0x0d)] {
+        if states.contains(&air) && !states.contains(&ground) {
+            states.push(ground);
+        }
     }
     states
 }

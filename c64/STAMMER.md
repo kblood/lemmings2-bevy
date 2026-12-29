@@ -13,20 +13,22 @@ trin for trin, og samme faste jord.
   skærmen", men kun bane 1, 6 og 7 er kørt om siden).
 - `test/stammer.sh` (110 baner, 800 trin, alle evner på skift): 110/110 både
   uden og med `PARITET_MUS=1`.
+- Ingen kendte regelafvigelser fra pc'en. `test/regler.sh` kører tilfældige
+  forløb, hvor de sjældne regler kommer i brug (se "Paritet").
 
 ## Mangler i spillet
 
-- Effekterne tegnes (se "Effekter"), men ikke alle er set på skærmen, og
+- Effekterne er set på skærmen i VICE (se "Effekter"), men
   intet er prøvet på rigtig maskine.
-- Evnenavne afkortes til 10 tegn ("FLAME THRO").
-- Ved 1 MHz sakker tunge baner bagud (se "Kodestykker").
+- Ved 1 MHz sakker de tungeste baner stadig bagud (se "Hastighed").
+- Uden Command Interface (VICE) har menuen kun Classic-banerne og den valgte.
 - Ikke prøvet på rigtig maskine efter dette.
 
 ## Effekter
 
 Alt det, der tegnes ved siden af figurerne og jorden, ligger i `fx.c`: skud
-(spyd, pil, bold, bombe, snurretop, rebets krog), eksplosioner og Classic-stumper,
-lunten, flamme, stråle, reb, stang, skiens kurve, ballon og dens knald,
+(spyd, pil, bold, bombe, snurretop, rebets krog), også bolden og snurretoppen i
+kasterens hånd, eksplosioner og Classic-stumper, lunten, kanonens lunte, flamme, stråle, reb, stang, skiens kurve, ballon og dens knald,
 faldskærm, raketrygsækkens røg, kølle, plask og dråber (lim, sand, sne m.m.).
 
 **Sådan virker det.** `view_render` kalder `fx_draw` (i `swap.S`) efter jorden og
@@ -50,13 +52,16 @@ adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
 1. *Udledt af en figurs tilstand* (det normale). Tilføj en `case` i `lemmings()`
    i `fx.c` (tilstand `l[6]`, billede `l[8]`, retning `way`; `record(i)` henter
    figurens xrec til `xr`), sæt `gx`, `gy` og kald `draw(NR, billede, dx, dy)`
-   eller `dot(x, y)`. Sæt også tilstandens bit i `special[]` i `view.c`
-   (byte `tilstand >> 3`, bit `tilstand & 7`), ellers bliver `fx.c` ikke hentet.
+   eller `dot(x, y)`. Sæt også tilstandens bit i `special[]` i `view.c`,
+   `effects()` (byte `tilstand >> 3`, bit `tilstand & 7`), ellers bliver `fx.c` ikke hentet.
    `case` i `switch` kører kun på stammebaner (`if (!tribe) continue` før den).
 2. *Et nyt billede*. Tilføj animationens nummer i fællesbanken sidst i `IMAGES`
    i `common/c64fx.rs`, evnen i `wanted()`, og samme plads i `enum` i `fx.c`
-   (der er plads til 16; 15 er brugt). Står det i `HOT`, får det egne
+   (alle 16 pladser er brugt; en 17. kræver større `images` og plads fra `$76880`). Står det i `HOT`, får det egne
    skærmfarver i tomme celler. Kør `c64-gfx` og `build.sh` igen.
+   En ny tilstand skal med, også hvis den kun er *på vej* til at sende noget af
+   sted: `effects()` ser på figurerne, før effekterne tegnes, og derfor kommer
+   effekten med i samme trin som på pc'en.
 3. *En hændelse*, der ikke kan ses af tilstanden. Læg et nummer til `enum` i
    `fx.h`, sæt `t_x`, `t_y` og kald `fx_add` (A = nummeret; bruger A og X; højst
    4 mellem to billeder) fra overlayet, og tag imod det i `events()`. Skal det
@@ -64,24 +69,33 @@ adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
 
 Et skud eller en kilde, der lever videre, sætter `fx_live`.
 
-**Pris** (målt på byggene 29/12, cyklustallene er beregnet, ikke målt):
+En overførsel på 0 byte er 64 KB for REU'en: spring over, når et antal er 0 (et
+reb uden punkter væltede spillet, da `fx.c` blev hentet et trin tidligere).
+
+**Pris** (byggene 29/12; cyklustallene er beregnet, ikke målt):
 
 | Hvad | Pris |
 |---|---|
-| fast i program og kerne (med 40 byte bss) | 495 byte |
-| `fx.c` i REU-vinduet | 6257 byte; 3983 byte fri |
-| `.fxstate` | 162 byte |
-| intet at tegne | kun testene i `view.c` |
-| et billede med effekter | ca. 12.700 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
+| fast i program og kerne | mindre end før: tabellerne og sigtekornet laves nu i vinduet |
+| `fx.c` i vinduet, med alt | 8056 byte; 763 byte fri op til `bob_draw` |
+| `.fxstate` | 161 byte |
+| intet at tegne | testene i `effects()`: et opslag pr. figur |
+| et billede med effekter | ca. 17.000 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
 | et felt (24x21) | 64 byte DMA og ét `bob_draw`; med egne farver også et kald af `paint` pr. punkt |
 | en prik | en adresseberegning og en skrivning |
 
-En ny effekt udledt af en tilstand koster skønsmæssigt 40-150 byte i REU-vinduet og
-intet fast.
+**Set på skærmen** (`c64/test/billede.py`): alle effekter, alle 51 evners figurer og
+objekterne, også de flyttelige, er sammenlignet med pc'ens billede af det samme trin.
+Prøven spiller banen ens to steder, henter C64'ens skærm ud af REU'en og måler for hver
+figur og effekt, hvor meget af pc'ens form C64'en dækker, og hvad den tegner udenfor:
 
-**Ikke set på skærmen:** rebet (punkterne kom aldrig i REU'en i de scriptede
-afprøvninger; pariteten for rebkasteren holder), faldskærm, røg, kølle,
-ballonens knald, snurretop og morter.
+    python3 c64/test/billede.py 11 56 --mus                 # trin 60-459
+    python3 c64/test/billede.py 79 --skills 28 --trin 60-459@12   # kameraet på lemming 12
+    python3 c64/test/billede.py 56/SCRIPT --ark "474@116,42"
+
+`maal.png` har de dårligste billeder side om side. `JORD KUN PAA C64` er jord i
+C64'ens billede, hvor pc'en intet har (hele felter, der løber, er et trin forud). Linjen `KUN PAA C64` er punkter, som
+pc'en ikke har; et enkelt trin i enden af et skud er forskellen på ét trin (se Objekter).
 
 ## Prøvet gennem styringen (VICE, 29/12)
 
@@ -99,8 +113,9 @@ kun til aflæsning, hvor intet andet er nævnt.
 
 Kendt fra prøven:
 
-- Efter laser, flammekaster, twister o.l. kan en omgang i hovedløkken tage 4-5 s
-  ved 1 MHz. Tryk kommer frem, men sent; to tryk på samme tast i én omgang tælles
+- Efter laser, flammekaster, twister o.l. kunne en omgang i hovedløkken tage 4-5 s
+  ved 1 MHz (før stemplerne og REU-kaldene blev hurtigere, se "Hastighed"; ikke
+  målt i spillet igen). Tryk kommer frem, men sent; to tryk på samme tast i én omgang tælles
   som ét, og et museklik rammer der, hvor markøren og figuren er, når det læses.
 
 ## Det fælles grundlag
@@ -130,17 +145,8 @@ Objektposterne og linkene læses og ændres i `0x40000` og `0x41000`.
 **Banebilleder og pakken skal laves forfra** (`c64-reu`, `c64-gfx`, `build.sh`,
 `pack.py`).
 
-Ikke flyttet:
-
-1. **Gynger** (link-art 14, `swing.rs`, `catch()`): fanger figurer i luften.
-   Banerne med dem melder F1 fra første trin.
-2. **Kontakter** (art 10, én bane) og **hælderen** (art 13, én bane): F1.
-3. **Kanoner, der flyttes med musen** (art 0, 1, 3, 4: `touch_object`), viftens
-   vind og alt andet, der følger musen. Kernen og paritetsprøven har musen (se
-   "Musen"), men ingen kode bruger den endnu.
-4. **Objektanimationens ændring af jorden** (`redraw`, kun i billedudsnittet).
-5. **Spillet selv:** `./build.sh script` åbner alle baner til `test/play.py`.
-   Ingen af stammernes evner er afprøvet i selve spillet.
+Alle linkarter, banerne har, er flyttet. Den eneste, der melder F1, er
+**hælderen** (art 13), og ingen af de 120 baner har den.
 
 ## Opbygning
 
@@ -245,9 +251,12 @@ Ordene er 16 bit; `hot_x`/`hot_y` er fortegnsbytes.
 | `surface`, `slide` (`common/ice.s`) | vandoverfladen; glid på is |
 | `queue_stamp` (A = maske, Y = billede) | grav med en af pc'ens masker i `t_x/t_y` |
 | `steel_table` (A/X = tabel, Y = antal) | pc `steel()`: A = 1 ved stål |
+| `stamp_frame` | tegn et billede i jorden (skuddenes pæle, planter) |
+| `xrec_need` | hent figurens `xrec`, hvis det ikke er sket (se "Hastighed") |
 | `steel_up` (A = k) | stål i (`t_x`, py − k)? |
 | `prog_fetch` (A/X = adresse, Y = antal) | programmets tabeller `$4000`–`$CFFF` til `prog_buf` (høj byte først) |
 | `kmouse_*`, `fan` | musen og viften (nedenfor) |
+| `snd` (A = pc'ens lydnummer) | lydeffekt i dette trin; bevarer X og Y. `snd_own` er evnens egen lyd ved tildeling ([MUSIK.md](MUSIK.md)) |
 | `cell_fetch`, `liquid` | cellen og væsken i `t_x/t_y` |
 
 Se kommentaren ved hver rutine for, hvad den ødelægger. Kræver en evne noget
@@ -261,7 +270,7 @@ Kernen har musen som pc'en (`game.rs` `take_input`, uden panelet):
 | Variabel (`tribe.s`) | Indhold | pc |
 |---|---|---|
 | `kmouse_x`, `kmouse_y` | musens sted i banens punkter, sat før `core_pass` | `mouse` |
-| `kmouse_keys` | 1 venstre knap holdes, 2 viften er valgt, sat før `core_pass` | `left`, `mode` |
+| `kmouse_keys` | 1 venstre knap holdes, 2 viften er valgt, 4 trykket ramte en figur, sat før `core_pass` | `left`, `mode` |
 | `kmouse_held`, `kmouse_click` | knappen; 1 i det trin, den går ned | `held`, `clicked` |
 | `kmouse_px`, `kmouse_py` | stedet i forrige trin (cellen til `touch_object`) | `pointed` |
 | `fan` | viftens styrke 0–8, gælder fra næste trin | `fan` |
@@ -270,8 +279,10 @@ Trinnene ser stedet og knappen fra samme trin. Holdes knappen på banen (og
 viften ikke er valgt), kaldes rutinerne i `.ovl.input` efter trin og tildeling;
 `kmouse_click` skiller klik fra hold. Et klik giver ikke en figur en evne; det
 gør spillet med `core_give`. Flere filer kan stå på listen: hver ser selv, om
-klikket er dens. `fan_force` (pc'ens tabel `$1c264`) og vindtabellerne er
-ikke i banebilledet endnu.
+klikket er dens. Gynger og kanoner spørger `click_link` (`lib/click.s`), som
+ikke ser et nyt tryk, når nogen sigter, sigtet er låst, eller tast 4 er sat;
+holdes knappen, virker det i næste trin (pc'ens `click`). Classic har også
+musen, viften og billedets sted: jorden animeres kun i billedet.
 
 ## Paritet
 
@@ -282,8 +293,17 @@ python3 c64/test/paritet.py circus:4 --skills 08,0f     # kun disse
 python3 c64/test/paritet.py 34 35 36 --passes 2000      # flere baner på én gang
 python3 c64/test/paritet.py circus:4 --script fil       # linjer: trin evne [lemming]
 python3 c64/test/paritet.py circus:4 --mus              # en mus, der selv flytter sig
+python3 c64/test/paritet.py 20 69 --seed 3 --passes 2500  # tilfældige tildelinger og mus
 c64/test/stammer.sh                                     # alle 110 (SKILLS, PASSES)
+c64/test/regler.sh                                      # de sjældne regler (36 forløb)
 ```
+
+`--seed N` vælger evner, figurer, tider, mus, vifte og tryk tilfældigt; samme tal
+giver samme forløb. Musen går efter figurer og objekter, og billedet følger den.
+En tildeling kommer aldrig i samme trin som et nyt tryk (på pc'en giver trykket
+selv evnen væk). Afviger noget, sammenlignes jorden og objekterne også lige før
+det første trin, der afviger. `JOBS` er antallet af samtidige VICE (8), og
+prøveprg'en bygges kun, når kilderne er ændret.
 
 I et script styres musen med `trin mus x y [taster]` (banens punkter; 1 knap,
 2 vifte), og den bliver stående til næste linje:
@@ -299,12 +319,18 @@ panelet; tildelingerne i resten af filen, eller banens evner på skift, løber
 videre). Kernen har den i `core_state[CORE_NUKE]` (`core.h`, `nuke_one` i `core.s`):
 0, eller 1 + næste lemming, der skal have lunte. Spillet sætter den til 1 mellem to
 trin; så lukkes ingen flere ud, og banen slutter, når ingen er tilbage.
+**Hurtigt uden VICE:** `test/profil.py` tager samme argumenter, kører prøven i
+`test/emu.c` (en lille 6510 med REU; 13 baner a 2500 trin på under et minut) og
+skriver også cyklusser pr. trin. `PROFIL=25` viser de dyreste rutiner, `TRIN=300:310`
+eller `TRIN=max` kun de trin. Tallene er ca. 5 % lavere end VICE's, og emulatoren
+kender kun det, prøven bruger: slut af med `paritet.py`. `JOBS=4` begrænser, hvor
+mange der køres ad gangen.
 
 Meld de evner, du har flyttet, i `SKILLS`. Melder det første trin, der afviger,
 felterne for de lemminger, det gælder, de seneste tildelinger og hvad C64'en
 mangler (`core_missing`). Efter sidste trin sammenlignes den faste jord og de
-linkede objektposter også (hashen ser ingen af dem), og viftens styrke trin for
-trin. Filer: `c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis
+linkede objektposter også (hashen ser ingen af dem), og viftens styrke og lydene
+trin for trin (`LYDE=1` tæller dem). Filer: `c64/build/paritet/bane<N>/`. Sæt `CYCLES_PER_PASS` op, hvis
 programmet ikke når igennem. Kør ikke to `paritet.py`, `build.sh` eller `ovl.sh`
 samtidig i samme worktree (fælles byggemappe); giv den i stedet flere baner.
 
@@ -323,7 +349,7 @@ om uden grafik: kør `c64-gfx` og `build.sh` bagefter.
 kanonløb og katapulter. `view.c` kalder den (`call_view`, krogen `hook_view`),
 når udsnittet er hentet ind i den skjulte skærm og før figurerne. Den kommer med
 i alle stammebaners overlay, og **Classic har fået sit eget overlay** med kun
-den (1,3 KB). Mangler overlayet på en Classic-bane, står objekterne bare stille.
+den og `common/redraw.s` (3,2 KB). Mangler overlayet på en Classic-bane, står objekterne bare stille.
 
 `c64-gfx` (`examples/common/anim.rs`) regner alt ud på forhånd og lægger det
 øverst i lemmingbillederne på REU (hoved på `0x30c00`, højst ca. 15 KB):
@@ -347,9 +373,21 @@ Pris pr. tegnet billede, målt i VICE med en CIA-timer i startudsnittet:
 Classic bane 1 ca. 6.000 cyklusser, syv stammebaner 26.000–44.000 (et trin er
 ca. 78.800). Ved 1 MHz sakker de baner mere end før.
 
-Ikke med: lunteflammen over en ventende kanon (pc'ens bob `$14`). Vender en
-stillestående del tilbage til billede 0 oven på gravet jord, viser C64'en det
-gravede, hvor pc'en har tegnet feltet.
+Lyse farver i de flyttelige sprites får figurernes lyseste farve, og på sort
+baggrund bliver de mørke i kanoner og katapulter til huller, så formen kan ses.
+
+Et stempel, der sletter, fjerner kun de punkter i billedet, hvor der er fast jord
+(`erase_word`). Felter uden fast jord (`NOT_SOLID`: lugen, fælderne, kulisser) tegner
+pc'en igen, også når en objektdel er tilbage på billede 0, så dér må intet blive væk.
+Ingen bane har en felt-del, der kan graves i; kun teleporterne på bane 111 og 115
+(sprites) står i jord, der kan. Mens de kører, viser C64'en jorden omkring dem ugravet
+(billederne har den med); pc'en viser hullet.
+
+Kendt forskel: graves en bro væk foran en kulisse, viser pc'en kulissen igen, C64'en
+baggrundsfarven.
+
+Kendt forskel: pc'en viser ændringer i jorden og dens animerede felter ét trin
+senere end figurerne; C64'en viser dem i samme trin.
 
 ## RAM
 
@@ -371,25 +409,24 @@ overlayenes assertions skrives af `ovl.py`).
 | `$A000`–`$BF3F` | bitmap A; ved banestart **startstykket** (`$A000`–`$B8FF`) | bitmap A; startstykket ved programstart |
 | `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
 | `$C480`–`$CFFF` | overlay, del 2: 2944 byte | indlæseren, del 2 (med `uci.c`) |
-| `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
+| `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens og effekternes ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B; **beskeden** (`besked.c`), når noget er galt |
 
-Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker").
+Hver bane har ca. **11136 byte** til sit overlay; resten deles (se "Kodestykker").
 
 **Plads tilbage** (29/12; `llvm-size -A build/l2c64.prg.elf` viser den aktuelle brug):
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13585 | **4846**, heraf 256 til stak |
-| kernen, `$5000`–`$77FF` | `.kern` | 7828 | **2412** |
-| effekterne, samme sted | `.fxov` | 6257 | 3983 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 11798 | 2538 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 5079 | 1321 |
-| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 4033 + 2505 | 63 + 439 |
-| beskeden, `$E000`–`$EFFF` | `.msgov` | 2435 | 1661 |
+| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 14726 | **3705**, heraf 256 til stak |
+| kernen, `$5000`–`$77FF` | `.kern` | 8352 | **1888** |
+| effekterne, samme sted | `.fxov` | 6976 | 3264 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 10510 | 3826 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 4241 | 2159 |
+| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3346 + 2784 | 750 + 160 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
-| `$8880`–`$8BFF` | `.gap` | 886 | 10 |
-| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 3840 | 256 |
+| `$8880`–`$8BFF` | `.gap` | 890 | 6 |
+| `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 4096 | 0 |
 | `$BF40`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | ingen | 0 | 192 + 186 |
 
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
@@ -454,13 +491,12 @@ Regler:
 
 ### Kodestykker fra REU'en
 
-Alle evner er flyttet, og på 31 af de 110 baner kan banens kode ikke være i
-RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
-`ovl.py` lader dér hele filer deles om et vindue i overlayet:
+Alle evner er flyttet, og på 53 af de 110 stammebaner kan banens kode ikke være i
+RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har 11136).
+`ovl.py` lader dér stykker af koden deles om et vindue i overlayet:
 
-- Kun når banen ikke kan være der. Rækkefølgen står i `PAGE_FIRST` (kode, der
-  sjældent kører) og `PAGE_LAST` (tages nødigst); højst 8 stykker på `$28000` +
-  stykke · `$1000` i banens billede.
+- Kun når banen ikke kan være der. Højst 8 stykker på `$28000` + stykke · `$1000`
+  i banens billede.
 - Kald udefra går gennem en tre-linjers trampolin (`jsr seg_call`, stykke,
   adresse); `lib/seg.s` henter stykket med REU-DMA og kalder. A, X, Y og flagene
   går uændret begge veje. Det forrige stykke hentes kun tilbage, hvis kaldet kom,
@@ -469,6 +505,17 @@ RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
   andre filer læser, skal stå i `.data.navn`, ellers hentes de friske hver gang,
   eller de ligger der ikke. Kun absolutte adresser (ADDR16/LO/HI) omdirigeres;
   relative hop må ikke pege ind i en anden fil.
+- Et stykke er normalt en hel fil, men sektioner med navnet `.text.g.<gruppe>.*`
+  samles på tværs af filer (`skud`: skuddene, `sigt`: sigtning og reb), så kode, der
+  kalder hinanden tæt, hentes på én gang. `.text.res*` bliver altid i RAM: brug den
+  til de få linjer, der hvert trin ser, om der er noget at lave.
+- `ovl.py` vælger den kombination, der ventes at koste mindst DMA pr. trin;
+  `LOADS` er skønnet over, hvor tit hvert stykke hentes. Bliver en evne langsom,
+  så se på `seg_load` i profilen og ret tallet.
+- Brug ikke `.balign` i overlaykode: pakningen regner ikke med hullet. En vektor i
+  overlayet må derfor ikke læses med `jmp (vektor)`; ret operanden (`.byte 0x4c`).
+- Et kald til et andet stykke bruger REU'ens registre: sæt dem alle, efter kaldet
+  og ikke før.
 - `build/ovl/map` viser for hver bane, hvad der deles. `OVL_PAGE_ALL=1` tvinger
   så mange filer i vinduet, som der kan være (prisprøve).
 
@@ -486,29 +533,79 @@ stykke, sjældent i brug) 60600, bane 101 98100, bane 12 (3 stykker) 103900, ban
 
 ## Hastighed: hvor tiden går (29/12)
 
-Cyklustal fra `CYKLUS=1 paritet.py` er nu uden prøvens hash, som spillet ikke
-regner (ca. 11 % på en bane med 60 lemminger). Ældre tal i dette dokument er med
-hash og kan derfor ikke sammenlignes. Tallene er kun regelmotoren
-(`core_pass`), ikke tegningen.
+Kun regelmotoren (`core_pass`), ikke tegningen, og uden prøvens hash. Ét trin ved
+12,5 Hz er ca. 78.800 cyklusser. Samme kommando før og efter,
+`CYKLUS=1 python3 c64/test/paritet.py <baner> --passes 2500 --mus`, VICE, 1 MHz:
 
-Jordstemplerne (`terrain.s`) skrev før ét punkt ad gangen (10-12
-REU-overførsler pr. punkt) og skriver nu et 16-punkts ord ad gangen. VICE 1 MHz,
-`--mus`, snit (største) cyklusser pr. trin:
+| Bane | snit før | snit efter | største før | største efter |
+|---|---|---|---|---|
+| 1 (classic 1) | 31.000 | 23.000 | 249.000 | 109.000 |
+| 12 (beach 2) | 314.000 | 83.000 | 1.755.000 | 256.000 |
+| 13 (beach 3) | 139.000 | 48.000 | 1.172.000 | 280.000 |
+| 37 (circus 7) | 81.000 | 32.000 | 602.000 | 184.000 |
+| 46 (egyptian 6) | 198.000 | 83.000 | 1.127.000 | 230.000 |
+| 96 (shadow 6) | 204.000 | 88.000 | 1.087.000 | 222.000 |
+| 101 (space 1) | 147.000 | 73.000 | 701.000 | 314.000 |
+| 34 (circus 4) | 346.000 | 55.000 | 759.000 | 126.000 |
+| 62 (medieval 2) | 307.000 | 75.000 | 700.000 | 253.000 |
+| 71 (outdoor 1) | 441.000\* | 116.000 | 877.000\* | 281.000 |
+| 82 (polar 2) | 206.000 | 82.000 | 995.000 | 224.000 |
+| 99 (shadow 9) | 601.000\* | 122.000 | 1.800.000\* | 365.000 |
+| 112 (sports 2) | 303.000 | 44.000 | 1.365.000 | 184.000 |
 
-| Bane | trin | før | efter | største før | efter |
-|---|---|---|---|---|---|
-| 12 (beach 2) | 2500 | 665.000 | 314.000 | 3,17 mio. | 1,76 mio. |
-| 101 (space 1) | 2500 | 151.000 | 147.000 | 1,83 mio. | 0,70 mio. |
-| 46 (egyptian 6) | 2500 | 203.000 | 198.000 | 1,12 mio. | 1,13 mio. |
-| 96 (shadow 6) | 2500 | 207.000 | 204.000 | 1,09 mio. | 1,09 mio. |
+\* fra emulatoren (`test/profil.py`, ca. 5 % lavt): VICE nåede ikke igennem før.
+Med effekterne, lydene og de sidste regler flettet ind er snittet det samme inden for
+4 % (målt igen i VICE og emulatoren).
+Snittet er nu under eller tæt på ét trin ved 12,5 Hz på 11 af de 13 baner; bane 71 og
+99 er det ikke, og de største trin varer stadig 2-5 trin.
 
-Ét trin ved 12,5 Hz er ca. 78.800 cyklusser. Med 50-60 lemminger når tunge
-baner det ikke: alene det faste pr. lemming (hent og gem post og xrec, celle,
-jordprøve) er ca. 1.300 cyklusser. Profilen (VICE 3.9 `profile flat`) viser
-ellers: hældte dråber (`lib/pour.s`, 30-45 % på bane 37 og 101), attractorens
-hørertest (ca. 20 % på bane 46 og 96) og bytning af kodestykker.
-`common/anim.s` fylder i overlayet, så bane 13 nu bytter mere (74.000 → 90.000
-i snit over 800 trin).
+Hvad der gjorde det:
+
+- **REU'ens registre er parametrene.** `reu_c64`, `reu_addr` og `reu_len` er
+  `$DF02`-`$DF08`; autoload-bitten bevarer dem. Før blev
+  hvert felt skrevet to gange (variabel og register) bag et `php`/`sei`.
+- **Stemplerne** tager en cellelinje ad gangen (flag, billede og jord hentes og
+  gemmes samlet), og et sletstempel, der er magen til et af de seneste, springes over
+  (laser, flamme og twister lægger det samme hul mange gange).
+- **Posterne:** væk-figurer springes over, før noget hentes; `xrec` hentes kun, når
+  den bruges, og gemmes ikke, hvis den kun er læst; en figur i samme tomme celle som
+  sidst skal ikke slås op igen.
+- **Dråber** hentes og gemmes otte ad gangen. **Attraktorerne** står på en liste, der
+  kun samles, når der er kommet en ny. **Vindens** rod, gange og division regnes i
+  nulsiden. `load_anim` ganger i stedet for at tælle op.
+- **Kodestykker** hentes sjældnere (grupper, `.text.res`, `LOADS`).
+
+Det, der er tilbage (profil i `test/profil.py`): jordprøver (`solid_at`) 12-18 %,
+hent og gem af poster 17-20 %, attraktorens test ca. 13 % på bane 46 og 96. De
+største trin er mange figurer i luften på én gang (bane 101), en bombe, der kaster
+dem alle (13), og flere twistere i vind (71, 99; ca. 7.000 cyklusser pr. nyt stempel).
+
+Regler, der følger med:
+
+- Skriv REU'ens registre kun, mens I/O er koblet ind (`$01` = `$35`-`$37`), og læs
+  ikke `reu_addr+2` tilbage. En afbrydelse må aldrig bruge REU'en. Den, der ændrer
+  `$DF0A`, sætter den til 0 igen.
+- Kode, der kører i en **gåendes** trin (tilstand 0) og rører `xrec` uden om
+  `enter_state`, `enter_walk` og `load_anim`, kalder `xrec_need` først. Krogene
+  for is, objekter og eksplosion kaldes med `xrec` hentet. Et trin, der kun læser
+  `xrec`, kan sætte `xrec_in` til 2 til sidst, så gemmes den ikke.
+  `test/profil.py` stopper med fejl, hvis et trin bryder reglen.
+- Kode, der skriver i jordplanet uden om `terrain.s`, sætter `dig_past` til 0 og
+  lav byte af `so_cache_at` til noget ulige (`$FF`).
+- Stemplerne ligger i en **ring** (`DIG_RING`). Efter `flush_digs` er de `dig_last`
+  sidste før `dig_head` dem, der blev skrevet; de kan læses (`steel_scan`), eller
+  skrives igen ved at sætte `dig_count` (`lib/shot.s` `again`).
+- Jordens animation (`redraw.s`) går kun de stille dele igennem, når en af deres celler
+  venter (`still_wait`); ellers kostede hvert stempel ved en baggrund ca. 30.000.
+- **Jordpegeren:** `load_anim` husker, hvor en figur sidst gik, løb eller faldt
+  (`keep_ptr` i `walk.s`: `ptr_x`, `ptr_odd` i `xrec` 13 og 15, `climb_y`). Klatreren og
+  klippeklatreren falder med den (`drop_ptr`), når der intet er under dem.
+- Der er plads til 100 lemminger (`MAX_LEMS` i `layout.inc`, `CORE_LEMS` i `core.h`). En
+  stamme er 60; de 100 kommer fra startprogrammets valg eller REU `$7F052`. Prøv dem med
+  `--antal 100` (`paritet.py`, `profil.py` og `gennem.py`).
+- Kun det faste plan (plan 4) holdes ved lige i `$00000`-`$266FF`; farveplanerne
+  0-3 ændres ikke længere, og intet på C64'en læser dem.
+- `__rc6`-`__rc11` er frie i kode, der kun kaldes fra `core_pass`.
 
 Tegningen er ikke gjort billigere. Effekterne koster mest DMA af selve `fx.c`
 ud og hjem (vokser med dens størrelse). Objekterne tegnes hvert billede oven på
@@ -630,13 +727,16 @@ flugten, det prikkede reb og sprøjt tegnes af `fx.c` (se "Effekter").
 | `lib/aim.s` | sigte, museklik, lige skud (05, 2d) |
 | `lib/rope.s` | rebene (2d) |
 
-- **REU:** `$59000` skudbilleder, `$5A600` pc'ens `$38206` (vinkeltabellen, også
-  til viften), `$5A800` rebenes punkter. `$53100`–`$5385A` er stangspringets.
+- **REU:** `$59000` skudbilleder, `$5A800` rebenes punkter, `$5AC00` pc'ens `$38206`
+  (vinkeltabellen, 1024 byte: hældningen kan blive 813, når musen er langt over figuren). `$53100`–`$5385A` er stangspringets.
 - **Superlem og ballon (luft):** `free_shot`, `drop_shot`, `special_shot`,
   `shots` i `lib/shot.s`; `fly_straight` i `lib/aim.s`. `aim_lock` (lib/aim) skal
   `touch_object` ved klik se på.
-- Hældte dråber og skud i samme trin kan komme i en anden rækkefølge end på
-  pc'en (rækkefølgen i `.ovl.tick`); det er ikke set.
+- Hvem holder en post: figuren har mærket 8 i `stat` og postens nummer i `v26`.
+  `hook_leave` (`leave_shot`) slipper den, når figuren får en ny tilstand eller
+  forsvinder, og ellers sigtet (`leave_aim`). Superlemmen tager også en plads.
+- Hældte dråber kommer før skud i samme trin som på pc'en; `.ovl.tick` kører i
+  filernes rækkefølge, og `ovl.py` standser, hvis den er forkert.
 - **Ingen `jmp (vektor)` i overlayfiler:** ligger vektoren på `$xxFF`, læser
   6502'eren højbyten forkert (bane 102 resattede, da overlayet voksede 4 byte).
   Ret i stedet operanden: `.byte 0x4c` og så `vektor: .word ...`.
@@ -655,34 +755,32 @@ Ikke begyndt.
 - **Hælderen:** ingen af de 120 baner har en link af art 13, så pc'ens `run_pourer`
   kører aldrig. "Hælderen" på bane 115 er en kontakt (link-art 10).
 - Kernen har `hook_pre` (før lemmingerne), `hook_draw` (efter stemplerne),
-  `hook_catch` (i faldet og i `glide_on`) og billedudsnittet `kview_x/y`. Det sidste
-  sættes til banens start; spillet skal sætte det, før animeret jord passer under
-  scrolling.
+  `hook_catch` (i faldet og i `glide_on`) og billedudsnittet `kview_x/y`, som
+  spillet (`main.c` `pointer`) og prøven sætter før hvert trin.
 - REU: `$7B200` gyngernes tabeller, `$7B600`-`$7CFFF` jordens animation
   (`image.rs`). Banebilleder og pakke skal laves forfra.
-- **Mangler:** viftens vind på gyngerne (`swing_wide` i `swing.s` melder F1, når
-  viften blæser). `paritet.c` sender ikke billedudsnittet til C64'en, så `--mus` og
-  `mus`-linjer kan afvige i jorden, når pc'en scroller. Ved et krater i stål
-  tegner pc'en også ventende celler uden for billedet; det gør C64'en ikke.
+- **Krater i stål** (`redraw.s` `steel_scan`): rammer et stempel, der sletter,
+  stål eller baggrund, tegnes alle ventende celler i hele banen i samme trin.
+  Stålceller med huller i billedet (17 baner, højst 8 pr. bane) får deres billede
+  igen; andet stål graver kernen aldrig i. Feltflagene står i anden halvdel af
+  hver række i `REU_TILES` (`examples/common/skills.rs`): 0 ingen, 1 stål eller
+  baggrund, 2 stål med huller. Classic har også `redraw.s` i sit overlay.
+  Pris for hele regelrunden, målt mod udgaven før den (`CYKLUS=1`, `--mus`, 1500
+  trin, snit af cyklusser): bane 1 +2 %, 7 +14 %, 12 +4 %, 58 +5 %, 101 +6 %
+  (største trin 604.000 → 855.000), 116 uændret. Det var før fletningen med de
+  hurtigere stempler og `still_wait`; nu koster den under 4 % (se "Hastighed").
 
 Flyttet: 04, 25, 2b, 28, 32, 31, 0e, og vinden i surferen (26) og twisteren
 (2e). `lib/wind.s` (kraften i et punkt og `wind_push`), `lib/drift.s` (maal,
 `height`, `drift`), `lib/move.s`; tabellerne paa REU `$53900`-`$53CB5`.
 Paa stammebaner med `--mus` stemmer alle syv; surferen med et script, der
-graver figurer i vandet. `stammer.sh` har 04, 2b, 28, 32, 31, 0e, men ikke 25:
-uden mus staar pc'ens mus paa `scroll + 16` og C64'ens paa (0, 0), saa
-superlemmen flyver forskellige steder hen (9 baner; med mus stemmer de).
-Retningen er at skrive `scroll + 16` i `mouse.bin` i `c64-paritet.rs`, naar der
-ingen mus er.
+graver figurer i vandet. `stammer.sh` har dem alle, ogsaa 25: uden mus staar
+begge musene paa billedets sted + 16. Pile, skud og superlemmens arm prikker hul
+paa ballonen. Skaerm, ballon og roeg tegnes af `fx.c`.
 
-Mangler: pile og skud prikker ikke hul paa ballonen; superlemmen taeller ikke de
-andres skud blandt de seks pladser; skaerm, ballon og roeg tegnes af `fx.c`; spillet
-saetter stadig ikke `kmouse_*` og har ingen vifteknap. Gynger, kontakter og
-kanoner: ikke i denne omgang.
+**Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) findes ikke på nogen bane.
 
-**Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) og tegning af faldende dråber mangler.
-
-**Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`, `xrec` byte 13-14. Stangen tegnes af `fx.c`.
+**Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`. Stangen tegnes af `fx.c`.
 
 **Flyttet 28/12, ødelæggere:** 07, 17, 24, 2e. `common/crater.s` deles med lunten. Twisterens vind venter på `lib/wind.s`; stråle, flamme og eksplosion tegnes af `fx.c`; laser, flamme og twister er langsomme ved 1 MHz.
 

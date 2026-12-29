@@ -30,7 +30,7 @@ far: .word 0
 shifts: .byte 0
 slot: .byte 0
 
-.section ".text.ropeinit", "ax", @progbits
+.section ".text.g.sigt.ropeinit", "ax", @progbits
 rope_init:
     lda #<r_used
     sta fx_ropes
@@ -51,7 +51,7 @@ rope_init:
     rts
 
 /* C=1: ikke affyret (pc launch_rope). Figuren i current og xrec. */
-.section ".text.ropelaunch", "ax", @progbits
+.section ".text.g.sigt.ropelaunch", "ax", @progbits
 launch_rope:
     jsr free_shot
     bcc 1f
@@ -129,7 +129,7 @@ no_rope:
     sec
     rts
 /* naere maal flyttes laengere ud i samme retning ($3a70) */
-.section ".text.widen", "ax", @progbits
+.section ".text.g.sigt.widen", "ax", @progbits
 widen:
     MOV T0, LTX
     SUB T0, S_X
@@ -178,7 +178,7 @@ widen:
     ADD LTY, LFY
 9:  rts
 
-.section ".text.ropes", "ax", @progbits
+.section ".text.g.skud.ropes", "ax", @progbits
 run_ropes:
     lda #0
     sta ri
@@ -304,7 +304,7 @@ draw_rope:
     rts
 
 /* A = punktnummer i rebet ri (reu_c64 sat) */
-.section ".text.ropedma", "ax", @progbits
+.section ".text.g.skud.ropedma", "ax", @progbits
 point_dma_stash:
     ldx #0x90
     bne point_dma
@@ -331,7 +331,7 @@ point_dma:
 
 /* punkterne paa linjen (LX, LY) -> (LTX, LTY) uden starten; nnew = antallet,
  * mindst 1 (en tom linje tager, hvad der stod der i forvejen) */
-.section ".text.linepts", "ax", @progbits
+.section ".text.g.skud.linepts", "ax", @progbits
 line_points:
     jsr line_init
     lda #0

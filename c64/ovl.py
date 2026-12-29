@@ -16,6 +16,7 @@ udelelig, ellers er der intet at tage stilling til.
 Overlayene er linket sammen med netop den prg, saa begge faar det samme
 bygningsnummer (ovl_id). Hvert banebillede faar sin banes overlay paa REU $3C000.
 """
+import itertools
 import os
 import pathlib
 import re
@@ -24,6 +25,7 @@ import struct
 import subprocess
 import sys
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 C64 = pathlib.Path(__file__).resolve().parent
 BUILD = C64 / "build"
@@ -33,12 +35,21 @@ TRIBES = "classic beach cavelem circus egyptian highland medieval outdoor polar 
 SLOT, AT = 16 * 1024, 0x3C000
 # overlayets tre omraader (asm/tribe.inc): navn, adresse, stoerrelse
 REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7800, 0x1000)]
-# Kan alt ikke vaere i RAM paa en gang, hentes nogle filers kode fra REU'en, naar
-# den skal bruges (lib/seg.s). Filerne tages i denne raekkefoelge (det, der koerer
-# sjaeldnest, foerst), saa de oevrige, stoerste foerst.
-# common/anim koerer kun en gang pr. billede, saa den er billigst at hente
-PAGE_FIRST = ("common/anim", "lib/aim", "lib/rope", "lib/bomb", "lib/throws", "lib/strike", "skills/25-superlem", "lib/shot")
-PAGE_LAST = ("common/swing", "common/redraw", "common/objects")
+# Kan alt ikke vaere i RAM paa en gang, hentes noget af koden fra REU'en, naar den
+# skal bruges (lib/seg.s). Et stykke er en fils kode, eller alle sektioner med
+# navnet .text.g.<gruppe>.* i alle filer: kode, der kalder hinanden taet, skal vaere i
+# samme gruppe, ellers skiftes der frem og tilbage. .text.res* bliver altid i RAM.
+# Valget er det, der ventes at koste mindst DMA pr. trin: tallene er, hvor mange gange
+# pr. trin stykket hentes, hvis det deles (skoen efter profiler, se test/profil.py).
+# common/anim koerer kun en gang pr. billede, saa den er billigst.
+LOADS = {
+    "common/anim": 0.5, "sigt": 0.1, "skud": 1.0, "lib/pour": 1.0, "common/redraw": 1.0,
+    "skills/25-superlem": 1.0, "lib/throws": 1.0, "common/crater": 0.5,
+    "common/swing": 6.0, "common/objects": 8.0, "skills/06-attractor": 40.0, "common/ice": 6.0,
+    "lib/run": 10.0, "lib/wind": 3.0, "lib/ride": 2.0,
+}
+LOADS_ELSE = 4.0
+SEG_CALL = 400                  # cyklusser ud over selve overfoerslen
 # stykke i af en bane ligger paa SEG_AT + i * SEG_SLOT i banebilledet (REU_SEG)
 SEG_AT, SEG_SLOT, SEG_MAX = 0x28000, 0x1000, 8
 # store vinduer foerst i 3. del, ellers 2. del (1. del maa ikke dele adresser: NOCROSSREFS)
@@ -99,6 +110,9 @@ def level_files(tribe, skills, arts, have):
     files += [f for f in every if not header(f, "kun") or arts & {int(a) for a in header(f, "kun")}]
     for f in files:  # listen vokser undervejs, saa behov har selv behov
         files += [n for n in header(f, "needs") if n not in files]
+    # .ovl.tick koerer i filernes raekkefoelge, og pc'en haelder, foer den skyder
+    if {"lib/pour", "lib/shot"} <= set(files) and files.index("lib/pour") > files.index("lib/shot"):
+        sys.exit(f"{tribe} {skills}: lib/pour skal koere foer lib/shot")
     return files
 
 
@@ -106,6 +120,9 @@ def assemble(name):
     """Objektet til en fil. Dens sektioner omdoebes til .c.<fil><sektion>, saa de
     holdes adskilt fra andre filers og kan placeres hver for sig."""
     tag = name.replace("/", "_")
+    # 6502'eren laeser hoejbyten forkert, naar vektoren ligger paa $xxFF; kernens ligger paa lige adresser
+    if bad := re.search(r"^\s*jmp\s*\((?!hook_).*", (C64 / f"{name}.s").read_text(), re.M):
+        sys.exit(f"{name}.s: ingen jmp (vektor) i overlayfiler: {bad[0].strip()}")
     o = OVL / "o" / f"{tag}.o"
     tool("mos-c64-clang", "-c", f"{name}.s", "-Iasm", "-o", o)
     renames = []
@@ -203,8 +220,25 @@ def seg_places(name, sizes):
     return places
 
 
+def unit(f, section):
+    """Det stykke, en sektion hoerer til (None: altid i RAM). f: filen, uden .s"""
+    if ".text" not in section and ".rodata" not in section:
+        return None
+    name = re.search(r"\.text\.(res|g\.(\w+))", section)
+    return (name[2] if name else f)
+
+
+def unit_sizes(files, built):
+    size = {}
+    for f in files:
+        for section, flags, data in sections(built[f]):
+            if flags & 2 and section.startswith(".c.") and (u := unit(f, section)):
+                size[u] = size.get(u, 0) + len(data)
+    return size
+
+
 def paged_objects(name, files, built, paged):
-    """Objekterne til et overlay, hvor koden i filerne `paged` deles om et vindue:
+    """Objekterne til et overlay, hvor koden i stykkerne `paged` deles om et vindue:
     alt udefra, der peger paa deres kode, peges paa en trampolin. Returnerer
     (objekter, stykkernes sektionsnavne)."""
     elfs = {f: Elf(built[f]) for f in files}
@@ -225,10 +259,10 @@ def paged_objects(name, files, built, paged):
 
     # sektion -> stykke; data bliver altid i RAM
     piece = {}
-    for n, f in enumerate(paged):
-        for i, section in enumerate(elfs[f].names):
-            if section.startswith(".c.") and elfs[f].sh[i][5] and (".text" in section or ".rodata" in section):
-                piece[f, i] = n
+    for f, e in elfs.items():
+        for i, section in enumerate(e.names):
+            if section.startswith(".c.") and e.sh[i][5] and (u := unit(f, section)) in paged:
+                piece[f, i] = paged.index(u)
     refs = []
     for f, e in elfs.items():
         for section, at, entry, symbol, kind, add in e.relocs():
@@ -271,8 +305,8 @@ def paged_objects(name, files, built, paged):
     lines = ['.section ".text.thunks", "ax", @progbits']
     for t, n in thunks.items():
         lines += [f".globl __t{n}", f"__t{n}:", "    jsr seg_call", f"    .byte {piece[t[0], t[1]]}", f"    .word __s{n}"]
-    pieces = [[elfs[f].names[i] for (g, i) in piece if g == f] for f in paged]
-    sizes = [sum(elfs[f].sh[i][5] for (g, i) in piece if g == f) for f in paged]
+    pieces = [[elfs[f].names[i] for (f, i), m in piece.items() if m == n] for n in range(len(paged))]
+    sizes = [sum(elfs[f].sh[i][5] for (f, i), m in piece.items() if m == n) for n in range(len(paged))]
     lines += ['.section ".data.segtab", "aw", @progbits', ".globl seg_window, seg_len",
               f"seg_window: .word __segwin_{name}", "seg_len: .word " + ", ".join(f"__segsize_{name}_{i}" for i in range(len(paged))),
               ".globl seg_at", "seg_at: .word " + ", ".join(f"{at >> 8:#x}" for at in seg_places(name, sizes))]
@@ -321,7 +355,7 @@ def pack(level, obj, pieces=(), sizes=None):
 
 
 def link(name, level, files, built, paged):
-    """b<bane>.ovl.o med `paged` i vinduet. (dele, byte i RAM, vinduets del, dets
+    """b<bane>.ovl.o med stykkerne `paged` i vinduet. (dele, byte i RAM, vinduets del, dets
     stoerrelse, stykkernes sektioner og laengder)"""
     o = OVL / f"{name}.ovl.o"
     pieces = []
@@ -338,55 +372,47 @@ def link(name, level, files, built, paged):
 
 
 def fit(name, level, files, built):
-    """Deler saa faa filer om vinduet, som det kan lade sig goere."""
-    stress = os.environ.get("OVL_PAGE_ALL")
-    try:
-        if not stress:
-            return (*link(name, level, files, built, []), [])
-    except Full:
-        pass
+    """Deler de stykker om vinduet, der ventes at koste mindst (LOADS)."""
     if practice(name):
-        error = None
         for keep in range(len(OEVE_RAM), -1, -1):
-            paged = [f for f in files if f not in OEVE_RAM[:keep]]
+            paged = [u for u in unit_sizes(files, built) if u not in OEVE_RAM[:keep]]
             try:
                 return (*link(name, level, files, built, paged), paged)
             except Full as e:
-                error = e
-        sys.exit(str(error))
-    size = {f: sum(len(d) for _, flags, d in sections(built[f]) if flags & 2) for f in files}
-    order = [f for f in PAGE_FIRST if f in files]
-    order += sorted((f for f in files if f not in order), key=lambda f: (f in PAGE_LAST, -size[f], f))
-    paged = []
-    for f in order:
-        paged.append(f)
+                error = str(e)
+        sys.exit(error)
+    size = {u: n for u, n in unit_sizes(files, built).items() if n > 100}
+    cost = {u: LOADS.get(u, LOADS_ELSE) * (n + SEG_CALL) for u, n in size.items()}
+    order = sorted(size, key=lambda u: (cost[u], u))
+    # det faste, naar intet deles, og et skoen over seg.s og trampolinerne
+    total = sum(len(d) for f in files for _, flags, d in sections(built[f]) if flags & 2)
+    room = sum(r[2] - 1 for r in REGIONS)
+    choices = []
+    for n in range(2, min(SEG_MAX, len(order[:18])) + 1):
+        for some in itertools.combinations(order[:18], n):
+            sizes = [size[u] for u in some]
+            if max(sizes) < REGIONS[WINDOWS[0]][2] and total - sum(sizes) + max(sizes) + 200 + 8 * n <= room:
+                choices.append((sum(cost[u] for u in some), some))
+    error = f"bane {level}: overlayet er fuldt, og intet valg af stykker hjaelper"
+    for some in ((), *(c[1] for c in sorted(choices)[:400])):
         try:
-            found = link(name, level, files, built, paged)
+            found = (*link(name, level, files, built, list(some)), list(some))
+            break
         except Full as e:
-            error = e
-            continue
-        for g in list(paged[:-1]):  # det, der viste sig unoedvendigt
-            rest = [p for p in paged if p != g]
-            try:
-                link(name, level, files, built, rest)
-                paged = rest
-            except Full:
-                pass
-        if len(paged) > SEG_MAX:
-            sys.exit(f"bane {level}: flere end {SEG_MAX} kodestykker")
-        break
+            error = str(e)
     else:
-        if not stress:
-            sys.exit(str(error))
-    if stress:                  # prisproeve: saa mange filer i vinduet, som der kan vaere
-        for f in order:
-            if f not in paged and len(paged) < SEG_MAX:
+        sys.exit(error)
+    if os.environ.get("OVL_PAGE_ALL"):  # prisproeve: saa mange stykker i vinduet, som der kan vaere
+        for u in order:
+            paged = found[-1]
+            if u not in paged and len(paged) < SEG_MAX:
                 try:
-                    link(name, level, files, built, paged + [f])
-                    paged.append(f)
+                    found = (*link(name, level, files, built, paged + [u]), paged + [u])
                 except Full:
                     pass
-    return (*link(name, level, files, built, paged), paged)
+        # link skriver filerne: det sidste forsoeg kan have vaeret et, der ikke gik
+        found = (*link(name, level, files, built, found[-1]), found[-1])
+    return found
 
 
 def build():
@@ -398,18 +424,21 @@ def build():
     for level, tribe, skills, arts in level_skills():
         arts_of[level] = arts
         if tribe == TRIBES[0]:
-            # Classics regler er i kernen; overlayet er kun objekternes tegning
-            overlays.setdefault((tribe, (), ("common/anim",)), ("classic", ["common/anim"], []))[2].append(level)
+            # Classics regler er i kernen; overlayet er kun objekternes tegning og
+            # jordens animation (redraw_init skal koere efter anim_init)
+            files = ["common/anim", "common/redraw"]
+            overlays.setdefault((tribe, (), tuple(files)), ("classic", files, []))[2].append(level)
         else:
             files = level_files(tribe, skills, arts, have) + ["oeve/clock"] * (level > OEVE)
             key = (tribe, tuple(sorted(set(skills) & have.keys())), tuple(files))
             overlays.setdefault(key, (f"b{level:03}", files, []))[2].append(level)
-    built = {}
-    for f in ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]:
-        built[f] = assemble(f)
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
+        names = ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]
+        built = dict(zip(names, pool.map(assemble, names)))
+        fitted = list(pool.map(lambda o: fit(o[0], o[2][0], o[1], built), overlays.values()))
     lines, objs, scripts, symbols = [], [], [[], [], []], []
-    for (tribe, skills, _), (name, files, levels) in overlays.items():
-        parts, used, at, window, pieces, sizes, paged = fit(name, levels[0], files, built)
+    for ((tribe, skills, _), (name, files, levels)), found in zip(overlays.items(), fitted):
+        parts, used, at, window, pieces, sizes, paged = found
         lines.append(f"{name} {tribe} {','.join(f'{n:02x}' for n in skills) or '-'} {used + window} {','.join(map(str, levels))}"
                      f" {len(pieces)}" + "".join(f" {f}={n}" for f, n in zip(paged, sizes)))
         objs.append(f"build/ovl/{name}.ovl.o")

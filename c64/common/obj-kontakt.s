@@ -100,6 +100,8 @@ press_switch:
     sta orec+0x1d
     lda #1
     sta redraw_dirty
+    lda #0x2a
+    jsr snd
     lda #0x1a
     ldy #4
     jmp store_obj

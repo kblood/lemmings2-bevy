@@ -1,6 +1,8 @@
 /* Musens klik paa et objekt (objects.rs touch_object): cellen under musen i
  * forrige trin (kmouse_px/py). C sat, hvis den har en link, der kan klikkes:
- * A = linkens art, click_obj = postens plads fra OBJECTS. */
+ * A = linkens art, click_obj = postens plads fra OBJECTS. Et nyt tryk naar ikke
+ * hertil, naar nogen sigter, sigtet er laast, eller det ramte en figur (pc
+ * game.rs click); holdes knappen, goer det i naeste trin. */
 .include "layout.inc"
 .include "tribe.inc"
 
@@ -15,7 +17,16 @@ lrec: .space 6, 0
 .section ".text", "ax", @progbits
 .globl click_link
 click_link:
-    ldx #1
+    lda kmouse_click
+    beq 2f
+    lda kmouse_keys
+    and #MOUSE_TAKEN
+    ora aim_lock
+    bne 9f
+    lda aiming
+    cmp #0xff
+    bne 9f
+2:  ldx #1
 1:  lda kmouse_px,x
     sta t_x,x
     lda kmouse_py,x

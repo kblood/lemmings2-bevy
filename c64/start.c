@@ -30,7 +30,7 @@ void irq_install(void);
 extern u8 core_state[];
 extern unsigned char g_minutes;         /* core_set_minutes laeser den */
 extern int view_cam_x, view_cam_y;
-extern u8 gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour;
+extern u8 gfx_brick[2], gfx_dirty, gfx_lem_screen, gfx_lem_colour;
 extern u8 bob_shr[4][256], bob_shl[4][256], bob_keep[256], bob_rowlo[160], bob_rowhi[160];
 
 static void fetch(u16 to, u32 from, u16 len)
@@ -297,7 +297,8 @@ static u8 view_start(void)
     fetch((u16)&head, R_HEADER, sizeof head);
     if (memcmp(head.magic, "L2GF", 4)) return 0;
     tables();
-    gfx_brick = head.brick;
+    gfx_brick[0] = head.brick;
+    gfx_brick[1] = head.pour;
     gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
     gfx_lem_colour = head.mc2;
     gfx_dirty = 0;
@@ -337,10 +338,10 @@ uint8_t start_core(uint8_t level, uint8_t total)
     if (core_missing == CORE_NO_OVERLAY) return 0;      /* stammens kode hoerer til en anden prg */
     core_set_minutes();
     hash_on = 0;                /* hash bruges kun af paritetsproeverne */
-    /* proever kan bede om flere end stammens 60 (hoejst 100); ellers giver
+    /* proever kan bede om et andet antal end stammens 60 (hoejst det: MAX_LEMS); ellers giver
        kampagnen saa mange, som blev reddet paa banen foer */
     fetch((u16)b, 0x7f052ul, 1);
-    if (b[0] && b[0] <= 100) core_state[10] = b[0];
+    if (b[0] && b[0] <= CORE_LEMS) core_state[10] = b[0];
 #ifdef AUTOTEST
     if (core_fast == 1) return 1;
 #endif

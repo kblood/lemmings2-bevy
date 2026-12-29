@@ -86,6 +86,14 @@ step22:
     bne wall
 4:  cmp #28
     bne 5f
+    lda v2e+1
+    bne 1f
+    lda v2e
+    cmp #4
+    bcs 1f
+    lda #0x10
+    jsr snd
+1:
     lda #(-5 & 0xff)
     ldy #(-9 & 0xff)
     jsr side

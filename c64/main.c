@@ -8,6 +8,7 @@
 #include "intro/intro.h"
 #include "core.h"
 #include "reu.h"
+#include "snd.h"
 #include "view.h"
 #include "fx.h"
 #include "start.h"
@@ -21,7 +22,7 @@ typedef uint32_t u32;
 
 /* ---------- irq.s og sound.s ---------- */
 /* irq.s: musik, lydeffekter og mus */
-extern volatile u8 sfx, mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_on, cury;
+extern volatile u8 mhead, mtail, mouse_live, mouse_moved, mouse_click, spr_on, cury;
 extern volatile u16 curx;
 extern u8 ktap[9];            /* tastaturet, se irq.s */
 extern u8 mring[1024];    /* i RAM under I/O: kun DMA med reu_transfer_ram */
@@ -74,7 +75,8 @@ u8 tune = SILENT;
 
 static void music_fill(void)
 {
-    if (!tune_len) return;
+    snd_pump();
+    if (!tune_len || tune == SILENT) return;
     for (;;) {
         u8 h = mhead;
         u16 n = (u8)(mtail - h - 1) & 63, left = tune_len - tune_pos;
@@ -202,6 +204,7 @@ static u16 read_input(void)
         }
         key_held = in;
     }
+    snd_keys();
     for (i = 0; i < 9; ++i) ktap[i] = 0;
     __asm__ volatile("cli");
     return joy;
@@ -342,16 +345,22 @@ static void pointer(void)
     kview_x = (unsigned)(x - 16);
     kview_y = (unsigned)(y - 16);
     if (!pointer_held) pointer_down = 0;
-    kmouse_keys = (u8)(((pointer_hit || pointer_down) ? 1 : 0) | (fan_mode ? 2 : 0));
+    kmouse_keys = (u8)(pointer_hit | (pointer_down ? 1 : 0) | (fan_mode ? 2 : 0));
     if (pointer_hit) pointer_down = 1;
     pointer_hit = 0;
+}
+
+/* Det valgte paa panelet: aendres det, klikker det som paa pc'en. */
+static u8 choice(void)
+{
+    return (u8)(skill | paused << 3 | fast << 4 | fan_mode << 5 | (armed ? 64 : 0));
 }
 
 /* Sigtekorn, scrolling, evner og knapper. Returnerer 1, hvis billedet skal
    tegnes om. */
 static u8 control(u16 held, u16 pressed, u8 frames)
 {
-    u8 redraw = 0, can = 0, i;
+    u8 redraw = 0, can = 0, i, was = choice();
     int target;
     int8_t sx = 0, sy = 0;
 
@@ -414,7 +423,6 @@ static u8 control(u16 held, u16 pressed, u8 frames)
                dog mindst 10 omgange), og det foerste slaar pause, fart og vifte fra */
             if (armed && core_active && !core_state[CORE_NUKE]) {
                 core_state[CORE_NUKE] = 1;
-                sfx = 3;
                 armed = 0;
             } else armed = 40;
             paused = fast = fan_mode = 0;
@@ -424,14 +432,14 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         } else if (target >= 0 && can && !pending && !(tribe && aim_lock) && view_take(skill)) {
             core_give((u8)target, skill);
             pending = 1;            /* een evne pr. trin */
-            sfx = 1;
             GAVE(skill);
-        } else pointer_hit = 1;     /* gynger, kanoner og kontakter */
+        } else pointer_hit = target < 0 ? 1 : 5;    /* gynger og kanoner; 4: en figur stod i vejen */
     }
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     pointer_held = (u8)((held & IN_FIRE || mouse_held) && cury < 160);
     /* joysticket skal bruge to omgange til hvert skift: en langsom omgang taeller kun 4 */
     if (frames > 4) frames = 4;
+    if (choice() != was) snd(SND_PANEL);
     armed = (u8)(armed > frames ? armed - frames : 0);
     view_cursor(curx, cury, (u8)(target >= 0));
     return redraw;
@@ -449,12 +457,13 @@ static void play(u16 held, u16 pressed, u8 frames)
 #ifdef AUTOTEST
         plan_step();
 #endif
-        if (tribe) pointer();
+        pointer();                  /* ogsaa Classic: jorden animeres i billedet */
         core_pass(m1out);
         ++fx_clock;
 #ifdef AUTOTEST
         ++passes;
 #endif
+        if (snd_frame == 45 && tune == SILENT) music_start(tribe);     /* som pc'en */
         music_fill();
         ++steps;
         acc -= per;
@@ -548,7 +557,7 @@ int main(void)
             cury = 80;
             turbo(1);
             spr_on = 0x80;
-            music_start(tribe);         /* banens stamme */
+            /* banens musik (start.c) begynder foerst i trin 45 (play) */
             last = frame_count();
 #ifdef SCRIPT
             script_zero = last;

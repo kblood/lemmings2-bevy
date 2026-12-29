@@ -1,9 +1,9 @@
 ; Raster-afbrydelsen, een gang pr. billede uanset hvor travlt hovedloekken har:
-; musik (registre fra en ring, som main.c fylder fra REU'en), lydeffekter paa
-; stemme 3, en 1351-mus i port 1, der flytter sigtekornet, og tastaturet.
+; musik (registre fra en ring, som main.c fylder fra REU'en), lydeffekter, der
+; laaner stemme 3 (kalderne laegger numre i koen med snd, tribe.s; se MUSIK.md), en 1351-mus i port 1, der flytter sigtekornet, og tastaturet.
 
 .global irq_install
-.global sfx, mring, mhead, mtail
+.global mring, mhead, mtail, snd_pump, snd_keys, music_off, snd_off
 .global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on
 .global ktap
 
@@ -11,7 +11,6 @@
 mptr:	.zero 2
 
 .section .bss.irq,"aw",@nobits
-sfx:	.zero 1
 mhead:	.zero 1			; naeste plads, main.c skriver (0-63)
 mtail:	.zero 1			; naeste billede, der spilles
 curx:	.zero 2
@@ -27,16 +26,22 @@ buttons: .zero 1
 ktap:	.zero 9			; taster nede siden sidst, en byte pr. linje paa $DC01;
 				; byte 8: ikke 0, naar der er scannet siden sidst
 mframe:	.zero 16		; billedet, der spilles
-fxtime:	.zero 1
-fxhi:	.zero 1
-fxstep:	.zero 1
-fxwave:	.zero 1
+music_off: .zero 1		; ikke 0: musikken er slaaet fra (N) og staar stille
+snd_off: .zero 1		; ikke 0: ingen effekter (L)
+ntsc:	.zero 1			; 0 = PAL, ellers 1-6: billeder til det, der springes over
+fx:	.zero 1			; effekten, der spiller, 0 = ingen
+fxat:	.zero 1			; dens naeste billede, $ff = stemmen toemmes foerst
+fxto:	.zero 1			; hentet hertil; 128 = det hele
+fxreg:	.zero 4			; billedet: tone lo/hi, kontrol og bredde, AD/SR
+fxgot:	.zero 1			; snd_pump: den valgte
+snd_was: .zero 1		; snd_keys: N og L, som de var
 
 ; ringen, 64 billeder a 16 byte, i RAM under I/O (link.ld); laeses med $01 = $34
 .global mring
 .section .bss.mring,"aw",@nobits
 .balign 256
 mring:	.space 1024
+fxring:	.space 256		; effektens naeste 64 billeder a 4 byte
 
 .section .text.start.irq,"ax",@progbits
 irq_install:
@@ -67,7 +72,11 @@ irq_install:
 	bpl 1b
 	lda #$0f
 	sta $d418
-	lda #$c0		; POT-indgangene foelger port 1
+	ldx $02a6		; KERNAL: 0 = NTSC
+	bne 2f
+	ldx #6
+	stx ntsc
+2:	lda #$c0		; POT-indgangene foelger port 1
 	sta $dc02
 	lda #$40
 	sta $dc00
@@ -96,8 +105,16 @@ irq_kernal:			; KERNAL har allerede gemt A, X og Y
 	cld
 	lda #$01
 	sta $d019
-	jsr music
+	lda ntsc		; 60 billeder i sekundet: hvert sjette spilles ikke
+	beq 1f
+	dec ntsc
+	bne 1f
+	lda #6
+	sta ntsc
+	bne 2f
+1:	jsr music
 	jsr effect
+2:
 	jsr mouse
 	jsr keys
 	pla
@@ -108,7 +125,16 @@ irq_kernal:			; KERNAL har allerede gemt A, X og Y
 	rti
 
 ; 15 registre pr. billede, fem pr. stemme: frekvens lo/hi, bredde, kontrol, rate
-music:	ldx mtail
+music:	lda music_off
+	beq 3f
+	lda #0
+	sta $d404
+	sta $d40b
+	ldx fx
+	bne 9f
+	sta $d412
+	rts
+3:	ldx mtail
 	cpx mhead
 	beq 9f
 	txa			; mptr = mring + x * 16
@@ -144,7 +170,7 @@ music:	ldx mtail
 	ldx #0
 1:	cpx #14			; stemme 3 laanes af lydeffekterne
 	bne 2f
-	lda fxtime
+	lda fx
 	bne 9f
 2:	lda mframe,y
 	sta $d400,x
@@ -175,39 +201,176 @@ music:	ldx mtail
 	bne 1b
 9:	rts
 
-effect: ldx sfx
-	beq 5f
-	lda #0
-	sta sfx
+; effektens naeste billede paa stemme 3
+effect:	lda fx
+	beq 9f
+	lda fxat
+	bmi 7f
+	cmp fxto
+	bcs 6f
+	asl
+	asl
+	tay			; pladsen i ringen, billedet modulo 64
+	ldx $01
+	lda #$34
+	sta $01
+	.irp n, 0, 1, 2, 3
+	lda fxring+\n,y
+	sta fxreg+\n
+	.endr
+	stx $01
+	lda fxreg+2
+	bne 1f
+	sta fx			; slut: musikken faar stemmen tilbage
 	sta $d412
-	sta $d40e
+9:	rts
+1:	ldx fxreg
+	stx $d40e
+	ldx fxreg+1
+	stx $d40f
+	sta $d411		; bredden: bit 1-3 af kontrollen
+	lda fxreg+3
+	and #$f0
 	sta $d413
-	lda #$f4
+	lda fxreg+3
+	ora #$f0
 	sta $d414
-	lda fxlen-1,x
-	sta fxtime
-	lda fxfreq-1,x
-	sta fxhi
-	lda fxadd-1,x
-	sta fxstep
-	lda fxw-1,x
-	sta fxwave
-5:	lda fxtime
-	beq 8f
-	dec fxtime
-	bne 6f
-	lda fxwave
-	and #$fe
+	lda fxreg+2
+	and #$f1
+	sta $d412
+	inc fxat
+	rts
+6:	lda fxreg+2		; hovedloekken er bagud: slip tonen, og vent
+	and #$f0
 	sta $d412
 	rts
-6:	lda fxhi
-	clc
-	adc fxstep
-	sta fxhi
-	sta $d40f
-	lda fxwave
+; et billede med alt paa 0, saa stemmen begynder fra stilhed
+7:	lda #0
 	sta $d412
-8:	rts
+	sta $d413
+	sta $d414
+	sta fxat
+	rts
+
+; Hovedloekken: starter den nyeste af de lyde, der er sat i koe, og henter effektens
+; billeder fra REU'en. Som paa pc'en afbryder en ny lyd den gamle, undtagen at smaalydene
+; (fxlow) ikke tager de foerste 10 billeder fra en anden.
+snd_pump:
+	ldx snd_n
+	beq 5f
+	lda #0
+	sta snd_n
+	sta fxgot
+1:	dex
+	bmi 3f
+	lda snd_q,x
+	beq 1b
+	cmp #64
+	bcs 1b
+	jsr small
+	bne 2f			; den nyeste, der ikke er en smaalyd
+	ldy fxgot
+	bne 1b
+	sta fxgot
+	beq 1b			; altid
+2:	sta fxgot
+3:	lda snd_off
+	bne 5f
+	lda fxgot
+	beq 5f
+	jsr small
+	bne 4f
+	lda fx
+	beq 4f
+	jsr small
+	beq 4f
+	lda fxat
+	cmp #10
+	bcc 5f
+	cmp #$ff
+	beq 5f
+4:	lda #0			; stop den gamle, mens ringen fyldes
+	sta fx
+	sta fxto
+	lda #$ff
+	sta fxat
+	jsr 7f
+	jsr 7f
+	lda fxgot
+	sta fx
+	rts
+5:	lda fx			; mere af den, der spiller? 32 billeder forud
+	beq 9f
+	lda fxto
+	bmi 9f			; alle 128 er hentet
+	sec
+	sbc fxat
+	cmp #33
+	bcs 9f
+	lda fx
+	sta fxgot
+; hent 32 billeder: REU $98000 + nummer * 512 + fxto * 4
+7:	lda fxto
+	asl
+	asl
+	sta reu_c64
+	sta reu_addr
+	lda fxgot
+	rol			; C: billede 64 og op
+	ora #$80
+	sta reu_addr+1
+	lda #9
+	sta reu_addr+2
+	lda #>fxring
+	sta reu_c64+1
+	lda #128
+	sta reu_len
+	lda #0
+	sta reu_len+1
+	lda #$91
+	sta reu_cmd
+	jsr reu_transfer_ram
+	lda fxto
+	clc
+	adc #32
+	sta fxto
+9:	rts
+
+; Z = 1: A er en smaalyd (staal, en evne givet, byggerens sidste klodser). Bevarer A og X
+small:	ldy #fxlow_n-1
+1:	cmp fxlow,y
+	beq 2f
+	dey
+	bpl 1b
+2:	rts
+
+; Tasterne N (musik) og L (effekter). Kaldes, foer ktap toemmes
+snd_keys:
+	lda ktap+8		; der er scannet siden sidst
+	beq 2f
+	lda ktap+7		; N
+	and #$10
+	sta fxgot
+	lda ktap+2		; L
+	and #$20
+	ora fxgot
+	tax
+	eor snd_was		; kun naar den gaar ned
+	stx snd_was
+	and snd_was
+	tay
+	and #$10
+	beq 1f
+	lda music_off
+	eor #1
+	sta music_off
+1:	tya
+	and #$20
+	beq 2f
+	lda snd_off
+	eor #1
+	sta snd_off
+2:	rts
 
 mouse:	lda #0			; knapperne laeses med port A som indgange, ellers
 	sta $dc02		; ses mellemrum som venstre knap og 1 som hoejre
@@ -356,8 +519,5 @@ moved:	tax
 	rts
 
 .section .rodata.irq,"a",@progbits
-; evne, hjemme, fald, vundet
-fxlen:	.byte 6, 14, 18, 40
-fxfreq:	.byte $20, $28, $18, $20
-fxadd:	.byte $04, $03, $ff, $02
-fxw:	.byte $11, $21, $81, $21
+fxlow:	.byte 5, 6, 13, $10, $34
+.equ fxlow_n, . - fxlow

@@ -34,7 +34,8 @@ extern unsigned char core_missing;
 #define CORE_NO_OVERLAY 0xf0
 
 /* Musen for stammebaner: sted i banens punkter (pc: Sim::mouse) og taster
-   (1 venstre knap holdes, 2 viften er valgt). Saettes foer core_pass. */
+   (1 venstre knap holdes, 2 viften er valgt, 4 trykket ramte en figur).
+   Saettes foer core_pass. */
 extern unsigned kmouse_x, kmouse_y;
 extern unsigned char kmouse_keys;
 extern unsigned char fan;     /* viftens styrke, 0-8 */
@@ -50,5 +51,6 @@ extern unsigned char current[16];
 unsigned char can_take(unsigned char skill);
 
 /* Lem-record: 100 poster (MAX_LEMS) a 16 byte: X(i16), Y(i16), dir, state, frame. */
+#define CORE_LEMS 100
 extern unsigned char lems[];
 #endif

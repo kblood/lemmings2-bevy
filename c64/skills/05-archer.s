@@ -12,7 +12,11 @@
 .section ".text", "ax", @progbits
 enter05:
     jsr load_anim
-    lda #0
+    bit dir+1
+    bpl 1f
+    lda #(-11 & 0xff)       /* pc: tabellens -6 og 5 til */
+    sta hot_x
+1:  lda #0
     sta v28+1
     jsr aim_begin
     lda #6
@@ -43,6 +47,7 @@ step05:
     sta v28
     lda #2
     sta v28+1
+    jsr snd
     lda #0
     sta aim_lock
     jsr aim_off

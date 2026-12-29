@@ -12,7 +12,7 @@ typedef uint16_t u16;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 sfx, mouse_click, spr_on, mhead, mtail;
+extern volatile u8 mouse_click, spr_on, mhead, mtail;
 extern u8 ktap[9];
 extern u8 kdev;                         /* kio.s */
 
