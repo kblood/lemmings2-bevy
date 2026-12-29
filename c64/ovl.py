@@ -365,8 +365,9 @@ def fit(name, level, files, built):
         if not stress:
             sys.exit(str(error))
     if stress:                  # prisproeve: saa mange filer i vinduet, som der kan vaere
+        done = {f for p in paged for f in ([p] if isinstance(p, str) else p)}  # ogsaa dem i faelles stykker
         for f in order:
-            if f not in paged and len(paged) < SEG_MAX:
+            if f not in done and len(paged) < SEG_MAX:
                 try:
                     link(name, level, files, built, paged + [f])
                     paged.append(f)
