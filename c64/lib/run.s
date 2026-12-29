@@ -88,7 +88,11 @@ run_step:
     beq 3f
     lda #0x29
     bne run_enter
-3:  lda #1
+3:  sec                 /* pc'ens jordpeger er her skrald, der altid er fast jord: */
+    lda px              /* kanten, den loeb ud over (tribe.s e_climb) */
+    sbc dir
+    jsr keep_at
+    lda #1
     jsr load_anim
     lda #1
     sta frame
@@ -120,9 +124,7 @@ run_wall:
 1:  lda abilities
     and #8
     beq 2f
-    ldx tick_index
-    lda py
-    sta climb_y,x
+    jsr keep_ptr
     lda #0x12
     bne run_enter
 2:  lda turned

@@ -26,6 +26,8 @@ enter1:
     bne 1b
     lda state
     sta old
+    /* en klatrer husker pc'ens jordpeger (tribe.s e_climb) */
+    jsr keep_ptr
     lda #1
     jsr load_anim
     lda #0xff
