@@ -71,7 +71,7 @@ static u8 shown;            /* 0 = A vises, 1 = B */
 static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
 static u8 fresh;            /* panellinjen skal skrives helt */
 static u8 was[7];
-static u8 fx_want;          /* en figur har eller havde en effekt i forrige billede */
+__attribute__((unused)) static u8 fx_want;          /* en figur har eller havde en effekt i forrige billede */
 
 static void fetch(u16 to, u32 from, u16 len)
 {
@@ -307,7 +307,7 @@ static void lemmings(void)
 }
 
 /* har en figur en effekt (fx.c), eller er den ved at sende et skud af sted? */
-static u8 effects(void)
+__attribute__((unused)) static u8 effects(void)     /* autoplay har ikke fx.c */
 {
     /* en bit pr. tilstand: 04 05 0c 0f 10 17 18 1a 1b 1e 20 21 24 26 28 2b 2d 5d 87 */
     static const u8 special[18] = { 0x30, 0x90, 0x81, 0x4d, 0x53, 0x29, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00 };
