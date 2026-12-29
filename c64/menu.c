@@ -59,7 +59,7 @@ uint8_t load_level(uint8_t level)
 void load_tune(uint8_t tribe)
 {
     if (loaded_tunes & (u16)1 << tribe) return;
-    if (load_group((u16)(G_TUNE + tribe)) != LOAD_FAILED) loaded_tunes |= (u16)1 << tribe;
+    if (load_group((u16)(G_TUNE + tribe)) == LOAD_OK || !load_seen) loaded_tunes |= (u16)1 << tribe;
 }
 
 void front_need(uint32_t addr, uint16_t len)

@@ -367,6 +367,7 @@ HIGH uint8_t load_save(void *to, uint16_t len)
     u8 ok;
     if (by == BY_NONE) return 0;
     borrow();
+    memset(BUFFER, 0, len);             /* mangler enden i pakkens fil, er den 0 og ikke tilfaeldig */
     ok = read_save(len);
     if (ok) memcpy(to, BUFFER, len);    /* maalet ligger uden for bufferen */
     give_back();

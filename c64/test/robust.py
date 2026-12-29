@@ -350,8 +350,9 @@ def test_filer(out):
             check("GO ON" not in v.text(), "skaermbilleder kan ikke undvaeres")
             for p in blocks:
                 shutil.copy(v_ok / p.relative_to(folder), p)
+            before = v.read("front_hidden")
             v.answer(1)
-            v.wait("kortet", lambda: v.front(1))
+            v.wait("kortet", lambda: v.front(1) and v.read("front_hidden") != before)   # tegnet og skiftet frem
             v.shot("filer-kortet")
 
 
@@ -777,7 +778,7 @@ def test_uci(out):
                 save_button(v)
                 v.wait("beskeden", v.message)
                 v.shot(f"uci-kort-{name}")
-                says(v, "NOT SAVED", "FULL, WRITE PROTECTED OR TAKEN OUT")
+                says(v, "NOT SAVED", "THE SD CARD OR USB STICK MAY BE FULL, WRITE PROTECTED OR TAKEN OUT")
                 v.write(("uci_how", [0]))
                 v.answer(1)
                 v.wait("hovedmenuen", lambda: v.front(0))
@@ -807,6 +808,19 @@ def test_uci(out):
             v.wait("resultatet", lambda: v.front(3))
             save_button(v)
             check((folder / "lemmings2.sav").exists() and not v.message(), "mappen: fremgangen er gemt")
+            (folder / "lemmings2.sav").chmod(0o444)
+            folder.chmod(0o555)
+            v.write((v.sym["progress_ram"] + 6 + 11, [7]))
+            save_button(v)
+            v.wait("beskeden", v.message)
+            v.shot("uci-mappe-skrivebeskyttet")
+            says(v, "THE SD CARD OR USB STICK MAY BE FULL, WRITE PROTECTED OR TAKEN OUT")
+            folder.chmod(0o755)
+            (folder / "lemmings2.sav").chmod(0o644)
+            v.answer(1)
+            v.wait("hovedmenuen", lambda: v.front(0))
+            time.sleep(2)                           # filen skrives og laeses igen
+            check(not v.message(), "mappen: proev igen, og saa er det gemt")
             v.open_level(11)
             v.click(100, 100)
             v.wait("beskeden", v.message)

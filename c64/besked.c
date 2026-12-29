@@ -12,7 +12,7 @@ typedef uint16_t u16;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 sfx, mouse_click, spr_on;
+extern volatile u8 sfx, mouse_click, spr_on, mhead, mtail;
 extern u8 ktap[9];
 extern u8 kdev;                         /* kio.s */
 
@@ -115,8 +115,8 @@ static const char *const texts[] = {
     "paDRIVE DOES NOT ANSWER.q",
     "THIS LEVELhMADE FOR ANOTHER VERSION\nOF aPROGRAM.l",
     "mnif INdj.o",
-    "pict WITH A\nre TO SAVE IN.q",
-    "pact MAY BE FULL,\nWRITE PROTECTED OR TAKEN OUT.q",
+    "pic STICK WITH A\nre TO SAVE IN.q",
+    "pac STICK MAY BE FULL,\nWRITE PROTECTED OR TAKEN OUT.q",
     "mPUT b IN are\n(OR C64/e) ON ac\nSTICK, OR IN /TEMP.",
     "mniDRIVEj.o",
     "bkl",
@@ -133,7 +133,8 @@ uint8_t message(uint8_t why, const char *file, uint8_t back)
     reu(STASH, (void *)0x0400, UNDER_TEXT, 1000);
     reu(STASH, (void *)0xD800, UNDER_TEXT + 0x400, 1000);
     spr_on = 0;
-    P8(0xD404) = 0; P8(0xD40B) = 0; P8(0xD412) = 0;     /* tonen staar ellers og hyler */
+    mtail = mhead;                      /* ringen (irq.s) toemmes: dens sidste tone staar ellers og hyler */
+    P8(0xD404) = 0; P8(0xD40B) = 0; P8(0xD412) = 0;
     view_off(0x0B, 8);
     P8(0xD020) = 0;
     P8(0xD021) = 0;
