@@ -20,6 +20,8 @@ enter25:
     bcs 1f
     lda #0x25
     jsr load_anim
+    lda #0x29
+    sta snd_own
     lda stat
     ora #8              /* holder skud */
     sta stat

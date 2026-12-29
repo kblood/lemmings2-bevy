@@ -33,7 +33,7 @@ music_init:
     sta reu_addr+1
     lda #(REU_MUSIC >> 16)
     sta reu_addr+2
-    lda #22
+    lda #23
     sta reu_len
     lda #0
     sta reu_len+1
@@ -72,6 +72,8 @@ music_init:
 enter6:
     lda #1
     sta music_on
+    lda sound
+    sta snd_own
     lda index
     clc
     adc #0x60
@@ -317,4 +319,5 @@ tmp: .byte 0
 row: .byte 0
 left: .byte 0
 seen: .byte 0
-pattern: .space 22, 0
+pattern: .space 22, 0       /* skal staa lige foer sound */
+sound: .byte 0             /* stammens lyd (image.rs) */

@@ -32,6 +32,7 @@ step2d:
     bcc 2f
     lda #2
     sta v28
+    jsr snd
     lda #0
     sta aim_lock
     jsr aim_off

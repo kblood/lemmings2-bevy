@@ -50,6 +50,14 @@ step1f:
     beq flip
     rts
 lay:
+    lda v2e+1
+    bne 1f
+    lda v2e
+    cmp #4
+    bcs 1f
+    lda #0x10
+    jsr snd
+1:
     lda #(-7 & 0xff)
     bit dir+1
     bpl 2f

@@ -910,6 +910,8 @@ swing_input:
 9:  rts
 
 release:
+    lda #0x2f
+    jsr snd
     lda #0
     sta done_n
     sta tick_index
@@ -970,6 +972,8 @@ release:
     jsr set_velocity
     jsr store_record
     jsr xrec_store
+    lda #0x1c
+    jsr snd
 7:  inc tick_index
     jsr next_record
     dec left

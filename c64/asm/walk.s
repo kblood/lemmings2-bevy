@@ -465,6 +465,10 @@ enter_walk:
 load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
     sta anim_index
+    cmp #0x42
+    bcc 1f
+    jsr snd_state        /* bevarer Y */
+1:
     jsr call_leave       /* bevarer Y */
     /* enhver ny tilstand faar en frisk jordpeger */
     ldx tick_index
@@ -541,6 +545,8 @@ dig:
     bne dig_done
     jsr queue_dig
     beq dig_down
+    lda #6              /* staal */
+    jsr snd
     jmp enter_walk
 dig_down:
     jsr down
@@ -573,6 +579,13 @@ dig_hi: .byte 0,0,0,255,255
 
 .globl assign_skill
 assign_skill:
+    ldx #0
+    stx snd_own
+    inx
+    stx ent_ok
+    jsr assign_one
+    jmp snd_given
+assign_one:
     ldx gone
     bne rejected
     ldx state
@@ -598,6 +611,8 @@ assign_climber:
     bne assign_ground
     lda #8
 grant:
+    bit abilities
+    bne rejected
     ora abilities
     sta abilities
     rts
@@ -630,6 +645,8 @@ other_ground:
     cmp #0x11
     beq accept
 rejected:
+    lda #0
+    sta ent_ok
     rts
 accept:
     jmp load_anim
@@ -720,7 +737,15 @@ build:
     sta frame
     beq build_step
     cmp #9
+    beq build_brick
+    cmp #10
     bne stay
+    lda counter         /* de sidste tre klodser */
+    cmp #4
+    bcs stay
+    lda #0x10
+    jmp snd
+build_brick:
     jmp queue_brick
 build_step:
     jsr up
@@ -782,14 +807,14 @@ bash_queue:
     jsr probe_coords
     lda #1
     jsr steel_up
-    bne stop_bash
+    bne steel_bash
     lda #9
     jsr steel_up
-    bne stop_bash
+    bne steel_bash
     jsr forward_seven
     lda #6
     jsr steel_up
-    bne stop_bash
+    bne steel_bash
     lda frame
     cmp #5
     bne bash_done
@@ -802,6 +827,10 @@ bash_check:
     dec tries
     bne bash_check
 stop_bash:
+    jmp enter_walk
+steel_bash:
+    lda #6
+    jsr snd
     jmp enter_walk
 bash_move:
     jsr beside
@@ -868,7 +897,9 @@ mine_queue:
     lda #1
     jsr steel_up
     beq mine_done
-stop_mine:
+stop_mine:              /* staal */
+    lda #6
+    jsr snd
     jmp enter_walk
 mine_down:
     jsr down
@@ -930,6 +961,10 @@ burst_state:
     beq air_burst
     cmp #0x16
     beq air_burst
+    cmp #0x5d
+    beq air_burst
+    lda #0x21
+    jsr snd
     lda #0x18
     jmp load_anim
 air_burst:
@@ -946,6 +981,8 @@ explode:
     bne burst_wait
     lda #14
     jsr queue_mask
+    lda #9
+    jsr snd
 burst_wait:
     lda frame
     cmp #68
@@ -1048,7 +1085,7 @@ overlap:
     bne overlap
     cpy #20
     bcs overlap
-    rts
+    jmp rejected
 mark:
     ldx blocker_count
     lda t_x

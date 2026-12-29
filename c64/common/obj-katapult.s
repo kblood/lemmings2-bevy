@@ -198,7 +198,11 @@ step5c:
     sta px
     bcc 3f
     inc px+1
-3:  lda #0
+3:  lda #0x17
+    jsr snd
+    lda #1
+    jsr snd
+    lda #0
     jmp set_throw
 4:  lda #9
     jsr fly_on
@@ -263,6 +267,8 @@ step6e:
     lda frame
     cmp #0x39
     bne 9f
+    lda #1
+    jsr snd
     lda #0x41
     jsr enter_state
     lda #0

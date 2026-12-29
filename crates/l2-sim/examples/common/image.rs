@@ -75,6 +75,10 @@ pub fn build(prog: &Program, s: &Sim) -> Vec<u8> {
     for a in 0..22 {
         reu[REU_MUSIC + a] = s.m.b(0x37e6c + a as u32);
     }
+    // og dens lyd (pc enter.rs, ordet paa $386d0 + 2 * (stamme - 1))
+    if s.a.index > 0 {
+        reu[REU_MUSIC + 22] = s.m.w(0x386d0 + (s.a.index as u32 - 1) * 2) as u8;
+    }
     wind(s, &mut reu);
     masks(s, &mut reu);
     shots(prog, s, &mut reu);
