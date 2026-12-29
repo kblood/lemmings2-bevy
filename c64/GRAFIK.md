@@ -4,6 +4,10 @@ Undersøgt 28/12 2026. Hvert udsagn er mærket **dokumenteret** (leverandørens 
 (andre har beskrevet at have kørt det), **simuleret** (regnet på pc'en her) eller **skøn**.
 Intet var prøvet, da undersøgelsen blev skrevet.
 
+**Status 29/12, kort:** egne farver bruges i menuerne, på siderne og på alle 124 baner, når maskinen har
+palet-kommandoen og pakken ligger på kortet; ellers de faste 16. Punkt 2 (16 farver i hvert punkt) er ikke
+prøvet. Ingen har set banernes egne farver på en rigtig maskine.
+
 **Status 28/12:** punkt 1 er bygget ind for menu, kort, baneside og resultat (`c64/front.c`,
 `c64-front.rs`: billederne ligger i to sæt) og startet på C64 Ultimate 1.2.1.
 

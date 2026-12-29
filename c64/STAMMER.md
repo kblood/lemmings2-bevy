@@ -21,7 +21,8 @@ Kendt og ikke rettet. Fundet noget nyt? Så skriv det her og ingen andre steder.
 
 - **Rigtig maskine:** lyd, mus, farver, turbo og hentning er ikke prøvet på C64 Ultimate,
   Ultimate 64, Ultimate-II+ eller MiSTer med denne udgave, og ingen har lyttet til musikken i spillet.
-- **Fart ved 1 MHz:** de tunge baner sakker bagud, når mange er ude (se "Hastighed"); så sakker uret med.
+- **Fart ved 1 MHz:** med over ca. 40 lemminger ude falder tempoet fra 12,5 til 9-10 trin i sekundet, og
+  mere, når mange evner er i gang (se "Hastighed"). Uret sakker med, så reglerne er de samme.
 - **Hurtig fart (tre trin pr. omgang):** pc'en animerer objekterne samlet efter de tre trin, C64'en
   i hvert trin. En fælde, trampolin eller lignende kan derfor være op til to trin forskudt, og en
   figur kan blive ramt anderledes (set på bane 63 med `klik.py`). I normal fart er de ens.
@@ -637,15 +638,17 @@ Sådan er den hurtig:
 **Tempoet.** Kan 1 MHz ikke nå et trin pr. fire skærmbilleder, tegnes kun hvert andet trin; når det
 heller ikke rækker, falder tempoet jævnt, og uret går med (det tæller trin). `test/tempo.py` måler det i
 det rigtige spil. Trin i sekundet (12,5 er fuld fart), hvor lemmingerne passer sig selv, 10 sekunder
-ad gangen; på de tunge baner er det nu mest regelmotoren, der mangler:
+ad gangen, målt på den samlede udgave (29/12):
 
 | Bane | 10 s | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | 12,5 | 12,5 | 12,6 | 12,5 | 12,4 | 12,5 | 12,4 | 11,5 | 10,6 |
-| 13 | 12,5 | 12,5 | 12,4 | 12,1 | 10,5 | 9,4 | 8,6 | 7,9 | 7,4 |
-| 46 | 12,5 | 12,3 | 11,1 | 9,6 | 8,5 | 7,8 | 7,3 | 6,7 | 6,4 |
-| 96 | 12,4 | 12,6 | 12,4 | 12,4 | 12,3 | 12,1 | 11,9 | 11,8 | 11,5 |
-| 101 | 12,5 | 12,4 | 12,2 | 10,9 | 9,8 | 8,9 | 8,3 | 7,7 | 7,3 |
+| 1 | 12,5 | 12,5 | 12,5 | 12,5 | 12,4 | 12,5 | 12,5 | 11,6 | 10,5 |
+| 13 | 12,5 | 12,5 | 12,5 | 12,5 | 12,5 | 12,5 | 12,4 | 11,4 | 10,4 |
+| 46 | 12,5 | 12,5 | 12,5 | 12,4 | 12,5 | 11,8 | 10,6 | 9,8 | 9,0 |
+| 71 | 12,5 | 12,5 | 12,5 | 12,5 | 12,5 | 12,3 | 11,4 | 10,4 | 9,4 |
+| 96 | 12,5 | 12,5 | 12,5 | 12,5 | 12,5 | 12,4 | 12,5 | 12,5 | 12,5 |
+| 99 | 12,5 | 12,5 | 12,4 | 12,5 | 12,5 | 11,7 | 10,8 | 9,9 | 9,3 |
+| 101 | 12,5 | 12,5 | 12,4 | 12,5 | 12,5 | 12,1 | 11,2 | 10,4 | 9,9 |
 
 Ringen med musik havde på intet tidspunkt under 50 skærmbilleder klar (af 64), så musikken hakker ikke.
 

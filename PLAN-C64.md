@@ -1,5 +1,8 @@
 # Lemmings 2 → C64 — plan
 
+> Historisk plan og log fra begyndelsen. Flere af de filer, den nævner, er fjernet igen. Det, der gælder nu, står i
+> [c64/STAMMER.md](c64/STAMMER.md) og, for spilleren, i [c64/README.md](c64/README.md).
+
 Mål: samme regler som Bevy-udgaven (`l2-sim`) kører på en rigtig C64, som `mosefolket/c64/` er
 lavet. Spillet skal kunne vinde mindst de baner, den automatiske test har bevist løselige.
 
