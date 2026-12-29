@@ -165,6 +165,7 @@ def klik(g, antal):
         if empty > 60:
             left = [l for l in lems if l]
             print(f"klik: ikke flere at sigte paa; {len(left)} ude, {sum(not l[2] for l in left)} gaaende, trin {g.byte('fx_clock')}, tilstand {g.byte('state')}")
+            g.resume()          # shown() standsede maskinen
             break
         if not found:
             g.resume()
