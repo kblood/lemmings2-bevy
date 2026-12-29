@@ -22,6 +22,8 @@
 #define G_FRONT 0x200           /* + 32 KB-stykket af front.bin */
 #define INTRO_READY 0x49        /* REU $7F055: introen ligger der allerede */
 #define G_INTRO 0x300           /* +1 faste farver, +2 egne */
+#define G_SLUT 0x308            /* slutningen: +1 faste farver, +2 egne */
+#define G_AWARD 0x310           /* talismanen og beskeden, ligesaa (intro/award.c) */
 
 #define LOAD_OK 0
 #define LOAD_MISSING 1          /* gruppen findes ikke (eller intet drev) */
@@ -43,6 +45,8 @@ void load_tune(uint8_t tribe);
 void front_need(uint32_t addr, uint16_t len);
 /* Henter introen; own = saettet med egne farver. 0 = ingen, eller der blev trykket. */
 uint8_t load_intro(uint8_t own);
+/* Slutningen eller talisman-scenen paa introens plads i REU'en. 0 = findes ikke. */
+uint8_t load_scene(uint16_t group, uint8_t own);
 /* Fremgangen: lemmings2.sav i datamappen. load_save giver 0, hvis den ikke
    findes; save_file 0, hvis den ikke blev skrevet. */
 uint8_t load_save(void *to, uint16_t len);

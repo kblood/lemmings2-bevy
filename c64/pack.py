@@ -45,12 +45,17 @@ BANK = 512 * 1024
 MINMATCH, MINOFFSET = 10, 16
 # grupper (load.h)
 G_MUSIC, G_TUNE, G_ENDING, G_FRONT, G_INTRO = 0x100, 0x101, 0x10D, 0x200, 0x300
+G_SLUT, G_AWARD = 0x308, 0x310
 MUSIC, FRONT, INTRO = 0x80000, 0x100000, 0xC00000
 FRONT_BLOCK = 32 * 1024
 SLOT = 0x18000                  # en stammemelodi
 TUNES = [a + i * SLOT for a, n in ((0xB00000, 5), (0xB80000, 5), (0x500000, 2)) for i in range(n)]
 # pakkens faste pladser (load.c)
 PAK_MUSIC, PAK_INTRO, PAK_TUNES = LEVELS * LEVEL, 0x4040000, 0x4840000
+PAK_SLUT, PAK_AWARD = 0x4A00000, 0x4C00000
+# introen, slutningen og talismanen: samme slags fil og samme sted i REU'en
+FILMS = {G_INTRO: ("intro.bin", PAK_INTRO), G_SLUT: ("slut.bin", PAK_SLUT), G_AWARD: ("award.bin", PAK_AWARD)}
+SCENE_PART = 0x80000            # slutningen og talismanen: i pakken har hvert saet sin faste plads (load.c)
 
 
 def pack_part(data, start, stop):
@@ -199,13 +204,15 @@ def jobs():
         yield G_FRONT + n // FRONT_BLOCK, FRONT + n, front[n:n + FRONT_BLOCK]
     # introen: hoved, afspiller og lyd; saa de faste farver og de egne farver,
     # der begge laegges paa de faste farvers plads (intro/player.c)
-    if (build / "intro.bin").exists():
-        intro = (build / "intro.bin").read_bytes()
-        at = [int.from_bytes(intro[8 + i * 8:11 + i * 8], "little") for i in range(3)]
-        size = [int.from_bytes(intro[12 + i * 8:15 + i * 8], "little") for i in range(3)]
-        yield G_INTRO, INTRO, intro[:at[0] + size[0]]
-        for i in (1, 2):
-            yield G_INTRO + i, INTRO + at[1], intro[at[i]:at[i] + size[i]]
+    for number, (name, _) in FILMS.items():
+        if (build / name).exists():
+            film = (build / name).read_bytes()
+            at = [int.from_bytes(film[8 + i * 8:11 + i * 8], "little") for i in range(3)]
+            size = [int.from_bytes(film[12 + i * 8:15 + i * 8], "little") for i in range(3)]
+            yield number, INTRO, film[:at[0] + size[0]]
+            for i in (1, 2):
+                if size[i]:
+                    yield number + i, INTRO + at[1], film[at[i]:at[i] + size[i]]
 
 
 def check(job):
@@ -231,10 +238,16 @@ def write_pak(groups):
                 at = PAK_TUNES + (number - G_TUNE) * SLOT
             elif G_FRONT <= number < G_INTRO:
                 at = PAK_MUSIC + 0x40000 + (number - G_FRONT) * FRONT_BLOCK
-            else:       # introens stykker, hvor de ligger i intro.bin
-                intro = (build / "intro.bin").read_bytes()
-                i = number - G_INTRO
-                at = PAK_INTRO + (int.from_bytes(intro[8 + i * 8:11 + i * 8], "little") if i else 0)
+            else:       # filmenes stykker, hvor de ligger i filen
+                name, at = FILMS[number & ~7]
+                film = (build / name).read_bytes()
+                i = number & 7
+                if number >= G_SLUT:
+                    assert len(data) <= SCENE_PART, "scenen er for stor til pakken"
+                    data = data.ljust(SCENE_PART, b"\0")
+                    at += i * SCENE_PART
+                elif i:
+                    at += int.from_bytes(film[8 + i * 8:11 + i * 8], "little")
             pak.seek(at)
             pak.write(data)
         return pak.seek(0, 2)

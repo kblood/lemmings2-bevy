@@ -41,6 +41,9 @@ void unpack(const u8 *src);
 #define PAK_FRONT (PAK_MUSIC + 0x40000ul)
 #define PAK_INTRO 0x4040000ul
 #define PAK_TUNES 0x4840000ul
+/* slutningen og talismanen (intro/): fast stykke paa 64 KB og saa to saet a 512 KB */
+#define PAK_SLUT 0x4A00000ul
+#define PAK_AWARD 0x4C00000ul
 #define TUNE_SLOT 0x18000ul
 
 static u8 by;
@@ -140,6 +143,13 @@ static u8 pak_group(u16 group)
     } else if (group < G_INTRO) {
         len = (u32)(group - G_FRONT) << 15;
         at = PAK_FRONT + len; reu = FRONT_DATA + len; len = 0x8000ul;
+    } else if (group >= G_SLUT) {
+        at = group < G_AWARD ? PAK_SLUT : PAK_AWARD;
+        reu = INTRO_REU; len = 0x10000ul;
+        if ((u8)group & 3) {
+            at += (u32)((u8)group & 3) << 19;
+            reu += SCENE_SET; len = 0x80000ul;
+        }
     } else {
         /* introens hoved: sted og laengde for lyd, faste farver og egne */
         i = (u8)(group - G_INTRO);
@@ -280,7 +290,7 @@ uint8_t load_group(uint16_t group)
             result = LOAD_OK;
             break;
         }
-        if (group >= G_INTRO && pressed()) {    /* introen springes over */
+        if (group >= G_INTRO && group < G_SLUT && pressed()) {    /* introen springes over */
             while (pressed()) ;     /* trykket maa ikke ramme menuen */
             result = LOAD_FAILED;
             break;
@@ -340,6 +350,19 @@ uint8_t load_intro(uint8_t own)
     r = load_group(G_INTRO);
     if (r != LOAD_FAILED) r = load_group((u16)(G_INTRO + 1 + own));
     return (u8)(r != LOAD_FAILED);
+}
+
+uint8_t load_scene(uint16_t group, uint8_t own)
+{
+    static u8 b;
+    u8 id = (u8)group;
+    dma(0x91, &b, INTRO_REU + 32, 1);   /* hovedets byte 32: gruppen; introen har 0 */
+    if (b == id) return 1;
+    if (id == (u8)G_SLUT) load_group(G_ENDING);
+    if (!load_group(group) && !load_group((u16)(group + 1 + own))) return 1;
+    b = 0;                      /* det halve maa ikke tages for hele scenen */
+    dma(0x90, &b, INTRO_REU + 32, 1);
+    return 0;
 }
 
 /* ---------- fremgangen ---------- */

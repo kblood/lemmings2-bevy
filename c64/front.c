@@ -15,6 +15,7 @@
 #include "uci.h"
 #include "load.h"
 #include "front.h"
+#include "intro/intro.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -81,7 +82,12 @@ static u8 front_hidden;         /* 0 = tegn i A, 1 = tegn i B */
 static u8 hover;                /* stammen, kortet viser navnet paa */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, speed, no_data;
-uint8_t front_ending;
+/* Scenerne efter "Award me!" paa resultatsiden, som originalen ($dc2e): talismanen, kortet, og er
+   alle baner klaret, tre sekunder senere beskeden (1) eller, med guld og mindst 30 overalt,
+   slutningen (2). Hvilken giver talismanens afspiller (intro/award.c). */
+#define SCENE_END 2
+#define SCENE_AWARD 3
+static u8 scene, scene_wait;
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
@@ -215,15 +221,6 @@ static u8 done(u8 t)
     u8 i;
     for (i = 0; i < LEVELS && SAVE->now.saved[t * LEVELS + i]; ++i) ;
     return i;
-}
-
-/* originalens krav til slutningen: mindst 30 reddet og guld paa alle baner */
-static u8 all_gold(void)
-{
-    u8 i;
-    for (i = 0; i < TRIBES * LEVELS; ++i)
-        if (SAVE->now.saved[i] < 30 || SAVE->now.medal[i] != 3) return 0;
-    return 1;
 }
 
 static u8 next_of(u8 t) { return (u8)(t * LEVELS + done(t) % LEVELS); }
@@ -492,7 +489,6 @@ static void go(u8 to)
     screen = to;
     redraw = 1;
     no_data = 0;
-    front_ending = 0;
 }
 
 static void preview(u8 n)
@@ -595,7 +591,7 @@ static int click(u16 x, u8 y)
             /* efter sidste bane viser kortet talismanen */
             if (res_complete || lev == LEVELS - 1) {
                 go(S_MAP);
-                front_ending = all_gold();
+                if (res_complete) scene = SCENE_AWARD;
             }
             else preview((u8)(level_no + 1));
         } else if (x >= 0x80 && x < 0xc0) preview(level_no);
@@ -605,6 +601,34 @@ static int click(u16 x, u8 y)
     }
     sfx = 1;
     return -1;
+}
+
+/* Spiller en scene (intro/), der ligger dér, hvor indlaeseren ogsaa hoerer til. */
+static u8 play_scene(u16 group, u8 what)
+{
+    u8 was = P8(0xD031), own = front_palettes(), next = 0;
+    loader_in();
+    if (load_scene(group, own)) {
+        P8(0xD031) = 0;         /* afspilleren regner med 1 MHz */
+        next = intro_run(own ? (u8)(what | 0x80) : what);
+        P8(0xD031) = was;
+        front_show();
+    }
+    redraw = 1;
+    return next;
+}
+
+/* Kaldes, mens en scene er paa vej: tryk paa kortet gaelder ikke. */
+static void scenes(u8 frames)
+{
+    if (scene == SCENE_AWARD) {
+        scene_wait = 150;
+        scene = play_scene(G_AWARD, tribe);
+    } else if (scene_wait > frames) scene_wait -= frames;
+    else {
+        play_scene(scene == SCENE_END ? G_SLUT : G_AWARD, TRIBES);
+        scene = 0;
+    }
 }
 
 int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
@@ -626,7 +650,8 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
     mouse_moved = 0;
     if (screen == S_PREVIEW && cury < 64) cury = 64;
 
-    if (!redraw) {
+    if (scene) scenes(frames);
+    else if (!redraw) {
         /* hoejre museknap (og mellemrum) virker ogsaa som tilbage */
         if ((pressed & (IN_MENU | IN_PAUSE)) && screen != S_MAIN) go(S_MAIN);
         else if ((pressed & IN_AGAIN) && screen == S_RESULT) play = level_no;
@@ -636,7 +661,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
             if (t != hover) rename_map(t);
         }
     }
-    if (redraw) {
+    if (redraw && scene != SCENE_AWARD) {   /* talismanen kommer foer kortet */
         redraw = 0;
         switch (screen) {
         case S_MAIN:
