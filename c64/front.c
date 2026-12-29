@@ -160,6 +160,13 @@ static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
     return status;
 }
 
+/* Straalen er under eller over billedet. Ikke een bestemt linje: afbrydelsen (irq.s) staar paa
+   linje 251 og tager flere, saa den, der ventede paa netop den, kunne vente for evigt. */
+static u8 outside(void)
+{
+    return P8(0xD012) >= 251 || P8(0xD011) & 0x80;
+}
+
 /* Skaermen slukkes, til det naeste billede er sat: ellers ses det gamle i de nye farver.
    Slukningen virker foerst fra naeste billede, derfor ventes der to gange. */
 void front_blank(void)
@@ -167,8 +174,8 @@ void front_blank(void)
     u8 i;
     P8(0xD011) = 0x2B;
     for (i = 0; i < 2; ++i) {
-        while (P8(0xD012) == 251) ;
-        while (P8(0xD012) != 251) ;
+        while (outside()) ;
+        while (!outside()) ;
     }
 }
 
@@ -292,7 +299,7 @@ static void patch(u16 n, u8 ab)
 static void flip(void)
 {
     u8 ab = front_hidden;
-    while (P8(0xD012) != 251) ;
+    while (!outside()) ;
     if (ab) {
         P8(0xDD00) = P8(0xDD00) & 0xfc;         /* bank 3 */
         P8(0xD018) = 0x08;
@@ -628,7 +635,6 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
         }
     }
     if (redraw) {
-        redraw = 0;
         switch (screen) {
         case S_MAIN:
             load_screen(E_MAIN);
@@ -647,6 +653,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
         use_palette(screen == S_MAIN ? 0 : screen == S_MAP ? 1 : 2);
         flip();
         events_clear();
+        redraw = 0;             /* nu ses skaermen, og tryk gaelder den (proeverne venter paa det) */
     }
     if (play >= 0) use_palette(255);    /* banerne er regnet til de normale farver */
     pointer_place();

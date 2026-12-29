@@ -70,6 +70,7 @@ SECTIONS {
         /* menuerne med deres variable; swap_kernel gemmer dem, saa de overlever spillet */
         .frontov {
             *front.o(.text .text.* .rodata .rodata.*) *menu.o(.text .text.* .rodata .rodata.*)
+            __front_vars = .;       /* herfra skriver menuerne (test/lang.py) */
             *front.o(.data .data.* .bss .bss.* .noinit .noinit.*)
             *menu.o(.data .data.* .bss .bss.* .noinit .noinit.*)
         }
