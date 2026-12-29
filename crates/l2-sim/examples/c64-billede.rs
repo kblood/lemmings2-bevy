@@ -184,7 +184,8 @@ fn main() {
     for s in &shots {
         let (pc, c64) = (mask(&s.pc[0], &s.pc[1]), mask(&s.c64[0], &s.c64[1]));
         for &(anim, frame, b) in &s.bobs {
-            let name = NAMES.iter().find(|n| n.0 == anim).map_or(format!("bob {anim:#x}"), |n| n.1.into());
+            // de andre er stempler, der vises, mens de saettes: C64 har dem i jorden
+            let Some(name) = NAMES.iter().find(|n| n.0 == anim).map(|n| n.1) else { continue };
             if let Some((cover, extra)) = measure(&pc, &c64, b) {
                 kinds.entry(format!("effekt {name}")).or_default().push(Hit { pass: s.pass, cover, extra, at: b, note: format!("billede {frame}") });
             }

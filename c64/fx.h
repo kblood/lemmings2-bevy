@@ -17,7 +17,7 @@ extern uint16_t fx_shots;   /* lib/shot.s: skudposterne (0 = ingen) */
 extern uint16_t fx_ropes;   /* lib/rope.s: r_used, r_n */
 extern uint16_t fx_pour;    /* lib/pour.s: src_n */
 /* fx_add (asm/tribe.s): haendelser, som fx.c henter */
-enum { FX_EXPLODE, FX_SPLASH };
+enum { FX_EXPLODE, FX_SPLASH, FX_TILE /* x = objektet (fra OBJECTS) */ };
 #define FX_QUEUE 4
 extern uint8_t fx_count, fx_type[FX_QUEUE];
 extern uint16_t fx_x[FX_QUEUE], fx_y[FX_QUEUE];

@@ -19,6 +19,13 @@ typedef uint16_t u16;
 #define P8(a) (*(volatile u8 *)(a))
 #define STATE __attribute__((section(".fxstate")))
 
+#define R_OBJECTS 0x40000ul
+#define R_LINKS 0x41000ul   /* 64 a 6 byte: adresse (to ord), art */
+/* c64-gfx */
+#define R_COLS 0x30004ul
+#define R_ANIMHEAD 0x30c00ul
+#define R_BITMAP 0x32000ul
+#define R_SCREEN 0x3a000ul
 #define R_XREC 0x54000ul
 #define R_PROG 0x4a000ul    /* programmets $4000-$CFFF */
 #define R_PATHS 0x53100ul   /* pc $386e6 */
@@ -28,7 +35,7 @@ typedef uint16_t u16;
 #define R_TILES (R_FX + 0x300)
 #define R_PARTICLES (R_FX + 0x1400)
 
-enum { SPEAR, SPINNER, BALL, BOMB, ROPE, SPLASH, BALLOON, POP, BOOM, FUSE, LASER, FLAME, CHUTE, JET, CLUB, IMAGES };
+enum { SPEAR, SPINNER, BALL, BOMB, ROPE, SPLASH, BALLOON, POP, BOOM, FUSE, LASER, FLAME, CHUTE, JET, CLUB, CANNON };
 #define TIMED 10
 #define LEMS 100
 
@@ -229,6 +236,28 @@ static void drops(void)
     }
 }
 
+/* lunten over en kanon, der venter (pc run_objects, link-art 1) */
+static void cannons(void)
+{
+    static u16 link[3], rec[7], part[4];
+    static u16 last;
+    u8 i;
+    last = 0;
+    for (i = 0; i < 64; ++i) {
+        fetch(link, R_LINKS + (u16)i * 6, 6);
+        if (link[2] != 1 || link[1] == last) continue;
+        last = link[1];
+        link[1] -= 0xa8fc;                      /* OBJECTS */
+        fetch(rec, R_OBJECTS + link[1], sizeof rec);
+        if (!rec[6]) continue;                  /* +$c: skudt efter; +$a: ventetid */
+        fetch(part, R_OBJECTS + link[1] + 0x16 + (u16)((rec[0] - 1) * 8), 8);
+        if (part[3]) continue;                  /* den skyder */
+        gx = (int)part[0] + 1;
+        gy = (int)part[1] + 14;
+        draw(CANNON, rec[5] & 7, 0, 0);
+    }
+}
+
 /* ---------- det, der varer lidt ---------- */
 NOINLINE static void start(u8 what, int x, int y)
 {
@@ -244,20 +273,58 @@ NOINLINE static void start(u8 what, int x, int y)
     timed[i].y = y;
 }
 
+NOINLINE static void stash(const void *from, unsigned long to, u16 len)
+{
+    reu_c64 = (u16)from;
+    reu_addr[0] = (u8)to;
+    reu_addr[1] = (u8)(to >> 8);
+    reu_addr[2] = (u8)(to >> 16);
+    reu_len = len;
+    reu_cmd = 0x90;
+    reu_transfer();
+}
+
+/* Et objekts stille dele er tilbage paa billede 0: pc'en tegner felterne ind i
+   jorden (advance, animate_part), saa gravet jord gror ud. anim.s viser
+   banebilledet ved billede 0, saa felterne laegges ind i det (tabellen: anim.s). */
+static void ground(u16 object)
+{
+    static u8 h[10], e[10];
+    static u16 size[2], blob;
+    u8 cols, i;
+    unsigned long at;
+    fetch(h, R_ANIMHEAD, sizeof h);
+    fetch(size, R_OBJECTS + object, 4);         /* antal dele, laengde */
+    fetch(&cols, R_COLS, 1);
+    at = h[6] | (u16)h[7] << 8 | (unsigned long)h[8] << 16;
+    for (i = h[4]; i; --i, at += 10) {
+        u16 cell;
+        fetch(e, at, 10);
+        if (e[1] == 0xff || e[2] != 1 || (u16)(*(u16 *)&e[6] - object) >= size[1]) continue;
+        fetch(&blob, (unsigned long)h[9] << 16 | *(u16 *)&e[8], 2);
+        fetch(buf, (unsigned long)h[5] << 16 | blob, 18);
+        cell = (u16)e[1] * cols + e[0];
+        stash(buf, R_BITMAP + (unsigned long)cell * 8, 16);
+        stash(buf + 16, R_SCREEN + cell, 2);
+    }
+}
+
 static void events(void)
 {
     u8 i, passed = (u8)(fx_clock - clock);
     clock = fx_clock;
     for (i = 0; i < TIMED; ++i) {
         u8 what = (u8)(timed[i].what - 1);
-        u8 life = what == SPLASH ? 8 : 2;
+        /* pc'en viser eksplosion og knald i eet trin */
+        u8 life = what == SPLASH ? 8 : 1;
         if (!timed[i].what) continue;
         if (passed >= life || (timed[i].age += passed) >= life) timed[i].what = 0;
     }
     for (i = 0; i < fx_count; ++i) {
         int x = (int)fx_x[i], y = (int)fx_y[i];
         /* stedet er stemplets hjoerne (eksplosion) eller skuddet (plask) */
-        if (fx_type[i] == FX_EXPLODE) start(BOOM, x - 6, y - 5);
+        if (fx_type[i] == FX_TILE) ground((u16)x);
+        else if (fx_type[i] == FX_EXPLODE) start(BOOM, x - 6, y - 5);
         else start(SPLASH, x - 7, (y & ~7) - 20);
     }
     fx_count = 0;
@@ -328,7 +395,7 @@ static void lemmings(void)
             draw(FUSE, fuses[i] / 15, (s8)(hx - dx), (s8)(hy - 7));
         }
         if (state == 0x18 || state == 0x26) {
-            if (frame == 0x10 || frame == 0x11) draw(BOOM, 0, -13, -14);
+            if (frame == 0x10) draw(BOOM, 0, -13, -14);
             if (state == 0x18 && !tribe && frame >= 0x10 && frame < 0x45 && exploding < 8) {
                 ++exploding;
                 bits(x, y, frame);
@@ -362,7 +429,7 @@ static void lemmings(void)
             u8 k, n;
             record(i);
             n = xr[2];
-            if (!xr[0] || n > 12 || xr[3]) break;
+            if (n > 12 || xr[3]) break;     /* xr[3]: endnu intet trin */
             gx = x + (s8)xr[10];
             gy = y - 17;
             for (k = 0; k <= n; ++k, gy -= 8)
@@ -421,6 +488,7 @@ __attribute__((section(".text.fxentry"), used)) void fx_main(void)
     if (tribe) {
         if (fx_pour) drops();
         if (fx_ropes) ropes();
+        if (images[CANNON].cols) cannons();
     }
     events();
     lemmings();
