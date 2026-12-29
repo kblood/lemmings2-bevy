@@ -88,8 +88,16 @@ trigger:
     sta v2e
     lda part+1
     sta v2e+1
-    /* pc'ens nx -= 1 for art 5 virker ikke: stedet er gemt inden kontakten */
+    /* pc'ens nx -= 1 for art 5 virker ikke: stedet er gemt inden kontakten.
+     * Kun springer figuren i samme trin, er det dér, hullet kommer. */
     ldx kind5
+    beq 3f
+    ldy tick_index
+    lda fuses,y
+    cmp #1
+    bne 3f
+    sta nudge
+3:
     lda #0xff
     sta orec+13
     lda trig_wait,x
