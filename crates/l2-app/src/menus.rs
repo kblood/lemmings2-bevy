@@ -190,26 +190,42 @@ pub fn preview(art: &Art, card: &TribeCard, results: &Results, tribe: usize, lev
     c
 }
 
-/// Two pixels of every tile, for the part of the map the view can reach (`$e41c`, `$e670`). The place
-/// within its frame is worked out here by centring; the program rounds to 8 pixels.
-fn minimap(sim: &Sim, out: &mut Image) {
+/// Two pixels of every tile, for the part of the map the view can reach (`$e41c`, `$e670`).
+pub fn minimap(sim: &Sim, out: &mut Image) {
+    // The whole map; the frame is 22 bytes by 88 lines, and a byte holds four tiles.
+    const WIDE: i32 = 22;
+    let (cols, rows) = (sim.cols as i32, sim.rows as i32);
+    let pixel = |x: i32, y: i32| {
+        if !(0..cols).contains(&(x / 2)) || !(0..rows).contains(&y) {
+            return 16;
+        }
+        let tile = sim.cells.get((y * cols + x / 2) as usize).unwrap_or(0) & 0x3ff;
+        match sim.a.style.tiles.get(tile as usize) {
+            Some(t) if tile != 0 => (0..4).fold(16, |v, p| v | ((t[p * 8 + 3] >> (7 - x % 2) & 1) as u8) << p),
+            _ => 16,
+        }
+    };
+    // `$e48a` centres the whole map and `$e578` takes off what the view cannot reach. Both count in bytes,
+    // and the blitter drops an odd one.
     let (lo, hi) = (sim.level.min_scroll, sim.level.max_scroll);
-    let cut = |v: i16, by: i16, n: usize| ((v.max(0) / by) as usize).min(n);
-    let (x0, y0) = (cut(lo.0 + 16, 16, sim.cols), cut(lo.1 + 16, 8, sim.rows));
-    let (x1, y1) = (sim.cols.min((hi.0.max(0) / 16) as usize + 21), sim.rows.min((hi.1.max(0) as usize + 176) / 8));
-    let (w, h) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
-    let mut map = Image::new(w * 2, h, 16);
-    for y in 0..h {
-        for x in 0..w {
-            let tile = sim.cells.get((y0 + y) * sim.cols + x0 + x).unwrap_or(0) & 0x3ff;
-            let Some(t) = sim.a.style.tiles.get(tile as usize).filter(|_| tile != 0) else { continue };
-            for i in 0..2 {
-                let v = (0..4).fold(0, |v, p| v | (t[p * 8 + 3] >> (7 - i) & 1) << p);
-                map.px[y * w * 2 + x * 2 + i] = 16 + v as u8;
+    let (lo, hi) = ((lo.0 as i32, lo.1 as i32), (hi.0 as i32, hi.1 as i32));
+    let wide = (cols + 3) / 4 & !1;
+    let left = lo.0 >> 7;
+    let spare = ((cols + 3 - (hi.0 >> 4) - 20) >> 3).max(1) - 1;
+    let words = wide / 2 - left - spare;
+    let x = (18 + (WIDE - wide) / 2 + spare) & !1;
+    let below = rows - ((hi.1 + 0xc0) >> 3);
+    let top = lo.1 >> 3;
+    let y = 64 + (84 - rows >> 1) + (below >> 1) + (top >> 1);
+    let lines = rows - below - top;
+    for r in 0..lines.max(0) {
+        for c in 0..words.max(0) * 16 {
+            let (tx, ty) = (x * 8 + c, y + r);
+            if (0..out.w as i32).contains(&tx) && (0..out.h as i32).contains(&ty) {
+                out.px[(ty * out.w as i32 + tx) as usize] = pixel(left * 16 + c, top + r);
             }
         }
     }
-    out.blit(&map.crop(0, 0, map.w.min(176), map.h.min(88)), 144 + (176 - map.w.min(176) as i32) / 2, 64 + (88 - h.min(88) as i32) / 2);
 }
 
 pub struct Outcome {
@@ -227,8 +243,9 @@ pub fn comment(o: &Outcome) -> usize {
     match o.medal {
         Medal::None => 0,
         Medal::Gold => 14,
-        // With a loss allowed for gold the program can count below its table; stay inside.
-        Medal::Silver if lost - (o.gold_loss as i32) < 7 => (14 - lost).max(7) as usize,
+        // Where gold allows a loss this can reach the comments for bronze, as in the program. Below the
+        // table, where it reads an address from its own text, no level can come (see the tests).
+        Medal::Silver if lost - (o.gold_loss as i32) < 7 => (14 - lost).max(0) as usize,
         Medal::Silver => 7,
         Medal::Bronze => match lost - o.total as i32 / 2 {
             d if d < 6 => (7 - d) as usize,
@@ -382,7 +399,7 @@ mod tests {
                     let range = match medal {
                         Medal::None => 0..=0,
                         Medal::Bronze => 1..=6,
-                        Medal::Silver => 7..=13,
+                        Medal::Silver => 0..=13,
                         Medal::Gold => 14..=14,
                     };
                     assert!(range.contains(&n), "{total} {saved} {gold_loss}: {n}");

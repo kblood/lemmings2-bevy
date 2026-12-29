@@ -3,7 +3,7 @@
 
 use crate::front::{Cue, Tune};
 use l2_data::{Result, STYLES, mmd::{Module, Player}, program::Program, sfx::{self, Effect}, source::Source};
-use std::{collections::HashMap, sync::{Arc, Mutex, MutexGuard}};
+use std::{collections::{HashMap, VecDeque}, sync::{Arc, Mutex, MutexGuard}};
 
 pub const RATE: u32 = 44_100;
 /// Two of Paula's channels at full volume just reach full scale, as in the music.
@@ -13,7 +13,15 @@ const EFFECT: f32 = 63.0 / 64.0 / 2.0;
 pub struct Mixer {
     music: Option<Player>,
     effect: Option<(Arc<Effect>, f64)>,
+    /// Sound of the intro, which is made picture by picture.
+    film: VecDeque<[f32; 2]>,
+    /// Enough of it is there to begin.
+    rolling: bool,
 }
+
+/// What waits before the intro's sound begins, and the most that may wait: 1/12 and 1/4 s.
+const FILM_START: usize = RATE as usize / 12;
+const FILM_MOST: usize = RATE as usize / 4;
 
 impl Mixer {
     pub fn play(&mut self, e: Arc<Effect>) {
@@ -25,8 +33,30 @@ impl Mixer {
         self.music = m.map(|m| Player::new(m, RATE));
     }
 
+    /// More of the intro's sound.
+    pub fn film(&mut self, more: &[[f32; 2]]) {
+        self.film.extend(more);
+        if self.film.len() > FILM_MOST {
+            // Nobody listens yet, or the picture was held up: stay close to it.
+            self.film.drain(..self.film.len() - FILM_START);
+        }
+        self.rolling |= self.film.len() >= FILM_START;
+    }
+
+    /// The intro is over; what waits is not played.
+    pub fn film_end(&mut self) {
+        self.film.clear();
+        self.rolling = false;
+    }
+
     pub fn next_frame(&mut self) -> [f32; 2] {
         let mut out = self.music.as_mut().map_or([0.0; 2], Player::next_frame);
+        if self.rolling {
+            match self.film.pop_front() {
+                Some(v) => out = [out[0] + v[0], out[1] + v[1]],
+                None => self.rolling = false,
+            }
+        }
         if let Some((e, at)) = &mut self.effect {
             match e.samples.get(*at as usize) {
                 Some(&v) => {
@@ -74,6 +104,7 @@ impl Sounds {
     fn tune(&mut self, t: Tune) -> Result<Arc<Module>> {
         let file = match t {
             Tune::Main => "Maintune".into(),
+            Tune::End => "endtune".into(),
             Tune::Tribe(n) => format!("{}/tune", STYLES[n % STYLES.len()]),
         };
         if let Some(m) = self.tunes.get(&file) {
@@ -85,7 +116,7 @@ impl Sounds {
     }
 }
 
-fn lock(m: &Mutex<Mixer>) -> MutexGuard<'_, Mixer> {
+pub fn lock(m: &Mutex<Mixer>) -> MutexGuard<'_, Mixer> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -117,6 +148,20 @@ impl Iterator for Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_intro_waits_for_enough_sound_and_never_falls_far_behind() {
+        let mut m = Mixer::default();
+        m.film(&[[0.5; 2]; 882]);
+        assert_eq!(m.next_frame(), [0.0; 2]);
+        for _ in 0..30 {
+            m.film(&[[0.5; 2]; 882]);
+        }
+        assert!(m.film.len() <= FILM_MOST);
+        assert_eq!(m.next_frame(), [0.5; 2]);
+        m.film_end();
+        assert_eq!(m.next_frame(), [0.0; 2]);
+    }
 
     #[test]
     fn a_new_effect_ends_the_last() {

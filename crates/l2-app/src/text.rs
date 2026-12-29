@@ -159,7 +159,12 @@ impl Writer<'_> {
     fn glyph(&mut self, c: u8) {
         if let Some(img) = (c as usize).checked_sub(33).and_then(|n| self.art.font.get(n)) {
             let colour = self.colour << 2;
-            self.out.blit_map(img, self.at.0, self.at.1, |v| if v & 2 != 0 { v | colour } else { v });
+            let paint = |v| if v & 2 != 0 { v | colour } else { v };
+            self.out.blit_map(img, self.at.0, self.at.1, paint);
+            if self.at.0 + img.w as i32 > self.out.w as i32 {
+                // The blitter goes on in the next line of the screen.
+                self.out.blit_map(img, self.at.0 - self.out.w as i32, self.at.1 + 1, paint);
+            }
         }
         self.at.0 += self.art.advance(c);
     }

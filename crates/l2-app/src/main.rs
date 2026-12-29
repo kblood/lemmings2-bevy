@@ -13,9 +13,9 @@ use bevy::{
     window::{CursorOptions, MonitorSelection, PrimaryWindow, WindowMode, WindowPlugin, WindowResolution},
 };
 use l2_app::{
-    audio::{Mixer, RATE, Sounds, Stream},
+    audio::{Mixer, RATE, Sounds, Stream, lock},
     canvas::{H, W},
-    front::{Front, Key, Pad, TICKS},
+    front::{Front, Key, Pad, Place, TICKS},
     save::Store,
 };
 use l2_data::{program::Program, source::{Memory, Source, file_list}};
@@ -27,7 +27,8 @@ const HELP: &str = "Lemmings 2 (Amiga) in Bevy
   --data FOLDER   the game's folder (default: the variable L2_DATA, then known places)
   --level N       start at level 0-119 (ten per tribe) or 120-123 (practice)
   --shot FILE     save the window's picture as PNG after three seconds and leave
-  --mute          without sound";
+  --mute          without sound
+  --no-intro      begin with the main menu; a click or a key ends the intro too";
 
 #[derive(Resource, Default, Clone)]
 struct Options {
@@ -35,6 +36,7 @@ struct Options {
     level: Option<usize>,
     shot: Option<String>,
     mute: bool,
+    no_intro: bool,
 }
 
 fn options() -> Result<Options, String> {
@@ -47,6 +49,7 @@ fn options() -> Result<Options, String> {
             "--level" => o.level = Some(value()?.parse().ok().filter(|n| *n < 124).ok_or("--level needs a number, 0-123")?),
             "--shot" => o.shot = Some(value()?),
             "--mute" => o.mute = true,
+            "--no-intro" => o.no_intro = true,
             _ => return Err(HELP.into()),
         }
     }
@@ -226,6 +229,10 @@ fn begin(commands: &mut Commands, options: &Options, src: Arc<dyn Source>) {
         let mut front = Front::new(src.clone(), prog, store())?;
         if let Some(n) = options.level {
             front.jump(n)?;
+        } else if !options.no_intro
+            && let Err(e) = front.play_intro(RATE)
+        {
+            warn!("no intro: {e}");
         }
         Ok(Game { front, sounds })
     };
@@ -327,6 +334,14 @@ fn tick(mut game: ResMut<Game>, mut waiting: ResMut<Waiting>, buttons: Res<Butto
     pad.keys.clear();
     pad.right = false;
     pad.left = buttons.pressed(MouseButton::Left);
+    let film = std::mem::take(&mut game.front.film);
+    if let Some(s) = &game.sounds {
+        let mut mixer = lock(&s.mixer);
+        match game.front.place() {
+            Place::Intro => mixer.film(&film),
+            _ => mixer.film_end(),
+        }
+    }
     for c in std::mem::take(&mut game.front.cues) {
         if let Some(Err(e)) = game.sounds.as_mut().map(|s| s.cue(c)) {
             warn!("{c:?}: {e}");
