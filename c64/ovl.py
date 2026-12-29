@@ -343,42 +343,38 @@ def link(name, level, files, built, paged):
 
 def fit(name, level, files, built):
     """Deler de stykker om vinduet, der ventes at koste mindst (LOADS)."""
-    stress = os.environ.get("OVL_PAGE_ALL")
-    if not stress:
-        try:
-            return (*link(name, level, files, built, []), [])
-        except Full:
-            pass
     size = {u: n for u, n in unit_sizes(files, built).items() if n > 100}
     cost = {u: LOADS.get(u, LOADS_ELSE) * (n + SEG_CALL) for u, n in size.items()}
     order = sorted(size, key=lambda u: (cost[u], u))
-    if stress:                  # prisproeve: saa mange stykker i vinduet, som der kan vaere
-        paged = []
-        for u in order:
-            if len(paged) < SEG_MAX:
-                try:
-                    link(name, level, files, built, paged + [u])
-                    paged.append(u)
-                except Full:
-                    pass
-        return (*link(name, level, files, built, paged), paged)
     # det faste, naar intet deles, og et skoen over seg.s og trampolinerne
     total = sum(len(d) for f in files for _, flags, d in sections(built[f]) if flags & 2)
     room = sum(r[2] - 1 for r in REGIONS)
-    order = order[:18]
     choices = []
-    for n in range(2, min(SEG_MAX, len(order)) + 1):
-        for some in itertools.combinations(order, n):
+    for n in range(2, min(SEG_MAX, len(order[:18])) + 1):
+        for some in itertools.combinations(order[:18], n):
             sizes = [size[u] for u in some]
             if max(sizes) < REGIONS[WINDOWS[0]][2] and total - sum(sizes) + max(sizes) + 200 + 8 * n <= room:
                 choices.append((sum(cost[u] for u in some), some))
     error = f"bane {level}: overlayet er fuldt, og intet valg af stykker hjaelper"
-    for _, some in sorted(choices)[:400]:
+    for some in ((), *(c[1] for c in sorted(choices)[:400])):
         try:
-            return (*link(name, level, files, built, list(some)), list(some))
+            found = (*link(name, level, files, built, list(some)), list(some))
+            break
         except Full as e:
             error = str(e)
-    sys.exit(error)
+    else:
+        sys.exit(error)
+    if os.environ.get("OVL_PAGE_ALL"):  # prisproeve: saa mange stykker i vinduet, som der kan vaere
+        for u in order:
+            paged = found[-1]
+            if u not in paged and len(paged) < SEG_MAX:
+                try:
+                    found = (*link(name, level, files, built, paged + [u]), paged + [u])
+                except Full:
+                    pass
+        # link skriver filerne: det sidste forsoeg kan have vaeret et, der ikke gik
+        found = (*link(name, level, files, built, found[-1]), found[-1])
+    return found
 
 
 def build():

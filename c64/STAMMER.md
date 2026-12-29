@@ -415,11 +415,10 @@ Regler:
 
 Alle evner er flyttet, og på 31 af de 110 baner kan banens kode ikke være i
 RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
-`ovl.py` lader dér hele filer deles om et vindue i overlayet:
+`ovl.py` lader dér stykker af koden deles om et vindue i overlayet:
 
-- Kun når banen ikke kan være der. Rækkefølgen står i `PAGE_FIRST` (kode, der
-  sjældent kører) og `PAGE_LAST` (tages nødigst); højst 8 stykker på `$28000` +
-  stykke · `$1000` i banens billede.
+- Kun når banen ikke kan være der. Højst 8 stykker på `$28000` + stykke · `$1000`
+  i banens billede.
 - Kald udefra går gennem en tre-linjers trampolin (`jsr seg_call`, stykke,
   adresse); `lib/seg.s` henter stykket med REU-DMA og kalder. A, X, Y og flagene
   går uændret begge veje. Det forrige stykke hentes kun tilbage, hvis kaldet kom,
@@ -435,7 +434,10 @@ RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
 - `ovl.py` vælger den kombination, der ventes at koste mindst DMA pr. trin;
   `LOADS` er skønnet over, hvor tit hvert stykke hentes. Bliver en evne langsom,
   så se på `seg_load` i profilen og ret tallet.
-- Brug ikke `.balign` i overlaykode: pakningen regner ikke med hullet.
+- Brug ikke `.balign` i overlaykode: pakningen regner ikke med hullet. En vektor i
+  overlayet må derfor ikke læses med `jmp (vektor)`; ret operanden (`.byte 0x4c`).
+- Et kald til et andet stykke bruger REU'ens registre: sæt dem alle, efter kaldet
+  og ikke før.
 - `build/ovl/map` viser for hver bane, hvad der deles. `OVL_PAGE_ALL=1` tvinger
   så mange filer i vinduet, som der kan være (prisprøve).
 
@@ -495,6 +497,7 @@ Regler, der følger med:
   `enter_state`, `enter_walk` og `load_anim`, kalder `xrec_need` først. Krogene
   for is, objekter og eksplosion kaldes med `xrec` hentet. Et trin, der kun læser
   `xrec`, kan sætte `xrec_in` til 2 til sidst, så gemmes den ikke.
+  `test/profil.py` stopper med fejl, hvis et trin bryder reglen.
 - Kode, der skriver i jordplanet uden om `terrain.s`, sætter `dig_past` til 0.
 - Der er plads til 60 lemminger (`MAX_LEMS`), som er en stamme.
 - Kun det faste plan (plan 4) holdes ved lige i `$00000`-`$266FF`; farveplanerne
