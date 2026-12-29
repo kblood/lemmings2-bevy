@@ -703,8 +703,16 @@ fn whole(s: &Screen) -> Vec<u8> {
 /// multicolour er hvert af skriftens punkter to brede og to hoeje, ellers kan det ikke laeses,
 /// saa en linje er hoejst 19 tegn og to tegnceller hoej; `words` deles ved `|`.
 fn notice(pal: &Palette, art: &Art, (multi, bg): (bool, u8), (middle, row): (usize, usize), words: &str) -> Vec<u8> {
-    // Panelets skrift er engelsk: Aa er et A med ring over.
-    const RING: [&str; 8] = ["  ##  ", " #  # ", "  ##  ", " #### ", "##  ##", "######", "##  ##", "      "];
+    // Panelets skrift er engelsk: Aa er et A med ring over. B og D har dér saa smaa huller,
+    // at "BANEDATA" lignede "HANEDATA".
+    let own = |c: char| -> Option<[&str; 8]> {
+        Some(match c {
+            'Å' => ["  ##  ", " #  # ", "  ##  ", " #### ", "##  ##", "######", "##  ##", "      "],
+            'B' => ["##### ", "##  ##", "##  ##", "##### ", "##  ##", "##  ##", "##### ", "      "],
+            'D' => ["####  ", "## ## ", "##  ##", "##  ##", "##  ##", "## ## ", "####  ", "      "],
+            _ => return None,
+        })
+    };
     let lines: Vec<String> = if multi { words.split('|').map(str::to_owned).collect() } else { vec![words.replace('|', " ")] };
     let chars = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
     let cw = if multi { 2 } else { 1 };
@@ -717,9 +725,9 @@ fn notice(pal: &Palette, art: &Art, (multi, bg): (bool, u8), (middle, row): (usi
     for (n, line) in lines.iter().enumerate() {
         let mut c = Canvas::default();
         let line: Vec<char> = format!("{line:^chars$}").chars().collect();
-        text::panel(art, &mut c.px, 0, 0, &line.iter().map(|&c| if c.is_ascii() { c as u8 } else { b' ' }).collect::<Vec<u8>>());
-        for (i, _) in line.iter().enumerate().filter(|(_, c)| **c == 'Å') {
-            for (y, row) in RING.iter().enumerate() {
+        text::panel(art, &mut c.px, 0, 0, &line.iter().map(|&c| if own(c).is_none() { c as u8 } else { b' ' }).collect::<Vec<u8>>());
+        for (i, shape) in line.iter().enumerate().filter_map(|(i, &c)| own(c).map(|s| (i, s))) {
+            for (y, row) in shape.iter().enumerate() {
                 for (x, _) in row.bytes().enumerate().filter(|(_, b)| *b == b'#') {
                     c.px.px[y * W + i * 8 + x + 1] = if bottom == 1 { 2 } else { 1 };
                 }

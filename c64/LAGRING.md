@@ -178,7 +178,7 @@ evneikonerne står på sort.
 
 **Skriften** på siderne er pc'ens, men i én farve uden omrids: med to farver pr. celle flød de tre
 toner sammen, og små huller lukkede sig ("g" blev til "s"). g, p, q, y, b, n, B, D, E, F, M og 5 er tegnet om
-(`glyph()`): halerne har fået plads under linjen. Beskederne bruger panelets skrift, med et Å til
+(`glyph()`): halerne har fået plads under linjen. Beskederne bruger panelets skrift, med B og D tegnet om og et Å til
 "PÅ SD/USB"; ingen anden C64-tekst har brug for Æ, Ø eller Å.
 
 **Stammekortet** bevæger sig som på pc'en: stykkerne flyver ind til deres plads efter fremgangen, og
