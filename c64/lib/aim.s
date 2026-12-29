@@ -24,10 +24,6 @@ aim_init:
     sta shot_run+6
     lda #>run_spear
     sta shot_run+7
-    lda #<leave_aim
-    sta hook_leave
-    lda #>leave_aim
-    sta hook_leave+1
     rts
 
 /* ---------- sigtet ---------- */
@@ -42,8 +38,9 @@ aim_none:
     rts
 3:  sec
     rts
-/* pc leave: en figur med sigtemaerket gaar i en ny tilstand: sigtet slippes
+/* (lib/shot.s leave_shot) pc leave: en figur med sigtemaerket gaar i en ny tilstand: sigtet slippes
  * for alle, ogsaa naar det nu er en andens */
+.globl leave_aim
 leave_aim:
     lda xrec+X_STAT
     and #16
@@ -134,8 +131,6 @@ f_add: .byte 0
 aim_click:
     lda kmouse_click
     beq 9f
-    lda #0xfe            /* alle poster er gemt */
-    sta tick_index
     jsr aim_none
     bcs 9f
     lda aiming

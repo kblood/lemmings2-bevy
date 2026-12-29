@@ -15,9 +15,9 @@
  *   free_shot      A = en fri post, C=1: ingen
  *   drop_shot      A = post: fri
  *   special_shot   C=1: der er et skud af art 5 undervejs
- *   hold_shot      A = post, X = art: holdt af figuren nr. tick_index
- * En holdt post, hvis ejer har forladt tilstanden, regnes for fri (pc'en
- * slipper den ved indgangen til en ny tilstand).
+ *   hold_shot      A = post, X = art: holdt
+ * Figuren, der holder en post, har maerket 8 i stat og postens nummer i v26;
+ * hook_leave slipper den, naar figuren faar en ny tilstand eller er vaek.
  */
 .include "layout.inc"
 .include "tribe.inc"
@@ -41,7 +41,6 @@ hook_ropes: .word shot_rts
 shot_run: .word shot_rts, shot_rts, shot_rts, shot_rts, shot_rts, shot_rts
 shots:  .space 32*NSHOTS, 0
 sv:     .space SV_SIZE, 0
-owner:  .space NSHOTS, 0
 limits: .space 8, 0               /* venstre, top, hoejre, bund */
 .globl s_slot
 s_slot: .byte 0
@@ -149,6 +148,10 @@ shot_init:
     sta fx_shots
     lda #>shots
     sta fx_shots+1
+    lda #<leave_shot
+    sta hook_leave
+    lda #>leave_shot
+    sta hook_leave+1
     lda #<limits
     sta reu_c64
     lda #>limits
@@ -220,9 +223,6 @@ hold_shot:
     lda kind
     sta shots+30,x
     pla
-    tax
-    lda tick_index
-    sta owner,x
     rts
 
 .globl free_shot
@@ -233,42 +233,30 @@ free_shot:
     jsr slot_x
     lda shots+26,x
     beq found
-    cmp #1
-    bne 3f
-    ldy at              /* holdt: er ejeren der endnu? */
-    lda owner,y
-    cmp tick_index
-    beq found
-    jsr owner_holds
-    bcs found
-3:  inc at
+    inc at
     lda at
     cmp #NSHOTS
     bne 1b
-    sec
-    rts
+    rts                 /* C = 1 */
 found:
     lda at
     clc
     rts
-/* A = ejeren; C=1, naar den ikke laengere holder noget */
-owner_holds:
-    jsr record_at
-    ldy #13
-    jsr record
-    bne 2f
-    ldy #6
-    jsr record
-    cmp #0x10
+
+/* pc leave: det holdte skud slippes; ellers sigtet (lib/aim). Bevarer Y. */
+.weak leave_aim
+leave_shot:
+    lda stat
+    and #8
     beq 1f
-    cmp #0x1b
-    beq 1f
-    cmp #0x25
-    beq 1f
-2:  sec
-    rts
-1:  clc
-    rts
+    eor stat
+    sta stat
+    lda v26
+    jmp drop_shot
+1:  lda #>leave_aim
+    beq 2f
+    jmp leave_aim
+2:  rts
 
 /* A = figurens nummer: record laeser derefter dens post */
 .globl record_at, record
