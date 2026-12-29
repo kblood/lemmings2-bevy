@@ -355,6 +355,7 @@ static void start_level(void)
             state = S_FRONT;
             return;
         }
+        front_colours(level);
     }
     if (many) reu(STASH, &many, 0x7f052ul, 1);      /* banefilen har overskrevet det */
     swap_kernel();

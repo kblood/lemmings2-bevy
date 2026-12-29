@@ -21,6 +21,9 @@
 #define G_ENDING 0x10d          /* slutmelodien: hentes foerst, naar den skal bruges */
 #define G_FRONT 0x200           /* + 32 KB-stykket af front.bin */
 #define INTRO_READY 0x49        /* REU $7F055: introen ligger der allerede */
+#define G_OWN 0x400             /* + banen: dens billede i egne farver, oven i det faste
+                                   (kun i pakken) */
+#define OWN_PALETTE 0x3bfc0ul   /* paletten, 48 byte, og "L2EF" */
 #define G_INTRO 0x300           /* +1 faste farver, +2 egne */
 
 #define LOAD_OK 0

@@ -96,6 +96,7 @@ fn dists(px: &[u8; 128], half: usize, colours: &[[f32; 3]; 16], by_line: bool) -
         let (x, y) = (half * 8 + i % 4 * 2, i / 4);
         let [a, b] = [0, 1].map(|k| colours[px[y * 16 + x + k] as usize]);
         let p = lab(match by_line {
+            _ if super::own_colours() => super::egne::halve([0, 1].map(|k| px[y * 16 + x + k]), colours),
             true => [a, b][y >> 1 & 1],
             false => [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0),
         });

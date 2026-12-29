@@ -36,7 +36,7 @@ to udgaver af de samme data:
 | udgave | indhold | bruges |
 |---|---|---|
 | `build/l2data/` | 1859 filer, 21 MB, pakket | VICE; C64 Ultimate uden pakken |
-| `build/l2levels.pak` | én fil, 77 MB, upakket, faste pladser | C64 Ultimate |
+| `build/l2levels.pak` | én fil, 87 MB, upakket, faste pladser; også banerne i deres egne farver ([GRAFIK.md](GRAFIK.md)) | C64 Ultimate |
 
 | vej | hvornår | hvordan |
 |---|---|---|

@@ -143,8 +143,8 @@ __attribute__((noinline)) static u32 entry(u16 n)
 /* C64 Ultimate og Ultimate 64 kan skifte de 16 farver (Command Interface, maal 4:
    $51 laes, $52 saet, $54 standard). Ellers bliver set_base 0, og intet skiftes. */
 static u8 pals[3][48];          /* menu, kort, sider */
-static u8 machine[48];          /* maskinens egne farver: saettes under banerne */
-static u8 pal_now = 255;        /* den palet, der er sat; 255 = maskinens */
+static u8 machine[48];          /* maskinens egne farver: til baner uden egne */
+static u8 pal_now = 255;        /* den palet, der er sat; 255 = maskinens, 254 = en banes */
 static u8 cmd[50];
 
 static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
@@ -171,12 +171,26 @@ static void blank(void)
     }
 }
 
-static void use_palette(u8 n)
+__attribute__((noinline)) static void use_palette(u8 n)
 {
     if (!set_base || n == pal_now) return;
     blank();
-    palette_command(0x52, n == 255 ? machine : pals[n], 0);
+    palette_command(0x52, n == 255 ? machine : n == 254 ? ROW : pals[n], 0);
     pal_now = n;
+}
+
+void front_colours(uint8_t level)
+{
+    u8 n = 255;
+    if (!set_base) return;
+    if (load_group((u16)(G_OWN + level)) != LOAD_MISSING) {
+        FETCH(ROW, OWN_PALETTE, 64);
+        if (ROW[48] == 'L') {
+            pal_now = 0;        /* den forrige kan have vaeret en anden banes */
+            n = 254;
+        } else load_group(level);       /* aeldre pakke, eller et halvt saet: banen forfra */
+    }
+    use_palette(n);
 }
 
 static void palette_init(void)
@@ -188,13 +202,13 @@ static void palette_init(void)
     set_base = ENTRIES;
     at = entry(E_PALETTES);
     for (i = 0; i < 3; ++i) FETCH(pals[i], at + i * 48u, 48);
-    /* blev maskinen nulstillet i en menu, staar vores palet der endnu */
-    for (i = 0; i < 3; ++i)
-        if (!memcmp(now, pals[i], 48)) {
-            palette_command(0x54, 0, 0);
-            palette_command(0x51, 0, now);
-            break;
-        }
+    /* blev maskinen nulstillet i en menu eller en bane, staar vores palet der
+       endnu; banernes kendes paa deres hvide (c64_egne.rs) */
+    for (i = 0; i < 3 && memcmp(now, pals[i], 48); ++i) ;
+    if (i < 3 || (now[3] == 0xFE && now[4] == 0xFF && now[5] == 0xFD)) {
+        palette_command(0x54, 0, 0);
+        palette_command(0x51, 0, now);
+    }
     memcpy(machine, now, 48);
 }
 
@@ -656,7 +670,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
         use_palette(screen == S_MAIN ? 0 : screen == S_MAP ? 1 : 2);
         flip();
     }
-    if (play >= 0) use_palette(255);    /* banerne er regnet til de normale farver */
+    if (play >= 0) use_palette(255);    /* slukker ogsaa skaermen; saa front_colours */
     pointer_place();
     spr_on = 1;                 /* irq.s flytter nu haanden med musen */
     P8(0xD015) = 3;
