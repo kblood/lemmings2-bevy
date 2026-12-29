@@ -193,6 +193,7 @@ static u16 passes;
 #endif
 
 static u8 speed, scroll_wait;
+static u8 took, steps_done, slow;   /* sidste omgang i hovedloekken: skaermbilleder og trin */
 static u8 skill, paused, fast, armed, pending, acc;
 /* Musen til stammernes kerne: viften valgt, knappen holdes, og et tryk, der
    endnu ikke er naaet til et trin. */
@@ -284,7 +285,7 @@ static u8 start_level(void)
     reu(FETCH, plan, 0x7f100ul, sizeof plan);
     plan_at = 0;
 #endif
-    paused = fast = armed = pending = acc = 0;
+    paused = fast = armed = pending = acc = steps_done = slow = 0;
     fan_mode = pointer_held = pointer_hit = pointer_down = 0;
     return 1;
 }
@@ -399,13 +400,19 @@ static u8 control(u16 held, u16 pressed, u8 frames)
 
 static void play(u16 held, u16 pressed, u8 frames)
 {
-    u8 redraw, steps = 0, per;
+    u8 redraw, steps = 0, per, most;
     redraw = control(held, pressed, frames);
     if (state != S_PLAY) return;
     per = fast ? 1 : per_pass;
     if (!paused) acc = (u8)(acc + frames);
-    /* bliver tegningen for langsom, saenkes tempoet i stedet for at hakke */
-    while (acc >= per && steps < 2 && !(u8)core_status()[2]) {
+    /* Kniber det, tegnes kun hvert andet trin (hurtig: hvert fjerde). Raekker det heller
+       ikke, saenkes tempoet, og det, der mangler, glemmes. Tager to trin over fire trins
+       tid, vinder man naesten intet ved at springe billeder over: saa et billede pr. trin,
+       til der igen er tid til to. */
+    if (steps_done == 2 && took >= 4 * per_pass) slow = 1;
+    if (steps_done == 1 && 2 * took < 3 * per_pass) slow = 0;
+    most = fast ? 4 : slow ? 1 : 2;
+    while (acc >= per && steps < most && !(u8)core_status()[2]) {
 #ifdef AUTOTEST
         plan_step();
 #endif
@@ -421,6 +428,7 @@ static void play(u16 held, u16 pressed, u8 frames)
         pending = 0;
     }
     if (acc > per) acc = per;
+    steps_done = fast ? 0 : steps;
     if (steps || redraw || view_dirty()) view_render();
     music_fill();
     view_panel(skill, armed ? SAY_NUKE : paused ? SAY_PAUSE : fan_mode ? SAY_FAN : SAY_NOTHING);
@@ -470,6 +478,7 @@ int main(void)
             now = frame_count();
         } while (now == last);
         frames = (u8)(now - last > 8 ? 8 : now - last);
+        took = (u8)(now - last > 255 ? 255 : now - last);
         last = now;
 
         /* joystick: to ens laesninger foer en aendring tros */
