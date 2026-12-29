@@ -918,15 +918,16 @@ burn:
     ldx tick_index
     lda fuses,x
     beq burn_done
+    lda gone                    /* naaede ud i samme trin */
+    bne burn_done
     dec fuses,x
     bne burn_done
     lda state
+    pha
     cmp #0x33
     bne burst_state
     jsr unmark
-    lda state
 burst_state:
-    pha
     lda #0x18
     jsr load_anim
     pla
