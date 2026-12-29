@@ -34,6 +34,12 @@ const HEADER: usize = 0x30000;
 /// Evnenavnene i hovedet: 8 a NAME byte (view.c).
 const NAMES: usize = 32;
 const NAME: usize = 14;
+/// Efter navnene: udsnittets start (kolonne, raekke) og rammens farver (streger, bund).
+const START: usize = 0x30090;
+/// Pc'ens tabel $37dcc: hvem der foerst faar en evne, en byte pr. tilstand (pick.c).
+const RANKS: usize = 0x300a0;
+/// Rammerne om evnen og om knappen, fire sprites hver (`frames`).
+const FRAMES: usize = 0x30140;
 const PANEL_BITMAP: usize = 0x30400;
 const PANEL_SCREEN: usize = 0x30a40;
 const PANEL_COLOUR: usize = 0x30b08;
@@ -227,8 +233,9 @@ fn panel(canvas: &Canvas, bg: usize, fixed: bool) -> Mc {
             // og graa blev til lilla dragter.
             let i = (i & !1) + (i / 320 >> 1 & 1);
             let v = canvas.px.px[i];
-            // linje 160-170 er pc'ens tekstlinje, men kun til venstre for knapperne
-            if (i / 320 < 171 && i % 320 < 256) || fixed && v == ground {
+            let (x, y) = (i % 320, i / 320);
+            // v == 15: pc'ens egen tekst
+            if text_line(x, y) || fixed && v == ground || v == 15 && y < 171 && x < 256 {
                 black
             } else {
                 let c = near[v as usize];
@@ -262,6 +269,33 @@ fn icons(art: &Art, canvases: &[Canvas], bg: usize, fixed: bool, reu: &mut [u8])
             }
         }
     }
+}
+
+/// Tekstlinjen over evnerne skriver C64'en selv, paa naer pc'ens tre tegn foran tallene
+/// (lemmingen, udgangen og uret).
+fn text_line(x: usize, y: usize) -> bool {
+    const SIGNS: [std::ops::Range<usize>; 3] = [136..144, 176..184, 208..224];
+    y < 171 && x < 256 && !(y < 170 && SIGNS.iter().any(|s| s.contains(&x)))
+}
+
+/// Rammen om den valgte evne (eller knap) i dobbelt stoerrelse: een sprite med hele
+/// rammen og tre med de streger, der skiftes til at lyse. `extra` raekker i midten goer
+/// den hoejere: evnens ramme begynder to linjer over pc'ens, saa den ikke daekker tallet.
+fn frames(halves: &[l2_data::gfx::Image; 2], extra: usize) -> Vec<u8> {
+    let at = |x: usize, y: usize| halves[x / 16].px[y * halves[0].w + x % 16];
+    let mut out = vec![0; 4 * 64];
+    for y in 0..halves[0].h / 2 + extra {
+        let from = if y > 7 { y - extra } else { y };
+        for x in 0..16 {
+            let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| at(x * 2 + i, from * 2 + j));
+            if let Some(&v) = four.iter().find(|&&v| v != CLEAR && v != 0) {
+                for shape in [0, v as usize] {
+                    out[shape * 64 + y * 3 + x / 8] |= 0x80 >> (x % 8);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Lemmingpixel: 0 klar, 1 = $D025, 2 = spritens farve, 3 = $D026.
@@ -417,18 +451,27 @@ fn main() {
         };
         let anims = anim::build(&s, &under, &img, &mut mc, look_rgb, look.is_some(), bg, lemming.map(usize::from), SPRITES_END);
 
-        let render = |s: &Sim| {
-            let mut canvas = Canvas::default();
-            level_view::render(&art, s, (-64, -64), 0, &mut canvas);
+        // Rammen om den valgte evne skal ikke med: C64'en har den som sprites. Panelet tages
+        // fra to billeder, hvor en evne i den anden halvdel er valgt.
+        let render = |s: &mut Sim| {
+            let [mut canvas, first] = [7, 0].map(|slot| {
+                s.slot = slot;
+                let mut canvas = Canvas::default();
+                level_view::render(&art, s, (-64, -64), 0, &mut canvas);
+                canvas
+            });
+            for i in (160 * 320..200 * 320).filter(|i| i % 320 >= 160) {
+                canvas.px.px[i] = first.px.px[i];
+            }
             canvas
         };
         // Panelet; paa oevebanerne ogsaa med de andre evner, otte ad gangen (ICONS).
-        let mut canvases = vec![render(&s)];
+        let mut canvases = vec![render(&mut s)];
         if practice {
             let picked = s.skills;
             for first in (9..=50).step_by(8) {
                 s.skills = std::array::from_fn(|i| (first + i as u16).min(50));
-                canvases.push(render(&s));
+                canvases.push(render(&mut s));
             }
             s.skills = picked;
         }
@@ -436,7 +479,8 @@ fn main() {
 
         reu[HEADER..HEADER + NAMES + 8 * NAME].fill(0);
         for (i, &id) in skills.iter().enumerate() {
-            for (j, &c) in art.skill_name(id as usize).iter().enumerate() {
+            let name = if id == 0 { prog.bytes(0xfc90, NAME).unwrap() } else { art.skill_name(id as usize) };
+            for (j, &c) in name.iter().enumerate() {
                 reu[HEADER + NAMES + i * NAME + j] = c.to_ascii_uppercase();
             }
         }
@@ -447,6 +491,17 @@ fn main() {
         let (mx, my) = (s.cols * 2 - 40, s.rows - 20);
         reu[HEADER + 28..HEADER + 32].copy_from_slice(&[limit(lo.0, mx), limit(hi.0, mx), limit(lo.1, my), limit(hi.1, my)]);
         println!("bane {n}: scroll {lo:?}..{hi:?} -> celler {:?}", &reu[HEADER + 28..HEADER + 32]);
+        let from = s.level.start_scroll;
+        let start = [limit(from.0, mx).clamp(limit(lo.0, mx), limit(hi.0, mx)), limit(from.1, my).clamp(limit(lo.1, my), limit(hi.1, my))];
+        println!("bane {n}: start {from:?} -> celle {start:?}{}", if [from.0, from.1].map(|v| (v + 16) / 8) == start.map(i16::from) && (from.0 | from.1) & 7 == 0 { "" } else { " AFVIGER" });
+        // Rammen er pc'ens to farver: gule streger, der loeber rundt i den roede.
+        let frame_colours = || [0xff0, 0xf00].map(|c| near(rgb(c)) as u8);
+        reu[START..START + 2].copy_from_slice(&start);
+        reu[START + 2..START + 4].copy_from_slice(&frame_colours());
+        for state in 0..STATES {
+            reu[RANKS + state] = prog.u8(0x37dcc + state as u32);
+        }
+        reu[FRAMES..FRAMES + 512].copy_from_slice(&[frames(&art.skill_frame, 1), frames(&art.button_frame, 0)].concat());
         reu[HEADER..HEADER + 4].copy_from_slice(b"L2GF");
         reu[HEADER + 4..HEADER + 12].copy_from_slice(&[
             (s.cols * 2) as u8, s.rows as u8, bg as u8, brick,
@@ -560,6 +615,8 @@ fn main() {
         let tiles = c64fx::write(&prog, &s, &ids, &look_rgb, lemming, bg as u8, C64.all(), |a, b| dist(lab(a), lab(b)), &art.common, &mut reu);
         if practice {
             bank.truncate(next * 64);
+            // asm/bob.s: FAR og BANKS
+            assert!(base >= 99 * 64 && base + next <= (99 + 2 * 28) * 64);
             std::fs::write("c64/build/oeve.bin", &bank).unwrap();
             println!("c64/build/oeve.bin: {} byte", bank.len());
         }
@@ -598,6 +655,7 @@ fn main() {
         second[own_anims.at.min(anims.at)..SPRITES_END].fill(0);
         second[own_anims.at..own_anims.at + own_anims.data.len()].copy_from_slice(&own_anims.data);
         second[HEADER + 6..HEADER + 11].copy_from_slice(&[own.bg as u8, own.brick, own.lemming[0], own.lemming[1], own.lemming[2]]);
+        second[START + 2..START + 4].copy_from_slice(&frame_colours());
         for (at, data) in [
             (BITMAP, &mc.bitmap), (SCREEN, &mc.screen), (COLOUR, &mc.colour), (anim::HEAD, &own_anims.head.to_vec()),
             (PANEL_BITMAP, &pm.bitmap), (PANEL_SCREEN, &pm.screen), (PANEL_COLOUR, &pm.colour),

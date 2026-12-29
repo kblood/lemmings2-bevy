@@ -5,7 +5,7 @@
 
 .equ BANK, 0x5e			; alle stykkerne ligger i denne REU-bank; pladserne staar i link.ld
 
-.global swap_front, swap_kernel, loader_in, start_in, message_in, fx_draw
+.global swap_front, swap_kernel, loader_in, start_in, message_in, fx_draw, fx_more
 
 ; .init.050 koeres foer stak og bss (.init.100 og frem)
 .section .init.050,"ax",@progbits
@@ -36,8 +36,10 @@ retry:	jsr reu_size
 	jsr boot_unpack
 	pla
 	sta $01
-	; programmet begynder med kernen paa plads
+	; programmet begynder med kernen paa plads, og effekternes sidste del
 	ldx #P_KERN
+	jsr fetch
+	ldx #P_FXKEEP
 	jmp fetch
 
 ; skriver, hvad der blev fundet, og hvad der skal til; en tast proever igen
@@ -185,17 +187,25 @@ pieces:
 .equ P_HIGH, 18
 	entry __high_at, REU_HIGH, __high_size
 .equ P_FX, 24
-	entry KERN, REU_FX, __fx_size
-.equ P_FXSTATE, 30
-	entry KERN, REU_FX, __fx_state
-.equ P_UNFX, 36			; kernen, hvor effekterne laa
-	entry KERN, REU_KERN, __fx_size
-.equ P_START, 42
+	entry __fx_at, REU_FX, __fx_size
+.equ P_START, 30
 	entry 0xa000, REU_START, __start_size
-.equ P_MSG, 48
+.equ P_MSG, 36
 	entry 0xe000, REU_MSG, __msg_size
+; effekterne i tre dele (link.ld): det efter kernen, som bliver i RAM, det, der
+; altid skal bruges, og det sjaeldne; og kernen, hvor de to sidste laa
+.equ P_FXKEEP, 42
+	entry __fx_keep, REU_FX_KEEP, __fx_keep_size
+.equ P_FXHOT, 48
+	entry __fx_hot, REU_FX_HOT, __fx_hot_size
+.equ P_UNHOT, 54
+	entry __fx_hot, REU_UNHOT, __unhot_size
+.equ P_FXRARE, 60
+	entry __fx_at, REU_FX, __fx_rare_size
+.equ P_UNRARE, 66
+	entry __fx_at, REU_UNRARE, __fx_rare_size
 
-; X = stykket: saetter overfoerslen op
+; X = stykket: saetter overfoerslen op. C = 0: det er tomt
 piece:	lda pieces,x
 	sta reu_c64
 	lda pieces+1,x
@@ -210,6 +220,8 @@ piece:	lda pieces,x
 	sta reu_len
 	lda pieces+5,x
 	sta reu_len+1
+	ora reu_len
+	cmp #1
 	rts
 
 ; indlaeseren (load.c, uci.c) paa $9000 og $C480: hent den, foer den kaldes.
@@ -233,18 +245,31 @@ fetch:	lda #0x91
 stash:	lda #0x90
 	sta reu_cmd
 	jsr piece
+	bcc 1f
 	jmp reu_transfer
 
-; effekterne (fx.c) deler adresser med kernen: hent dem, koer dem, gem det, de
-; husker, og hent kernen tilbage (kernen skriver aldrig i sin egen kode)
+; effekterne (fx.c) deler adresser med det sidste af kernen: hent det, der mangler, koer
+; dem, og hent kernen tilbage (den skriver aldrig i sin egen kode)
 fx_draw:
-	ldx #P_FX
+	lda #0
+	sta rare_in
+	ldx #P_FXHOT
 	jsr fetch
 	jsr fx_main
-	ldx #P_FXSTATE
-	jsr stash
-	ldx #P_UNFX
+	ldx #P_UNHOT
+	jsr fetch
+	lda rare_in
+	beq 1f
+	ldx #P_UNRARE
 	bne fetch
+; fx.c: de sjaeldne funktioner skal bruges i dette billede
+fx_more:
+	lda rare_in
+	bne 1f
+	inc rare_in
+	ldx #P_FXRARE
+	bne fetch
+1:	rts
 
 swap_front:
 	lda front_in
@@ -261,8 +286,11 @@ swap_kernel:
 	ldx #P_FRONT
 	jsr stash
 	ldx #P_KERN
-	beq fetch
+	jsr fetch
+	ldx #P_FXKEEP
+	bne fetch
 1:	rts
 
 .section .data.swap,"aw",@progbits
 front_in:	.byte 0		; prg'en begynder med kernen
+rare_in:	.byte 0		; de sjaeldne effekter ligger paa kernens plads

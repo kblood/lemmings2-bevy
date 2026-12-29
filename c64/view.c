@@ -1,55 +1,72 @@
 /* Spilskaermen. Banens billede, panelet og lemmingernes billeder er regnet
    om paa pc'en (crates/l2-sim/examples/c64-gfx.rs) og ligger i REU'en.
    Hvert billede hentes udsnittet med DMA ind i den skjulte skaerm,
-   lemmingerne tegnes oven i (asm/bob.s), og saa skiftes der. Gravning
+   lemmingerne tegnes oven i (asm/bob.s), og saa skiftes der (irq.s). Gravning
    retter banens billede i REU'en (asm/terrain.s).
 
    Skaerm A: bank 2, skaerm $8C00, bitmap $A000 (RAM under BASIC).
    Skaerm B: bank 3, skaerm $C000, bitmap $E000 (RAM under KERNAL).
    Farve-RAM er faelles; den skiftes med, naar udsnittet eller banen
-   aendrer sig. Den eneste hardware-sprite, der bruges, er sigtekornet. */
+   aendrer sig. Hardware-sprites: 0 er sigtekornet, 2 og 3 er rammen paa
+   panelet (dobbelt stoerrelse). */
 #include <stdint.h>
 #include <string.h>
 #include "core.h"
 #include "reu.h"
+#include "snd.h"
 #include "view.h"
 #include "fx.h"
+#include "pick.h"
+#include "start.h"
+
+#ifdef TEGN
+void tegn_mark(uint8_t n);      /* test/tegn.c: tidspunktet efter en del af billedet */
+#else
+#define tegn_mark(n) ((void)0)
+#endif
 
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
-#define TEXT_COLS 32        /* panellinjen; knapperne staar til hoejre */
-#define NAME_COLS 13        /* det laengste evnenavn: FLAME THROWER */
+/* panellinjen (raekke 20), kolonner som pc'ens: navnet, og tallene efter hver sit tegn */
+#define NAME_COLS 14
+#define ASK_COLS 17         /* "CLICK AGAIN: NUKE" gaar til det foerste tegn */
+#define ALIVE_COL 18
+#define SAVED_COL 23
+#define TIME_COL 28
 
 extern u8 gfx_dirty;
 extern u8 core_state[];
-extern u8 fuses[];
-extern const u8 bits[8];     /* 1, 2, 4 ... (asm/tribe.s) */
+extern volatile u8 spr_x8;  /* irq.s */
 
 /* asm/bob.s */
-extern u8 bob_frame[64], bob_x, bob_y, bob_page;
-void bob_draw(void);
+extern u8 bob_page, bob_rows[2 * VIEW_ROWS], fx_want;
+extern u16 rows_to, rows_from, rows_stride, rows_len;
+void bob_lems(void);        /* alle figurerne */
+void bob_effects(void);     /* fx_want: har en af dem en effekt? */
+void bob_target(u8 marks);
+void bob_fetch(u8 marks);   /* se rows() */
+/* irq.s: skaermen, der skal vises fra linje 251 ($D018; 0 = den er skiftet) */
+extern volatile u8 flip_to, flip_pic;
+void flip(void);
 
 struct view_head view_head;     /* banens; hentes af start.c */
 #define head view_head
-/* billedtabellens post for den sidst tegnede tilstand: {foerste (u16), antal,
-   foerste vendt mod venstre} */
-static u8 anim[4], anim_state;
-/* udsnittet i celler; i kernens RAM, for overlayet laeser det (common/anim.s)
+/* udsnittet i celler; i kernens RAM, for overlayet laeser det (asm/anim.s)
  * og fx.c ogsaa */
 extern int view_cam_x, view_cam_y;
 void call_view(void);
 #define camx view_cam_x
 #define camy view_cam_y
 static u8 shown;            /* 0 = A vises, 1 = B */
-static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
-static u8 fresh;            /* panellinjen skal skrives helt */
-static u8 was[7];
-__attribute__((unused)) static u8 fx_want;          /* en figur har eller havde en effekt i forrige billede */
+static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet; 2: det er flyttet */
+u8 panel_mode, panel_slot;
+/* det, panelet viser: navn, levende, reddede, minutter, sekunder; rammens sted og trin */
+static u8 was[5], frame_at, frame_clock, frame_turn;
 
-static void fetch(u16 to, u32 from, u16 len)
+static void to_fetch(u16 to, u32 from, u16 len)
 {
     reu_cmd = 0x91;
     reu_c64 = to;
@@ -57,6 +74,11 @@ static void fetch(u16 to, u32 from, u16 len)
     reu_addr[1] = (u8)(from >> 8);
     reu_addr[2] = (u8)(from >> 16);
     reu_len = len;
+}
+
+static void fetch(u16 to, u32 from, u16 len)
+{
+    to_fetch(to, from, len);
     reu_transfer();
 }
 
@@ -73,22 +95,18 @@ static void glyph(u8 col, u8 row, char c)
 {
     static const u8 wide[8] = { 0x00, 0x0c, 0x30, 0x3c, 0xc0, 0xcc, 0xf0, 0xfc };
     u16 bits = 0;
-    u16 o = (u16)row * 320 + (u16)col * 8;
+    /* evnernes antal staar en linje lavere, fri af rammen */
+    u16 o = (u16)row * 320 + (u16)col * 8 + row - 19;
     u8 i, b;
     if (c >= '0' && c <= '9') bits = digit[c - '0'];
     else if (c >= 'A' && c <= 'Z') bits = letter[c - 'A'];
     else if (c == ':') bits = 0x0410;
     for (i = 0; i < 5; ++i) {
         b = wide[(bits >> (12 - 3 * i)) & 7];
-        P8(bitmap_at[0] + o + i + 1) = b;
-        P8(bitmap_at[1] + o + i + 1) = b;
+        P8(bitmap_at[0] + o + i) = b;
+        P8(bitmap_at[1] + o + i) = b;
     }
     P8(COLOUR + (u16)row * 40 + col) = 1;
-}
-
-static void word(u8 col, u8 row, const char *s, u8 len)
-{
-    while (len-- && *s) glyph(col++, row, *s++);
 }
 
 void view_number(u8 col, u8 row, u8 n, u8 digits)
@@ -100,75 +118,89 @@ void view_number(u8 col, u8 row, u8 n, u8 digits)
     }
 }
 
-/* antal lemminger: to cifre, tre fra 100 */
-static void count(u8 col, u8 n)
+/* Rammen om det, der er valgt: evnen, eller knappen for Pause, Nuke, Fan eller Fast.
+   Stregerne loeber rundt med trinnene, som pc'ens (c64-gfx.rs: frames). */
+static void frame(void)
 {
-    if (n < 100) {
-        glyph(col, 20, ' ');
-        view_number((u8)(col + 1), 20, n, 2);
-    } else view_number(col, 20, n, 3);
+    u8 at = panel_mode ? (u8)(panel_mode + 7) : panel_slot, i;
+    u16 shapes = panel_mode ? 256 : 0, x;
+    if (at == frame_at && fx_clock == frame_clock) return;
+    frame_clock = fx_clock;
+    if (++frame_turn > 2) frame_turn = 0;
+    for (i = 0; i < 2; ++i) {
+        /* den ene er RAM under I/O */
+        to_fetch(frame_shape[i], R_FRAMES + 64 + shapes + (u16)frame_turn * 64, 64);
+        reu_transfer_ram();
+        to_fetch(frame_shape[i] + 64, R_FRAMES + shapes, 64);
+        reu_transfer_ram();
+    }
+    if (at == frame_at) return;
+    frame_at = at;
+    x = (u16)(at < 8 ? at : 8 + (at & 1)) * 32 + 24;
+    P8(0xD004) = (u8)x;
+    P8(0xD006) = (u8)x;
+    spr_x8 = x > 255 ? 0x0c : 0;        /* i $D010 med sigtekornets (irq.s) */
+    at = (u8)(50 + VIEW_ROWS * 8 + (at < 8 ? 8 : at < 10 ? 0 : 20));
+    P8(0xD005) = at;
+    P8(0xD007) = at;
 }
 
-static u8 slot_of(u8 skill)
+void view_panel(u8 ask)
 {
-    u8 i;
-    for (i = 0; i < 8; ++i)
-        if (head.skills[i] == skill) return i;
-    return 8;
-}
-
-void view_panel(u8 selected, u8 say)
-{
-    u8 now[7], slot = slot_of(selected), i;
     const unsigned long *st = core_status();
-    now[0] = slot;
-    now[1] = core_active;
+    u8 now[5], i, n;
+    now[0] = ask ? (u8)(ask + 7) : panel_slot;
+    /* levende: dem, der ikke er doede; de reddede taeller med (pc Sim::alive) */
     now[2] = (u8)st[1];
+    now[1] = (u8)(core_state[10] - core_state[8] + core_active + now[2]);
     now[3] = core_state[3];
     now[4] = core_state[2];
-    now[5] = say;
-    now[6] = 0;
-    if (!fresh && !memcmp(now, was, sizeof now)) return;
-    if (say != was[5]) fresh = 1;
-    /* Felterne skrives oven i hinanden; ryddes linjen foerst, blinker den.
-       Kun 32 kolonner: til hoejre staar panelets oeverste knapper. */
-    if (fresh) {
-        for (i = 0; i < TEXT_COLS; ++i) glyph(i, 20, ' ');
-        if (say == SAY_PAUSE) word(14, 20, "PAUSE", 5);
-        else if (say == SAY_NUKE) word(14, 20, "TRYK IGEN: BOMBEN", 17);
-        else if (say == SAY_FAN) word(14, 20, "VIFTE", 5);
-        else if (say == SAY_AGAIN) word(14, 20, "PRESS R AGAIN", 13);
-        else {
-            word(14, 20, "UDE", 3);
-            word(21, 20, "IND", 3);
-        }
-        if (say != SAY_NUKE) glyph(29, 20, ':');
+    if (now[0] != was[0]) {
+        static char name[ASK_COLS];
+        if (!ask) fetch((u16)name, R_NAMES + (u16)panel_slot * NAME_COLS, NAME_COLS);
+        for (i = 0; i < ASK_COLS; ++i)
+            glyph(i, 20, ask == ASK_NUKE ? "CLICK AGAIN: NUKE"[i] : ask ? "PRESS R AGAIN    "[i] : name[i]);
     }
-    if (fresh || slot != was[0]) {
-        static char name[NAME_COLS];
-        if (slot < 8) fetch((u16)name, R_NAMES + (u16)slot * 14, NAME_COLS);
-        for (i = 0; i < NAME_COLS; ++i) glyph(i, 20, slot < 8 ? name[i] : ' ');
-        for (i = 0; i < 32; ++i) {
-            u8 bar = (slot < 8 && (i >> 2) == slot) ? 0xff : 0;
-            P8(bitmap_at[0] + 20 * 320 + (u16)i * 8 + 7) = bar;
-            P8(bitmap_at[1] + 20 * 320 + (u16)i * 8 + 7) = bar;
-        }
+    if (now[1] != was[1]) {
+        n = now[1];
+        if (n < 100) glyph(ALIVE_COL + 2, 20, ' ');
+        view_number(ALIVE_COL, 20, n, n < 100 ? 2 : 3);
     }
-    memcpy(was, now, sizeof now);
-    fresh = 0;
-    if (say == SAY_NUKE) return;
-    if (say == SAY_NOTHING) {
-        count(17, now[1]);
-        count(24, now[2]);
+    if (now[2] != was[2]) view_number(SAVED_COL, 20, now[2], 2);
+    if (now[3] != was[3]) {
+        view_number(TIME_COL, 20, now[3], 1);
+        glyph(TIME_COL + 1, 20, ':');
     }
-    glyph(28, 20, (char)('0' + now[3] % 10));
-    view_number(30, 20, now[4], 2);
+    if (now[4] != was[4]) view_number(TIME_COL + 2, 20, now[4], 2);
+    memcpy(was, now, sizeof was);
+    frame();
 }
 
-void view_origin(int *x, int *y)
+/* Et klik behandles foerst, naar hovedloekken naar til det, og gaelder det billede, der
+   blev vist, da det blev gjort. Derfor gemmes figurernes steder og udsnittet for de
+   seneste 16 billeder i REU'en. */
+#define SEEN_CAM 0x7f0
+struct view_seen view_seen;
+
+static void seen(u8 cmd, const void *at, u8 pic, u16 off, u16 len)
 {
-    *x = camx * 8;
-    *y = camy * 8;
+    reu(cmd, at, SEEN_AT(pic) + off, len);
+}
+
+static void keep(u8 pic)
+{
+    view_origin(LIVE);
+    seen(STASH, &view_seen, pic, SEEN_CAM, sizeof view_seen);
+    if (core_state[8]) seen(STASH, lems, pic, 0, (u16)core_state[8] * 16);
+}
+
+void view_origin(u8 pic)
+{
+    if (pic == LIVE) {
+        view_ox = camx * 8;
+        view_oy = camy * 8;
+        view_seen.count = core_state[8];
+    } else seen(FETCH, &view_seen, pic, SEEN_CAM, sizeof view_seen);
 }
 
 uint8_t view_skill(uint8_t slot)
@@ -176,12 +208,34 @@ uint8_t view_skill(uint8_t slot)
     return head.skills[slot & 7];
 }
 
-u8 view_take(u8 skill)
+u8 view_take(u8 slot)
 {
-    u8 i = slot_of(skill);
-    if (i == 8 || !head.counts[i]) return 0;
-    view_number((u8)(i * 4 + 1), 21, --head.counts[i], 2);
+    if (!head.skills[slot] || !head.counts[slot]) return 0;
+    view_number((u8)(slot * 4 + 1), 21, --head.counts[slot], 2);
     return 1;
+}
+
+u8 view_press(u8 button)
+{
+    if (button < 8) {
+        /* en tom eller opbrugt plads kan ikke vaelges */
+        if (!head.skills[button] || !head.counts[button]) return 0;
+        panel_slot = button;
+        panel_mode = MODE_NORMAL;
+    } else {
+        if (button == HIT_FAST && !core_active) return 0;
+        button -= 7;
+        panel_mode = panel_mode == button && button != MODE_NUKE ? MODE_NORMAL : button;
+    }
+    snd(SND_PANEL);
+    return 1;
+}
+
+u8 view_click(void)
+{
+    u8 got = pick_give(head.skills[panel_slot], head.counts[panel_slot]);
+    if (got == PICK_GIVEN) view_take(panel_slot);
+    return got;
 }
 
 int view_button(u16 x, u8 y)
@@ -206,8 +260,13 @@ u8 view_scroll(int8_t dx, int8_t dy)
     if (x == camx && y == camy) return 0;
     camx = x;
     camy = y;
-    colour_stale = 1;
+    colour_stale = 2;
     return 1;
+}
+
+u8 view_centre(u16 x, u16 y)
+{
+    return view_scroll((int8_t)((x >> 3) - camx - VIEW_COLS / 2), (int8_t)((y >> 3) - camy - VIEW_ROWS / 2));
 }
 
 u8 view_dirty(void)
@@ -215,183 +274,83 @@ u8 view_dirty(void)
     return gfx_dirty;
 }
 
-/* Lemmingerne i det skjulte billede. De arbejdende til sidst, saa de ses
-   oven i flokken. */
-static void lemmings(void)
+/* Udsnittets raekker, som er maerket i bob_rows + marks, fra banens billede i REU'en. */
+static void rows(u16 to, u16 from, u16 stride, u16 len, u8 marks)
 {
-    static u32 held;
-    u8 pass, i, total = core_state[8];
-    int left = camx * 8 + 12, top = camy * 8 + 18;
-    held = 0xfffffffful;
-    for (pass = 0; pass < 2; ++pass) {
-        const u8 *l = lems;
-        for (i = 0; i < total; ++i, l += 16) {
-            u8 state = l[6], facing;
-            u16 frame;
-            u32 at;
-            int x, y;
-            static u8 xr[13];
-            if (l[13] || (state != 0) != pass) continue;
-            /* en Classic-eksplosion: kun stumperne (fx.c) */
-            if (!tribe && state == 0x18 && l[8] >= 0x10) continue;
-            x = (int)*(const u16 *)l - left;
-            y = (int)*(const u16 *)(l + 2) - top;
-            if (x <= -32 || x >= 328 || y <= -29 || y >= VIEW_ROWS * 8 + 8) continue;
-            if (tribe) {
-                fetch((u16)xr, 0x54000ul + (u16)i * 16, sizeof xr);
-                if (xr[12] & 4) continue;   /* skjult i en teleporter e.l. (stat bit 2) */
-                if (state) {
-                    /* figurens hotspot (lib/ og skills/ flytter det undervejs);
-                       billedet ligger i vinduet (4, 2), i Classic som med (-8, -16) */
-                    x += (signed char)xr[10] + 8;
-                    y += (signed char)xr[11] + 16;
-                }
-            }
-            x >>= 1;
-            if (x <= -12 || x >= 160 || y <= -21 || y >= VIEW_ROWS * 8) continue;
-            if (state != anim_state) {
-                anim_state = state;
-                fetch((u16)anim, R_ANIMS + (u16)state * 4, 4);
-            }
-            if (!anim[2]) continue;
-            facing = (u8)(l[5] & 0x80);
-            if (!state) frame = ((*(const u16 *)l - 2) & 15) + (facing ? 16 : 0);
-            else {
-                frame = l[8];
-                /* bueskytten og rebkasteren: kun udpakningen findes mod venstre */
-                if (facing && frame < anim[3] && !(state == 0x2d && xr[0])) frame += anim[3];
-                if (frame >= anim[2]) frame = anim[2] - 1;
-            }
-            at = R_SPRITES + (u32)((anim[0] | (u16)anim[1] << 8) + frame) * 64;
-            /* den faste evne bytter haar og dragt om (pc level_view.rs lemming) */
-            if (l[14]) at |= 0x80000000ul;
-            if (at != held) {
-                held = at;
-                fetch((u16)bob_frame, at, 64);
-                if (l[14]) {
-                    u8 k;
-                    for (k = 0; k < 63; ++k) {
-                        u8 v = bob_frame[k];
-                        bob_frame[k] = (u8)((v & 0x55) << 1 | (v >> 1 & 0x55));
-                    }
-                }
-            }
-            bob_x = (u8)x;
-            bob_y = (u8)y;
-            bob_draw();
-        }
-    }
-}
-
-/* har en figur en effekt (fx.c), eller er den ved at sende et skud af sted? */
-__attribute__((unused)) static u8 effects(void)     /* autoplay har ikke fx.c */
-{
-    /* en bit pr. tilstand: 04 05 0c 0f 10 17 18 1a 1b 1e 20 21 24 26 28 2b 2d 5d 87 */
-    static const u8 special[18] = { 0x30, 0x90, 0x81, 0x4d, 0x53, 0x29, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00 };
-    const u8 *l = lems + 6;
-    u8 i, total = core_state[8];
-    for (i = 0; i < total; ++i, l += 16)
-        if (fuses[i] || (*l && special[*l >> 3] & bits[*l & 7])) return 1;
-    return 0;
+    rows_to = to;
+    rows_from = from;
+    rows_stride = stride;
+    rows_len = len;
+    bob_fetch(marks);
 }
 
 void view_render(void)
 {
-    u8 hidden = shown ^ 1, r;
-    u16 cell = (u16)camy * head.cols + camx, c = cell;
+    u8 hidden, marks, r;
+    u16 cell;
+    while (flip_to) ;       /* det forrige billede venter stadig paa at blive vist */
+    hidden = shown ^ 1;
+    marks = hidden ? VIEW_ROWS : 0;
+    cell = (u16)camy * head.cols + camx;
     if (gfx_dirty) {
         gfx_dirty = 0;
-        colour_stale = 1;
+        colour_stale |= 1;
     }
-    for (r = 0; r < VIEW_ROWS; ++r, c += head.cols) {
-        fetch(bitmap_at[hidden] + (u16)r * 320, R_BITMAP + (u32)c * 8, 320);
-        fetch(screen_at[hidden] + (u16)r * 40, R_SCREEN + c, VIEW_COLS);
-    }
+    /* ellers skal kun de raekker hentes igen, der blev tegnet i sidst */
+    if (colour_stale) memset(bob_rows, 1, sizeof bob_rows);
+    P8(1) = 0x35;           /* bitmapperne ligger under BASIC og KERNAL */
+    rows(bitmap_at[hidden], (u16)R_BITMAP + cell * 8, (u16)head.cols * 8, 320, marks);
+    rows(screen_at[hidden], (u16)R_SCREEN + cell, head.cols, VIEW_COLS, marks);
+    memset(bob_rows + marks, 0, VIEW_ROWS);
+    tegn_mark(1);
     bob_page = (u8)(bitmap_at[hidden] >> 8);
-    call_view();            /* objekterne (common/anim.s) */
+    bob_target(marks);
+    call_view();            /* objekterne (asm/anim.s) */
+    tegn_mark(2);
 #ifndef AUTOTEST    /* autoplay har ikke gemt kernen i REU'en */
     /* Effekterne hentes kun, naar der er noget: en figur med en (nu eller i
        forrige billede), en haendelse, eller fx.c's eller lib'ernes besked. */
     r = fx_want;
-    fx_want = effects();
+    bob_effects();
     if (fx_fresh | fx_count | fx_live | fx_want | r) fx_draw();
 #endif
-    lemmings();
-    while (P8(0xD012) != 251) ;
-    if (hidden) {
-        P8(0xDD00) = P8(0xDD00) & 0xfc;         /* bank 3 */
-        P8(0xD018) = 0x08;
-    } else {
-        P8(0xDD00) = (P8(0xDD00) & 0xfc) | 1;   /* bank 2 */
-        P8(0xD018) = 0x38;
-    }
+    tegn_mark(3);
+    bob_lems();
+    tegn_mark(4);
+    /* Skaermen skifter i afbrydelsen, saa her ventes der ikke paa straalen. Farve-RAM er
+       faelles for de to: er udsnittet flyttet, skal farverne skifte samtidig; er der kun
+       gravet eller bygget, er det hoejst et skaermbillede for tidligt i de celler. */
+    r = (u8)((view_pic + 1) & 15);
+    keep(r);
+    __asm__ volatile("sei");
+    flip_pic = r;           /* det, klik gaelder, naar billedet er fremme (irq.s) */
+    flip_to = hidden ? 0x08 : 0x38;
+    __asm__ volatile("cli");
+    flip();
     shown = hidden;
     if (colour_stale) {
+        if (colour_stale > 1) while (flip_to) ;
+        tegn_mark(5);
         colour_stale = 0;
-        for (r = 0, c = cell; r < VIEW_ROWS; ++r, c += head.cols)
-            fetch(COLOUR + (u16)r * 40, R_COLOUR + c, VIEW_COLS);
-    }
+        rows(COLOUR, (u16)R_COLOUR + cell, head.cols, VIEW_COLS, marks ^ VIEW_ROWS);
+    } else tegn_mark(5);
+    P8(1) = 0x36;
 }
 
-/* ---------- sigtekornet og lemmingen under det ---------- */
-void view_cursor(u16 x, u8 y, u8 over)
+/* ---------- sigtekornet og lemmingerne under det (pick.c) ---------- */
+void view_cursor(u8 over)
 {
-    u16 sx = x + 24 - 11;
     u8 i;
     for (i = 0; i < 2; ++i)
         P8(screen_at[i] + 0x3f8) = (u8)(((cursor_at[i] & 0x3fff) >> 6) + (over ? 1 : 0));
-    P8(0xD000) = (u8)sx;
-    P8(0xD010) = (u8)(sx >> 8);
-    P8(0xD001) = (u8)(y + 50 - 10);
-    P8(0xD015) = 1;
+    P8(0xD015) = 0x0D;
 }
 
-/* Kan figuren faa evnen? Classic: samme regler som assign_skill i asm/walk.s.
- * Stammerne: samme tabel som kernen (can_take, $b104) og samme forbehold som
- * pc-proeven (takes i c64-paritet.rs): en evne, figuren har, og en braendende
- * lunte gives ikke igen. */
-static u8 takes(u8 i, const u8 *l, u8 skill)
+u8 view_hover(u16 x, u8 y, u8 pic)
 {
-    u8 state = l[6];
-    if (tribe) {
-        u8 bit = skill == 0x02 ? 0x01 : skill == 0x0c ? 0x02 : skill == 0x16 ? 0x04
-               : skill == 0x12 ? 0x08 : skill == 0x29 ? 0x10 : skill == 0x2a ? 0x20
-               : skill == 0x28 ? 0x40 : skill == 0x0a ? 0x80 : 0;
-        if (state == skill || (l[14] & bit) || (skill == 0x18 && fuses[i])) return 0;
-        memcpy(current, l, 16);
-        return can_take(skill) != 0;
-    }
-    if (state == 0x5e || state == skill) return 0;
-    if (skill == 0x18) return (u8)!fuses[i];
-    if (skill == 0x16) return (u8)!(l[14] & 4);
-    if (skill == 0x12) return (u8)!(l[14] & 8);
-    return (u8)(state == 0 || state == 0x7b || state == 0x11 || (state >= 0x13 && state < 0x16));
-}
-
-int view_pick(u16 x, u8 y, u8 skill, u8 *can)
-{
-    int lx = camx * 8 + (int)x, ly = camy * 8 + y, best = -1;
-    u8 i, best_rank = 0;
-    const u8 *l = lems;
-    *can = 0;
-    if (y >= VIEW_ROWS * 8) return -1;
-    for (i = 0; i < core_state[8]; ++i, l += 16) {
-        int dx, dy;
-        u8 ok, rank;
-        if (l[13]) continue;
-        dx = lx - (int)*(const u16 *)l;
-        dy = ly - (int)*(const u16 *)(l + 2);
-        if (dx < -6 || dx > 6 || dy < -13 || dy > 2) continue;
-        /* helst en der kan, og blandt dem en gaaende */
-        ok = takes(i, l, skill);
-        rank = (u8)(1 + (ok ? 2 : 0) + (l[6] ? 0 : 1));
-        if (rank > best_rank) {
-            best_rank = rank;
-            best = i;
-            *can = ok;
-        }
-    }
-    return best;
+    view_origin(pic);
+    if (y >= VIEW_ROWS * 8) return 0;
+    return pick_find((u16)view_ox + x, (u16)view_oy + y, pic, view_seen.count);
 }
 
 /* ---------- til og fra ---------- */
@@ -399,19 +358,21 @@ int view_pick(u16 x, u8 y, u8 skill, u8 *can)
    vaek herefter. */
 void view_first(void)
 {
-    anim_state = 0xff;
-    colour_stale = 1;
-    fresh = 1;
-    was[5] = SAY_NOTHING;
+    colour_stale = 2;
+    memset(was, 0xff, sizeof was);
+    frame_at = 0xff;
     shown = 1;
     view_render();
+    while (flip_to) ;
     P8(0xD016) = 0xD8;
     P8(0xD011) = 0x3B;
 }
 
 void view_off(u8 d011, u8 d016)
 {
+    flip_to = 0;
     P8(0xD015) = 0;
+    spr_x8 = 0;
     P8(0xDD00) |= 3; /* bank 0 */
     P8(0xD018) = 0x15;
     P8(0xD016) = d016;

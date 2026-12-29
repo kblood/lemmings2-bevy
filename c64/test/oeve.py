@@ -38,7 +38,7 @@ def at_level(v, level, what):
 
 
 def again(v):
-    v.wait("genstart begynder", lambda: v.tap(1, 2) or v.read("core_active")[0] <= 2)
+    v.wait("genstart begynder", lambda: v.tap(13) or v.read("core_active")[0] <= 2)
     v.wait("genstartet", v.playing)
 
 
@@ -55,7 +55,7 @@ def test_spil(out):
             v.shot(f"oeve-{level + 1}")
             again(v)
             at_level(v, level, f"oevebane {level + 1} efter R")
-            v.wait("hovedmenuen", lambda: v.front(0) or v.tap(4, 4))
+            v.wait("hovedmenuen", lambda: v.front(0) or v.tap(15))
             check(not (folder / "lemmings2.sav").exists(), "fremgangen er ikke roert")
 
 

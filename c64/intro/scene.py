@@ -268,7 +268,7 @@ def after(name, ticks=5):
     send(f'screenshot "{out}/{name}.png" 2')
     for _ in range(ticks):
         until(tick)
-    same = peek(main["screen"], 1) == b"\x01" and re.search(rb">C:d010 +(?:[0-9a-f]{2} +)3b", send("io d000")) is not None
+    same = peek(main["screen"], 1) == b"\x01" and re.search(rb">C:d010 +(?:[0-9a-f]{2} +)[3b]b", send("io d000")) is not None
     regs = re.search(rb">C:d410 ((?: *[0-9a-f]{2})+)", send("io d400"))[1].split()
     volume = int(regs[8], 16) & 15
     print(f"{name}: styrke {volume}, " + ("kortet staar" if same else "BILLEDET ER SKIFTET"), flush=True)

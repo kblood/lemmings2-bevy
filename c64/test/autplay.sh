@@ -2,12 +2,14 @@
 # PLAN-C64 kriterie 70: build.sh test spiller alle medfoelgende baner
 # selv (indlejret handlingsplan i reu<N>.reu) og melder hvilke der
 # blev vundet. Koeres af build.sh test; SKIP_AUTOPLAY=1 springer over.
+# Slutkoden er 1, naar en bane ikke er vundet.
 set -eu
 cd "$(dirname "$0")/.." || exit 1
 T=${TMPDIR:-/tmp}
+fejl=0
 for n in ${LEVELS:-0 1 2 3 4 5 6 7 8 9}; do
     src="build/reu$n.reu"
-    [ -f "$src" ] || { echo "AUTOPLAY: mangler $src"; continue; }
+    [ -f "$src" ] || { echo "AUTOPLAY: mangler $src"; fejl=1; continue; }
     cp "$src" "$T/ap$n.reu"
     python3 - "$T/ap$n.reu" <<'PYTHON'
 import sys
@@ -27,9 +29,10 @@ PYTHON
     if [ "$over" -ne 0 ] && [ "$saved" -ne 0 ]; then
         res="VUNDET"
     elif [ "$over" -ne 0 ]; then
-        res="SLUT (0 reddet)"
+        res="SLUT (0 reddet)"; fejl=1
     else
-        res="IKKE SLUT (sit $sit)"
+        res="IKKE SLUT (sit $sit)"; fejl=1
     fi
     echo "AUTOPLAY BANE $((n+1)): saved $saved/$total over $over seen_exit $seen_exit => $res"
 done
+exit $fejl

@@ -85,6 +85,7 @@ pub fn write(
     }
 
     let mut end = if classic { PARTICLES } else { END - AT };
+    let mut hole = (usize::MAX / 128, 0);
     // kanoner med lunte: link-art 1 (objects.rs run_objects)
     let cannon = (0..64).any(|i| s.m.l(LINKS + i * 6) != 0 && s.m.w(LINKS + i * 6 + 4) == 1);
     let mut tile = 0;
@@ -144,10 +145,15 @@ pub fn write(
             let (hi, lo) = (pick(sum[0]), pick(sum[1]));
             screen = hi << 4 | lo;
         }
-        if !classic && end < SPARE - AT && TILES + (tile + frames.len() * (rows * cols) as usize) * 64 > end {
+        let full = |tile: usize, end: usize| TILES + (tile + frames.len() * (rows * cols) as usize) * 64 > end;
+        if !classic && end < SPARE - AT && full(tile, end) {
             reu[SPARE..SPARE_END].fill(0);
+            hole = (tile, end);
             tile = (SPARE - AT - TILES) / 64;
             end = SPARE_END - AT;
+        } else if full(tile, end) && !full(hole.0, hole.1) {
+            // et lille billede kan vaere i det, der blev til overs
+            (tile, end) = hole;
         }
         let entry = AT + effect * 8;
         reu[entry..entry + 8].copy_from_slice(&[

@@ -5,7 +5,7 @@ skaermbillede. Kraever ./build.sh script og en reu<N>.reu med grafik.
 Et tryk paa fire (efter ca. billede 300, naar menuen er hentet) starter banen.
 tid er i skaermbilleder (50 pr. sekund); stilling er bogstaver af
 u d l r f (fire), eller - for slip. tid:gP.L giver lemming L evnen paa plads P
-(0-7) uden at sigte."""
+(0-7) uden at sigte; tid:mX.Y saetter sigtekornet (og bruger to linjer)."""
 import os, subprocess, sys, tempfile
 
 args = sys.argv[1:]
@@ -45,7 +45,11 @@ for step in steps:
     delta = int(at) - before if int(at) >= before else int(at)
     before = int(at)
     arg = 0
-    if what.startswith("g"):
+    if what.startswith("m"):
+        x, y = (int(v) for v in what[1:].split("."))
+        table += delta.to_bytes(2, "little") + bytes([0x40 | x >> 8, x & 255])
+        delta, bits, arg = 0, 0x20, y
+    elif what.startswith("g"):
         slot, lemming = (int(x) for x in what[1:].split("."))
         bits, arg = 0x80, lemming << 3 | slot
     else:
@@ -64,7 +68,9 @@ with open(f.name, "rb") as g:
     g.seek(0x7e100)
     sb = g.read(9)
     g.seek(0x7e110)
-    at = g.read(4)
+    at = g.read(12)
 print("sigtekorn", at[0] | at[1] << 8, at[2], "aktive", at[3])
+print("valgt", ("evne", "pause", "atombombe", "vifte", "fart")[at[4]] if at[4] < 5 else at[4], "plads", at[5], "melodi", at[6],
+      "trin", at[7], f"ur {at[8]}:{at[9]:02}", "melodien om", at[10], "lukket ud", at[11])
 print("i alt", sb[2], "slut", sb[4], "reddet", sb[5], "evne", hex(sb[6]), "givet", sb[7])
 os.unlink(f.name)

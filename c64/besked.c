@@ -3,6 +3,7 @@
    var fremme (load.c: load_failed). Teksterne staar her, og de er engelske som spillet.
    Oversaettes uden LTO. */
 #include <string.h>
+#include "front.h"
 #include "load.h"
 #include "start.h"
 #include "view.h"
@@ -12,8 +13,7 @@ typedef uint16_t u16;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 mouse_click, spr_on, mhead, mtail;
-extern u8 ktap[9];
+extern volatile u8 spr_on, spr_x8, mhead, mtail;
 extern u8 kdev;                         /* kio.s */
 
 static u8 *cursor, *line;               /* paa tekstskaermen, $0400 */
@@ -126,7 +126,7 @@ uint8_t message(uint8_t why, const char *file, uint8_t back)
 {
     static const u8 regs[7] = { 0x00, 0x11, 0x15, 0x16, 0x18, 0x20, 0x21 };
     static u8 was[7];
-    u8 i, r, spr = spr_on;
+    u8 i, r, spr = spr_on, high = spr_x8;
     for (i = 1; i < 7; ++i) was[i] = P8(0xD000 + regs[i]);
     was[0] = P8(0xDD00);
     was[1] = 0x0B;
@@ -169,12 +169,12 @@ uint8_t message(uint8_t why, const char *file, uint8_t back)
     while (!(r = steady())) ;
     P8(0xD011) = 0x0B;
     while (steady()) ;                  /* menuen skal ikke have det med */
-    mouse_click = 0;
-    memset(ktap, 0, sizeof ktap);
+    events_clear();
     reu(FETCH, (void *)0x0400, UNDER_TEXT, 1000);
     reu(FETCH, (void *)0xD800, UNDER_TEXT + 0x400, 1000);
     for (i = 1; i < 7; ++i) P8(0xD000 + regs[i]) = was[i];
     P8(0xDD00) = was[0];
     spr_on = spr;
+    spr_x8 = high;
     return (u8)(r == 1 || !back);
 }

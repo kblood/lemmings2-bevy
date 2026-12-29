@@ -16,10 +16,13 @@ uci=${UCI:-uci.c}
 load=
 if [ "$1" = uci ]; then out=build/l2c64-uci.prg; uci=test/uci-falsk.c; load=-DUDEN_SAMLET; fi
 
+# "tegn": spiller en liste af tildelinger, maaler tegningen og gemmer billederne (test/tegn.py)
+if [ "$1" = tegn ]; then out=build/l2c64-tegn.prg; flags="-DTEGN"; fi
+
 # M1-skel (PLAN-C64 runde 66): den haandskrevne 6502 walk-core i c64/asm
 # kompileres ind; stubs gc'es væk indtil main.c bruger core_init/core_pass.
 mkdir -p build/asm
-for f in asm/core.s asm/walk.s asm/terrain.s asm/tribe.s asm/flight.s asm/reu.s asm/bob.s; do
+for f in asm/core.s asm/walk.s asm/terrain.s asm/tribe.s asm/flight.s asm/reu.s asm/bob.s asm/anim.s; do
     "$MOS/bin/mos-c64-clang" -c "$f" -Iasm -o "build/asm/$(basename "$f" .s).o"
 done
 
@@ -57,7 +60,7 @@ done
 MOS="$MOS" sh ovl.sh
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,--no-check-sections -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/mapfront.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/besked.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o build/asm/unpack_boot.o
+    -o "$out" main.c irq.s view.c pick.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o build/asm/anim.o $(cat build/ovl/objs) build/asm/front.o build/asm/mapfront.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/besked.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o build/asm/unpack_boot.o
 # stykkerne pakkes ind efter programmet
 MOS="$MOS" python3 prg.py "$out"
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne

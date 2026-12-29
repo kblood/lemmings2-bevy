@@ -143,6 +143,11 @@ class Vice:
     def click(self, x, y):
         self.write((sym["curx"], [x & 255, x >> 8]), (sym["cury"], [y]), (sym["mouse_click"], [0x10]))
 
+    def act(self, action):
+        """En handling i trykkoeen, som tastetabellen i irq.s laegger den."""
+        head = self.read(sym["ev_head"])[0]
+        self.write((sym["ev_kind"] + head, [action]), (sym["ev_head"], [head + 1 & 15]))
+
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
@@ -186,9 +191,9 @@ def main():
             v.click(100, 100)
             v.wait("banen", playing)
             v.shot("4-bane")
-            for key, at, bit, name in ("N", 7, 0x10, "music_off"), ("L", 2, 0x20, "snd_off"):
+            for key, action, name in ("N", 18, "music_off"), ("K", 23, "snd_off"):
                 for want in 1, 0:
-                    v.write((sym["ktap"] + at, [bit]), (sym["ktap"] + 8, [0x80]))
+                    v.act(action)
                     v.wait(f"{key}: {name} = {want}", lambda: (v.read(sym[name])[0] != 0) == want)
             if antal:
                 v.wait(f"alle {antal} er ude", lambda: v.read(sym["core_state"] + 8)[0] == antal)
@@ -223,7 +228,7 @@ def main():
             total = v.read(sym["core_state"] + 10)[0]
             print("lemminger paa naeste bane:", total, "(som oensket)" if total == (antal or 45) else f"FEJL: skulle vaere {antal or 45}")
             v.shot("6-naeste")
-            v.write((sym["mouse_click"], [0]), (sym["ktap"] + 1, [4]), (sym["ktap"] + 8, [0x80]))      # R
+            v.act(13)                               # R
             v.wait("genstart begynder", lambda: v.read(sym["core_active"])[0] <= 2)
             v.wait("genstartet", playing)
             v.shot("7-genstart")
@@ -242,4 +247,5 @@ def main():
             os.killpg(v.p.pid, signal.SIGTERM)
 
 
-main()
+if __name__ == "__main__":
+    main()

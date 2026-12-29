@@ -41,9 +41,8 @@ REGIONS = [("ovl", 0x9000, 0x1000), ("ovl2", 0xC480, 0x0B80), ("ovl3", 0x7800, 0
 # samme gruppe, ellers skiftes der frem og tilbage. .text.res* bliver altid i RAM.
 # Valget er det, der ventes at koste mindst DMA pr. trin: tallene er, hvor mange gange
 # pr. trin stykket hentes, hvis det deles (skoen efter profiler, se test/profil.py).
-# common/anim koerer kun en gang pr. billede, saa den er billigst.
 LOADS = {
-    "common/anim": 0.5, "sigt": 0.1, "skud": 1.0, "lib/pour": 1.0, "common/redraw": 1.0,
+    "sigt": 0.1, "skud": 1.0, "lib/pour": 1.0, "common/redraw": 1.0,
     "skills/25-superlem": 1.0, "lib/throws": 1.0, "common/crater": 0.5,
     "common/swing": 6.0, "common/objects": 8.0, "skills/06-attractor": 40.0, "common/ice": 6.0,
     "lib/run": 10.0, "lib/wind": 3.0, "lib/ride": 2.0,

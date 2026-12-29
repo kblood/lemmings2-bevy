@@ -17,7 +17,7 @@ Der er ét `l2c64.prg`. Alle maskiner skal have 16 MB REU. Programmet ser selv r
 
 | Maskine | Filer | Fremgang | Farver | Fart | Stand |
 |---|---|---|---|---|---|
-| C64 Ultimate | `.prg` + `.pak` + `.cfg` | USB/SD | egne | op til 64 MHz | prøvet (1.2.1) |
+| C64 Ultimate | `.prg` + `.pak` + `.cfg` | USB/SD | egne | op til 64 MHz | en tidligere udgave prøvet (1.2.1) |
 | Ultimate 64, 64 Elite, Elite-II | samme | USB/SD | egne (nyere firmware) | op til 48/64 MHz | dokumenteret |
 | Ultimate-II, II+, II+L i en C64 | samme | USB/SD | de faste 16 | 1 MHz | dokumenteret |
 | MiSTer, C64-kernen | [mappen fra `samlet/`](#mister) | D64-diskette | de faste 16 | op til 4 MHz | VICE |
@@ -32,10 +32,10 @@ programmet til SD-kortet ud over diskettebilleder (D64/G64/T64 som 1541, D81 som
 datafiler på D81 ville være 27 disketter, og med den almindelige KERNAL tager en bane minutter.
 Derfor ligger **hele spillet i ét REU-billede**, og disketten bruges kun til fremgangen.
 
-    sh c64/build.sh && python3 c64/pack.py
-    cd c64/samlet && cargo run --release        # skriver c64/build/mister/
+    L2_DATA=<mappen med spillet> sh c64/alt.sh mister     # alt forfra
+    cd c64/samlet && cargo run --release                  # kun billedet, efter pack.py
 
-Det tager under et minut og giver en mappe, hvis indhold kopieres til roden af SD-kortet:
+Det sidste tager under et minut. Det skriver `c64/build/mister/`, en mappe, hvis indhold kopieres til roden af SD-kortet:
 
 | Fil | |
 |---|---|
@@ -82,12 +82,12 @@ farten med 4x og musen er uprøvede.
 |---|---|
 | som i [LAGRING.md](LAGRING.md) | titel- og slutmusik, stammernes musik, menuernes skærme, introen: udpakket på deres pladser |
 | `$600000` | hoved, lister og udpakkeren `expand.s` (koden står i billedet, ikke i prg'en) |
-| resten af det ledige | de 120 baner, pakket: 6,9 MB mod 15,1 MB i `l2data/` |
+| resten af det ledige | de 124 baner, pakket: 6,9 MB mod 15,1 MB i `l2data/` |
 | en tom bank à 512 KB | stammens fælles billede, udpakket |
 
 Banerne i en stamme har næsten alt fælles. Hver stamme har derfor ét fælles billede, og en bane er
 forskellen fra det, pakket med et ZX0-lignende format (`samlet/src/pak.rs`).
-Der er 0,6 MB ledigt; bliver der for lidt, pakkes der hårdere (så tager det lidt
+Der er 0,5 MB ledigt, og én bank à 512 KB er givet til figurernes lister (nummeret står i `$600405`); bliver der for lidt, pakkes der hårdere (så tager det lidt
 længere tid at pakke ud), og først da falder den tomme bank væk. En gruppe i `l2data/`, der deler plads med
 en anden (slutningen på introens plads), lægges også pakket ned. Efter en nulstilling er introen derfor væk, til
 billedet hentes igen, hvis slutningen har været vist. Nye baner og grupper kommer med af sig selv.
@@ -133,7 +133,7 @@ Sammenholdt med dokumentationen og firmwarens kildekode; ikke prøvet.
 
 Alle baner, musikken og introen er med, både fra `l2data/` og fra det samlede billede. Tilbage er:
 
-- **Farten:** ved 1 MHz sakker spillet bagud, når mange lemminger er ude ([STAMMER.md](STAMMER.md)).
+- **Farten:** ved 1 MHz sakker spillet bagud, når mange lemminger er ude, mest på de tunge baner ([STAMMER.md](STAMMER.md), "Hastighed").
 - **Ventetid** før en bane ved 1 MHz: ca. 10 s fra `l2data/` i VICE; fra det samlede billede
   10 s (Classic) til 18 s, første gang en stamme vælges, og derefter ca. det halve. Turbo gør begge dele kortere.
 - **Egne farver** findes ikke uden for Ultimate 64-familien.

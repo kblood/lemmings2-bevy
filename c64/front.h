@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-/* joystick, mus og taster, som read_input() i main.c giver dem */
+/* Tryk, som main.c giver dem; markoeren flyttes i irq.s */
 #define IN_UP     0x0001
 #define IN_DOWN   0x0002
 #define IN_LEFT   0x0004
@@ -19,6 +19,11 @@
 /* 1 fra resultatet til hovedmenuen eller kortet, og mens scenerne kommer: dér er der ingen
    musik (front.rs). */
 extern uint8_t front_silent;
+
+/* main.c: */
+extern uint16_t click_x;        /* der, hvor det seneste tryk blev gjort */
+extern uint8_t click_y;
+void events_clear(void);        /* glem tryk, der hoerer til den gamle skaerm */
 
 /* REU-kortet uden for banerne (de har 0-$7FFFF, musikken $80000; stammernes
    melodier $A00000-$BFFFFF, se main.c) */

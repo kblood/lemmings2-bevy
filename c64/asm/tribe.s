@@ -861,7 +861,7 @@ call_pre:
     jmp (hook_pre)
 call_draw:
     jmp (hook_draw)
-/* view.c: efter udsnittet, foer figurerne (common/anim.s) */
+/* view.c: efter udsnittet, foer figurerne (asm/anim.s) */
 .globl call_view, call_draw
 call_view:
     jmp (hook_view)
@@ -1155,6 +1155,7 @@ xrec_store:
 
 /* core_give: efter trinnene, foer hash (PC: assign). Tabellen paa $b104
  * siger, hvilke evner hver tilstand kan faa. */
+.globl give_tribe
 give_tribe:
     lda core_state+ST_GIVE
     beq give_end
@@ -1359,6 +1360,9 @@ kview_y: .space 2
 fan_on: .space 1
 fan: .space 1
 kmouse_end:
+/* trin, der endnu er tilbage af omgangen: 0, og i hurtig fart 2, 1, 0 (main.c turn) */
+.globl ticks_left
+ticks_left: .space 1
 /* lib/aim.s: den figur, der sigter ($ff ingen), og laasen; spillet laeser dem */
 .globl aiming, aim_lock
 aiming: .space 1

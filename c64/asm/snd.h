@@ -11,8 +11,7 @@ void snd(unsigned char n);
 
 /* Hovedloekken (music_fill): starter det nyeste i koen og henter det fra REU'en. */
 void snd_pump(void);
-/* N og L: musik og effekter fra og til. Kaldes, foer ktap toemmes. */
-void snd_keys(void);
+/* ikke 0: slaaet fra med N (musikken) og K (effekterne); main.c */
 extern volatile unsigned char music_off, snd_off;
 
 /* Trin siden banens start, bliver staaende paa 46; ved 45 begynder musikken. */

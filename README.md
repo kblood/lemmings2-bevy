@@ -123,48 +123,10 @@ Tools: `cargo run --release -p l2-app --example shots -- shots` saves pictures o
   and the panel. Those, the menus and the sound were compared with its code and data only, and nothing
   with a real Amiga.
 
-## C64-udgaven
+## Commodore 64
 
-C64-delen ligger i `c64/` og følger opskriften fra `mosefolket/c64`: delt rules-kerne, egen
-C64-skærm (320×200, 16 farver, multicolour) og egen SID-syntetiserer. Plan og log fører i
-`PLAN-C64.md`.
-
-Byg (kræver llvm-mos; hukommelsesplanen står i [c64/STAMMER.md](c64/STAMMER.md)):
-
-    cd c64 && ./build.sh          ->  c64/build/l2c64.prg
-
-Spilskærmen (bane, panel, lemminger) laves af `crates/l2-sim/examples/c64-gfx.rs`, se
-[c64/LAGRING.md](c64/LAGRING.md).
-
-Tegninger laves af `crates/l2-data/examples/c64-art.rs` (skriver farvenumre pr. pixel plus
-klassens palet) og pakkes af `c64/gen.py`, som også reducerer paletten til C64's multicolour-
-farver med OKLab (se `bevy-retro/c64/picture/src/colours.rs`).
-
-Kørsel i VICE uden vindue, med REU-emulering (512 KB):
-
-    VICE_ROMS=<rom-mappe> c64/test/run.sh c64/build/l2c64.prg c64/build/shot.png 30000000
-
-Fjerde argument `0` giver en kørsel uden REU; programmet siger så selv fra. På C64 Ultimate
-kopieres PRG'en til SD-kortet eller lægges ind via Ultimate's HTTP-API; filen har et BASIC-stub
-og starter ved `RUN`.
-
-Krav: REU (Magic Desk) mindst 512 KB — programmet fortæller tydeligt hvis den mangler.
-
-Ikke prøvet eller ikke klar endnu (se også loggen i `PLAN-C64.md`):
-
-- rules-kernen (håndskrevet 6502 i `c64/asm/`) er parity-verificeret i VICE mod golden-hashes
-  (1000/1001 pr. evne); live-verifikation på en ægte 6502 afventer C64 Ultimate (kriterie 62)
-- grafikken kører char-kanal (40×25 celler, scrolling i cellesteg) med VIC-II sprite-overlay
-  for de otte nærmeste gående lemminger; VIC-II multicolour-bitmap-mode (kriterie 63) er
-  ikke verificeret — $d011-writes sad ikke i standalone-PRGs under VICE, forensik parkeret
-- lyd: SID-musik og spillets egne lydeffekter, målt i VICE (`c64/test/musik.py` og `lyd.sh`,
-  se `c64/MUSIK.md`), men ikke hørt af nogen i spillet
-- tastatur og joystick port 2 læses via CIA1-matricen; evne-valg (QWERTZ) og giv (mellemrum)
-  er verificeret headless via AUTOTEST-injektion; levende tast/joystick-test afventer
-  brugerens maskine (C64U `machine input`), fordi SDL/VICE ignorerer syntetiske
-  X-events og VICE ikke har headless joystick-injection
-- banedata-transport via 1541-d64 er parkeret: kanal 15 og LOAD giver ingen data i denne
-  VICE 3.9-konfiguration uanset drive-ROMs; alternativet er at læse chunks på C64 Ultimate
-- `build.sh test`-autoplay spiller alle ti baner med indlejret handlingsplan og melder sejre
-  (7 af 10 ved 250M cyklus pr. bane); baner 4, 7 og 9 vindes ikke inden for budgettet
-- kriterie 62/63/66 venter på fysisk test på C64 Ultimate (matrix-injektion og ægte 6502)
+`c64/` holds a version for the C64 with a 16 MB REU: all 120 levels of the twelve tribes and the four
+practice levels, all 51 skills, the menus, the map, the scenes, the music and the sound effects, with the
+rules checked pass by pass against `l2-sim`. It runs in VICE, and is made for the C64 Ultimate, the
+Ultimate 64, the Ultimate-II+ and the MiSTer. You build it from your own copy of the game. What you
+need, how to start it and what has not been tried on real hardware is in [c64/README.md](c64/README.md).

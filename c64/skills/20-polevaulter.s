@@ -152,7 +152,11 @@ step20:
     lda py+1
     sbc #0
     sta v2c+1
-7:  jsr path
+7:  clc
+    lda ticks_left          /* i hurtig fart kun i omgangens sidste trin (pc: left) */
+    bne 8f
+    jsr path
+8:
     ldx #0
     stx flies
     bcc 2f

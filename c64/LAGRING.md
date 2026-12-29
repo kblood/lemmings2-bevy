@@ -1,32 +1,8 @@
-# Lagring på C64 Ultimate: mulighederne
+# Data, REU, menuer og styring
 
-Slået op i dokumentationen 27/12 2026. Load til REU gennem Command Interface er prøvet samme dag på vores
-C64 Ultimate (firmware 1.2.1) og virker.
-
-## Datamængde (målt)
-
-100 eksporterede banebilleder (`c64/build/reu0..99.reu`, hvert 512 KB med huller):
-
-| | Størrelse |
-|---|---|
-| Brugte 1 KB-blokke i alt | 12,5 MB |
-| Pr. bane, forskelligt fra bane til bane | ca. 150 KB |
-| Hele billeder RLE-pakket (gen-rle.py) | 6,6 MB |
-| Hele billeder, zlib / LZMA (målestok på pc) | 2,4 / 1,7 MB |
-
-Den tidligere disk-loader er fjernet 27/12: den hentede kun 85 KB pr. bane, og ved banestart ødelagde
-den banedata i REU'en (alle 10 baner tabte i den automatiske gennemspilning).
-
-## Muligheder
-
-| Mulighed | Plads | For | Imod |
-|---|---|---|---|
-| REU-fil på SD/USB, hentet af spillet (Command Interface) | 16 MB REU | Hurtig, uden om seriel bus, ingen disk | Kun Ultimate; ikke i VICE; ikke prøvet |
-| REU-fil lagt ind fra menuen (REU Preload) | 16 MB REU | Ingen load-kode | Manuelt; hvornår den anvendes er ikke dokumenteret |
-| Filer på FAT via Software IEC | hele kortet (mange GB) | Almindelig LOAD; har også DMA-load via Command Interface | Kun Ultimate; fart ikke oplyst |
-| D64 (170 KB) / D71 (340 KB) / D81 (800 KB) | lille | Virker på rigtig C64 og i VICE | Ca. 400 byte/s; rummer ikke 100 baner |
-| DNP (CMD native, op til 16 MB) | stor | Stor mappe-struktur | Ultimate emulerer kun 1541/1571/1581 som drev. DNP kan læses som filsystem; om Software IEC kan bruge den, står ikke |
-| Cartridge `.crt` | op til 4 MB (fra 1.2.0; EasyFlash 1 MB) | Selvstartende; pakkede baner kan formentlig være der | Uafprøvet hvilke typer der når 4 MB; kræver udpakker på 6502; type 85 afvist på 1.2.1 |
+Hvordan spillet henter sine data, hvad der ligger hvor i REU'en, menuerne, spilskærmen og styringen.
+Load til REU gennem Command Interface er prøvet på en C64 Ultimate (firmware 1.2.1) med en tidligere
+udgave; den nuværende er kun prøvet i VICE.
 
 ## Sådan virker det nu
 
@@ -35,7 +11,7 @@ to udgaver af de samme data:
 
 | udgave | indhold | bruges |
 |---|---|---|
-| `build/l2data/` | 2012 filer, 23 MB, pakket | VICE; C64 Ultimate uden pakken |
+| `build/l2data/` | 2018 filer, 23 MB, pakket | VICE; C64 Ultimate uden pakken |
 | `build/l2levels.pak` | én fil, ca. 98 MB, upakket, faste pladser; også banerne i deres egne farver ([GRAFIK.md](GRAFIK.md)) | C64 Ultimate |
 | `build/mister/` | REU-billede på 16 MB med det hele, laves af `samlet/` | MiSTer ([PLATFORME.md](PLATFORME.md)) |
 
@@ -130,14 +106,11 @@ med i `parts`; `test/robust.py genstart` finder dem.
 
 ### Byg og læg på maskinen
 
-1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
-   (begge kræver L2_DATA), skærmbillederne med
-   `cargo run --release -p l2-app --no-default-features --example c64-front` (`--png <mappe>` gemmer
-   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og introen,
-   slutningen og talismanen med `sh c64/intro/build.sh`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
-   (`test/plan.sh` kalder `c64-reu`).
-2. `sh c64/build.sh`, og **derefter** `python3 c64/pack.py`: bygningen skriver stammernes overlay ind i
-   banebillederne ([STAMMER.md](STAMMER.md)).
+1. `L2_DATA=<mappen med spillet> sh c64/alt.sh` laver alt forfra i rigtig rækkefølge på et par minutter
+   (`mister` efter: også REU-billedet til MiSTer). Rækkefølgen står øverst i filen, og kun dér. `c64-reu`
+   skriver banerne forfra, så `c64-gfx` skal altid køres efter den.
+2. Er kun programmet ændret, er `sh c64/build.sh` og **derefter** `python3 c64/pack.py` nok: bygningen skriver
+   stammernes overlay ind i banebillederne ([STAMMER.md](STAMMER.md)).
 3. C64 Ultimate: læg `build/l2levels.pak`, `build/l2c64.prg` omdøbt til `lemmings2.prg`, og
    `lemmings2.cfg` i `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik.
 4. Start `lemmings2.prg` fra Ultimatens filoversigt. Firmwaren sætter selv indstillingerne i
@@ -147,6 +120,28 @@ med i `parts`; `test/robust.py genstart` finder dem.
 
 Prøver på maskinen: `C64U_HOST=<adresse> python3 c64/test/ucitest.py` (load til REU) og
 `... c64/test/u64-play.py <mappe>` (starter spillet, vælger en bane og gemmer skærmbilleder).
+
+## Overvejelserne bag
+
+Slået op i dokumentationen 27/12, før den nuværende løsning blev valgt.
+
+100 eksporterede banebilleder (`c64/build/reu0..99.reu`, hvert 512 KB med huller):
+
+| | Størrelse |
+|---|---|
+| Brugte 1 KB-blokke i alt | 12,5 MB |
+| Pr. bane, forskelligt fra bane til bane | ca. 150 KB |
+| Hele billeder RLE-pakket (gen-rle.py) | 6,6 MB |
+| Hele billeder, zlib / LZMA (målestok på pc) | 2,4 / 1,7 MB |
+
+| Mulighed | Plads | For | Imod |
+|---|---|---|---|
+| REU-fil på SD/USB, hentet af spillet (Command Interface) | 16 MB REU | Hurtig, uden om seriel bus, ingen disk | Kun Ultimate; ikke i VICE. **Valgt**, sammen med det samlede billede og mappen |
+| REU-fil lagt ind fra menuen (REU Preload) | 16 MB REU | Ingen load-kode | Manuelt; hvornår den anvendes er ikke dokumenteret |
+| Filer på FAT via Software IEC | hele kortet (mange GB) | Almindelig LOAD; har også DMA-load via Command Interface | Kun Ultimate; fart ikke oplyst |
+| D64 (170 KB) / D71 (340 KB) / D81 (800 KB) | lille | Virker på rigtig C64 og i VICE | Ca. 400 byte/s; rummer ikke 100 baner |
+| DNP (CMD native, op til 16 MB) | stor | Stor mappe-struktur | Ultimate emulerer kun 1541/1571/1581 som drev. DNP kan læses som filsystem; om Software IEC kan bruge den, står ikke |
+| Cartridge `.crt` | op til 4 MB (fra 1.2.0; EasyFlash 1 MB) | Selvstartende; pakkede baner kan formentlig være der | Uafprøvet hvilke typer der når 4 MB; kræver udpakker på 6502; type 85 afvist på 1.2.1 |
 
 ## Kilder
 
@@ -248,7 +243,7 @@ valg pr. celle ligger multicolour højst 4 % over den mindste fejl, de 16 farver
 Sprite-lag og NUFLI er ikke simuleret: seks ledige sprites dækker højst 288 punkter pr. linje,
 og NUFLI er FLI med sprites under og har FLI's krav.
 
-Markøren (to sprites) styres med mus i port 1, joystick i port 2 eller cursortasterne; fire, RETURN
+Markøren (to sprites) styres med mus, joystick eller cursortasterne (se "Styring"); fire, RETURN
 eller venstre museknap vælger. M, RUN/STOP, mellemrum eller højre museknap går til hovedmenuen. R på
 resultatet tager banen forfra. Alle tolv stammer kan spilles. F eller panelets vifteknap vælger
 viften, som så styres med markøren og fire. Banerne åbnes som på pc'en, og en bane starter med
@@ -265,8 +260,11 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x100000` | `front.bin` |
 | `0x0A0000` | slutmelodien |
 | `0x0C0000` | øvebanernes figurbilleder (`oeve.bin`) |
+| `0x540000`-`0x56FFFF` | objekternes striber, lavet ved banestart (`start.c`, `strips()`) |
 | `0x5E0000`, `0x5E8000` | kernen og menuerne (med deres variable), som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md), "RAM") |
 | `0x5E3000`, `0x5E5000` | startstykket og effekterne |
+| `0x5A0000`-`0x5A7FFF` | figurernes steder på de seneste 16 billeder (2 KB hver, se "Styring") |
+| `0x5B0000` | kun prøverne: tabeller med joystick og tildelinger |
 | `0x5D0000` | det, bufferen dækker, mens der hentes (og det, scenernes sprites dækker) |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5EE000` | beskeden (`besked.c`) |
@@ -274,16 +272,18 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x5CB000`, `0x5CC900`, `0x5CD100` | bitmap B og tekstskærmen under en besked; den læste fremgang |
 | `0x5D3000`-`0x5DCBFF`, `0x5F2000`-`0x5FBFFF` | kopien, fortsat: objekterne, bitmap og farver |
 | `0x5F0000` | fremgangen |
+| `0x5F1000` | farveram til skærm A og B (1 KB hver) |
+| `0x600000`-`0x9FFFFF` | figurernes billeder som lister, lavet første gang de tegnes (`asm/bob.s`); i det samlede billede kun én bank à 512 KB (se nedenfor) |
 | `0xA00000`-`0xBFFFFF` | stammernes tolv melodier (`tunes.bin`, [MUSIK.md](MUSIK.md)): tre i hver 512 KB, på +0, +`0x2E000` og +`0x57000` |
 | `0xC00000` | introen; senere slutningen eller talismanen ([INTRO.md](INTRO.md)) |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
 `c64-front.rs` lægger derfor intet hen over en grænse, og melodiernes pladser krydser ingen.
-Der er plads fra slutningen af `front.bin` til `0x5AFFFF` (på `0x5B0000` ligger prøvernes
-joysticktabel) og på `0x600000`-`0x9FFFFF`.
+Der er plads fra slutningen af `front.bin` til `0x53FFFF`, på `0x570000`-`0x59FFFF` og på `0x5A8000`-`0x5AFFFF`.
 
-Med det samlede billede er desuden `0x600000` og resten af det ledige optaget af de pakkede baner;
-`0x5B0000`-`0x600000` holdes fri (prøvernes joysticktabel og programmets egne pladser). Ledigt er dér
+I det samlede billede er alt andet ledigt optaget af de pakkede baner; `samlet/` holder pladserne i
+tabellen fri (`OWN` i `src/main.rs`) og giver figurlisterne én bank, hvis nummer står i `0x600405`
+(0: ingen, så regnes figurerne om, hver gang de tegnes). Ledigt er dér
 også enden af melodiernes pladser og `front.bin`s andet sæt, så spillet bruger altid de faste farver.
 
 I `front.bin` ligger alt to gange (faste farver, egne paletter) efter et indeks; numrene står i
@@ -297,8 +297,8 @@ Forskelle fra pc'en: siderne toner ikke ind og ud, og lemmingen på skamlen spil
 Skærmen er multicolour-bitmap (`view.c`) og regnes om på pc'en (`crates/l2-sim/examples/c64-gfx.rs`):
 banens billede med klap og udgang, pc'ens panel og lemmingernes billeder. Hvert billede henter C64'en
 de 40 x 20 tegn, kameraet ser, ind i den skjulte skærm, tegner lemmingerne oven i (`asm/bob.s`) og
-skifter. Der er derfor ingen grænse på otte; kernen har plads til 100 (en stamme er 60). Den eneste
-hardwaresprite er sigtekornet.
+skifter. Der er derfor ingen grænse på otte; kernen har plads til 100 (en stamme er 60). Hardwaresprites
+er sigtekornet (0) og rammen på panelet (2 og 3; deres billeder ligger på `$BF40` og `$DF80`).
 
 Lemmingerne tegnes med cellens egne farver. Konverteringen giver ledige pladser i hver celle
 lemmingfarverne og lægger banens farver, hvor de ligner mest; gravning, der tømmer en celle, sætter
@@ -307,6 +307,9 @@ lemmingfarverne tilbage (`asm/terrain.s`). I tætte celler kan en lemming derfor
 | REU | indhold |
 |---|---|
 | `0x30000` | hoved: `L2GF`, mål, farver, evner, antal og scrollgrænser |
+| `0x30090` | kameraets start (x, y i celler), rammens to farver |
+| `0x300a0` | pc'ens rang pr. tilstand (144 byte, `$37dcc`) |
+| `0x30140` | rammens sprites: 4 x 64 om en evne, 4 x 64 om en knap |
 | `0x30400` | panelet (bitmap, skærm- og farveram) |
 | `0x32000` | banens bitmap |
 | `0x3a000`, `0x3b000` | banens skærm- og farveram |
@@ -315,18 +318,63 @@ lemmingfarverne tilbage (`asm/terrain.s`). I tætte celler kan en lemming derfor
 
 ### Styring
 
-En 1351-mus i port 1 flytter også sigtekornet; venstre knap er fire, højre er pause. Mod kanten
-scroller banen. Musen er prøvet i VICE, ikke på en rigtig maskine.
+| joystick | mus | tastatur | gør |
+|---|---|---|---|
+| retning | flyt | cursortaster | flyt sigtekornet; mod skærmkanten scroller banen (som pc'en 200 punkter i sekundet) |
+| fire på en lemming | venstre | RETURN | giv den valgte evne (rammen viser, hvem der rammes) |
+| fire på panelet | venstre | 1-8, QWEASDZX eller F1-F8 | vælg evne |
+| | | + / - | næste / forrige evne, der er flere af (pc: X / Z) |
+| fire på pause / hurtig / vifte | venstre | mellemrum eller P / T / F | pause / hurtig / vifte |
+| fire to gange på nuke | venstre | | atombomben: alle får lunte, én pr. trin (panelet viser `PRESS AGAIN`) |
+| | højre | C | centrér banen om sigtekornet |
+| | | L | lås lodret scroll (pc: S) |
+| | | N | musik til og fra, også i menuerne (pc: M) |
+| | | K | lydeffekter til og fra, også i menuerne |
+| | | R eller pil-venstre | forfra (pc: Esc); er nogen reddet, skal der to tryk til (`PRESS R AGAIN` i panelet) |
+| | | DEL, M eller RUN/STOP | slut banen nu: de reddede tæller, og resultatet vises (pc: Backspace, F10) |
 
-| joystick (port 2) | tastatur | gør |
+Højre knap centrerer som på pc'en; i menuerne er den tilbage. Som på pc'en (og i originalen) slutter
+et evnevalg eller et klik på banen pausen og hurtig fart; scroll og centrering virker imens. Et klik
+giver evnen med det samme, mellem to trin.
+
+En 1351-mus og et joystick kan stå i hver sin port; hvilken, finder spillet selv. Er der ingen mus,
+virker et joystick i begge porte. Tasterne virker også, mens joysticket eller en knap holdes, på nær
+dem, der deler kolonne med den holdte retning.
+
+**Afbrydelsen gør det hele** (`irq.s`, `input`), for hovedløkken kan være længe om en omgang ved 1 MHz:
+
+- Hvert tryk lægges i en kø (16) som en handling med sigtekornets sted og nummeret på det billede,
+  der blev vist. `view_render` gemmer figurernes steder og udsnittet for de seneste 16 billeder i REU
+  `$5A0000` (2 KB hver), så `pick_find` finder figuren, der var under sigtekornet, da der blev
+  klikket. Om den kan få evnen, afgøres af dens tilstand nu. Mens et tryk venter, er sigtekornet gult.
+- Joystick, cursortaster og mus flytter spriten hvert billede, på linje 251, så den ikke flyttes,
+  mens den tegnes. Billeder ved kanten tælles, og der scrolles så langt, som tiden svarer til (højst
+  64 punkter ad gangen). Kan banen ikke scrolles længere, koster markøren ved kanten intet.
+- Kernen ser vifte, sigte og kanoner på det sted, hvor der blev klikket.
+
+**1351 og portlinjerne:** SID'en måler POT i perioder på 512 cyklusser, og bit 6-7 i `$DC00` vælger
+porten, men bruges også til tasterne. POT læses derfor først i afbrydelsen, når linjerne har stået
+stille siden den forrige (mindst ca. 15.000 cyklusser, også med turbo), og kun afbrydelsen rører
+portene. Tallet regnes modulo 64 i halve skridt, og et udsving på 1 i den laveste bit er støj. En
+bevægelse på over 31 skridt i ét billede (ca. 20 cm i sekundet) ser ud som en den anden vej; det er
+musens egen grænse. `$FF` på begge akser er en tom port. Tastelinjerne trækkes lave én ad gangen med
+åbne udgange og læses, til to læsninger er ens.
+
+Målt med `test/styring.py` (VICE, 1 MHz, 56 lemminger ude, rigtige tryk fra xdotool), i billeder a 1/50 s:
+
+| | før | nu |
 |---|---|---|
-| retning | cursortaster | flyt sigtekornet; mod skærmkanten scroller banen |
-| fire på en lemming | RETURN | giv den valgte evne (rammen viser, hvem der rammes) |
-| fire på panelet | 1-8 eller QWEASDZX | vælg evne |
-| fire på pause / hurtig | mellemrum (pause) | |
-| fire to gange hurtigt på nuke | | atombomben: alle får lunte, én pr. trin |
-| | R | forfra; er nogen reddet, skal der to tryk til (`PRESS R AGAIN` i panelet) |
-| | M eller RUN/STOP | slut banen nu: de reddede tæller, og resultatet vises |
+| klik, hvor markøren straks flyttes væk, rammer figuren (bane 11 og 46) | 0 af 40 | alle af over 200, når den gik, da der blev klikket |
+| to korte tryk på samme tast tæller som to (bane 11 og 46) | 2 af 40 | 40 af 40 |
+| pil eller joystick holdt i ca. 1 sekund: sprite står stille højst | 26-29 billeder | 0 |
+| største spring | 32 punkter | 5 |
+| scroll ved kanten (bane 46) | 12 punkter/s | ca. 170 punkter/s |
+| fra tast til pause (bane 11), snit (højst) | 15 (27) | 8 (20) |
+| afbrydelsen, cyklusser | ca. 1410 | 1150; ca. 2250-2400, mens en tast holdes |
+
+En pause begynder, når det igangværende trin er færdigt. Falder figuren netop i det trin, hvor klikket
+behandles, afviser reglerne evnen, som på pc'en; med mange trin mellem klik og behandling ses det oftere her.
+Prøvet i VICE med mus i begge porte og joystick i begge, ikke på en rigtig maskine.
 
 ### Turbo
 
@@ -369,4 +417,4 @@ firmwaren selv svarer ved fejl, er ikke prøvet på en rigtig maskine.
 `test/oeve.py MAPPE` spiller øvebanerne gennem menuerne: valg af evner, bane, genstart og tilbage til
 menuen, figurbilleder, der mangler, og en bane valgt af startprogrammet.
 
-Hvad der ikke tegnes endnu, står i [STAMMER.md](STAMMER.md), "Mangler i spillet".
+Det, der mangler, står i [STAMMER.md](STAMMER.md), "Kendte mangler".

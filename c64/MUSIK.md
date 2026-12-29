@@ -1,7 +1,8 @@
 # Musik og lydeffekter på C64
 
 Status 29/12 2026: alle 14 melodier er med i spillet: titlen (`Maintune`), slutmelodien (`endtune`)
-og de tolv stammers, hver i fuld længde og med originalens gentagelse, og alle spillets lydeffekter. Hvilke registre der skrives,
+og de tolv stammers, hver i fuld længde og med originalens gentagelse, og alle spillets lydeffekter. Filerne laves af
+`c64/alt.sh` sammen med resten. Hvilke registre der skrives,
 er prøvet i VICE, og effekterne er optaget og målt mod originalen. **Ingen har hørt melodierne eller effekterne i spillet**: målingerne
 siger, at tone, styrke og længde passer, ikke at det lyder godt. Intet af det her er prøvet på en C64 Ultimate.
 
@@ -27,8 +28,8 @@ låner stemme 3. En banes melodi begynder i trin 45 som på pc'en, efter "let's 
 det samme som på PAL. Tonerne er 3,8 % (0,65 halvtone) højere, fordi chippens ur er hurtigere; det er
 ikke rettet.
 
-**N** slår musikken fra og til (den står stille imens), **L** effekterne. Pc'en bruger M til musikken, men
-M er menuen her, og pc'en har intet valg for effekterne. Virker også i menuerne. `music_off` og
+**N** slår musikken fra og til (den står stille imens), **K** effekterne (L låser lodret scroll). Pc'en bruger M til musikken, men
+M er menuen her, og pc'en har intet valg for effekterne. Virker også i menuerne: tasterne kommer som handlinger i trykkøen (`next_event` i `main.c`). `music_off` og
 `snd_off` (irq.s) er til andre, der vil vise eller ændre valget.
 
 ### Slutmelodien
@@ -67,8 +68,7 @@ stemme 1 og 2 billede for billede i `music.bin` og `tunes.bin`, også gennem spr
 titlen og alle tolv stammers numre gik hele vejen rundt uden ét forkert billede, og springet kom
 ét billede efter det forrige. Sports og circus er også spillet fra datamappen. Slutmelodien gik rundt på
 titlens plads (`music.bin` med halvdelene byttet om; samme kode). I slutningen ser
-`intro/scene.py --guld --rundt` efter, at billederne er dem i `music.bin`, også forfra. `--guld` hørte til, da den
-blev spillet på kortet, og bruges ikke mere.
+`intro/scene.py --guld --rundt` efter, at billederne er dem i `music.bin`, også forfra.
 Pakkens indhold er sammenlignet med de steder, `load.c` læser; den er ikke prøvet på maskinen.
 
 ## Lydeffekterne
@@ -215,5 +215,4 @@ instrumenter. Ingen stemme er tavs i mere end ét billede eller hænger i mere e
 
 - At nogen lytter til numrene og effekterne, i VICE og på en C64 Ultimate.
 - Målt loadtid på C64 Ultimate.
-- Originalens slutsekvens (billederne i `endseq.dat`).
 - Ikke undersøgt: at spille de rigtige samples gennem "Ultimate Audio" fra REU'en.

@@ -162,8 +162,10 @@ class Vice:
     def click(self, x, y):
         self.write(("curx", [x & 255, x >> 8]), ("cury", [y]), ("mouse_click", [0x10]))
 
-    def tap(self, row, col):
-        self.write(("mouse_click", [0]), (self.sym["ktap"] + row, [1 << col]), (self.sym["ktap"] + 8, [0x80]))
+    def tap(self, action):
+        """En handling i trykkoeen, som tastetabellen i irq.s laegger den: 13 = R, 15 = M."""
+        head = self.read("ev_head")[0]
+        self.write(("mouse_click", [0]), (self.sym["ev_kind"] + head, [action]), ("ev_head", [head + 1 & 15]))
 
     def answer(self, value):
         """Svarer paa beskeden: 1 = proev igen, 2 = opgiv. steady() giver det og saa 0 (sluppet)."""
@@ -189,7 +191,7 @@ class Vice:
     def leave_level(self):
         """M: et tryk kan falde mellem spillets laesning og nulstilling, saa proev igen."""
         for _ in range(20):
-            self.tap(4, 4)
+            self.tap(15)
             time.sleep(1)
             if self.read("state")[0] == 0:
                 break
@@ -593,6 +595,11 @@ class Session:
         text = self.do(f"m {at:04x} {at + n - 1:04x}")
         return [int(b, 16) for line in re.findall(r">C:[0-9a-f]{4}((?:\s+[0-9a-f]{2}\b)+)", text) for b in line.split()[:16]][:n]
 
+    def tap(self, action):
+        head = self.read("ev_head", 1)[0]
+        self.do(f"> {self.v.sym['ev_kind'] + head:04x} {action:02x}")
+        self.do(f"> {self.v.sym['ev_head']:04x} {head + 1 & 15:02x}")
+
     def leave(self):
         self.s.sendall(b"x\n")
         self.s.close()
@@ -642,15 +649,15 @@ def restart_run(out, level, how, passes):
             if how == "frisk":
                 m.do(f"> {v.sym['load_kept']:04x} 00")
             m.do(f"> {v.sym['mouse_click']:04x} 00")
-            m.do(f"> {v.sym['ktap'] + 1:04x} 04")
-            m.do(f"> {v.sym['ktap'] + 8:04x} 80")
+            m.tap(13)
             m.do("stopwatch reset")
             m.run_to("swap_front")          # genstarten begynder; foer det koerte hovedloekkens omgang ud
             waited = int(re.findall(r"\d+", m.do("stopwatch"))[0])
             m.run_to("start_core")
-            m.run_to("music_start")         # billedet er fremme (main.c), og melodien begynder
+            m.run_to("core_pass")           # billedet er fremme (main.c), og det foerste trin begynder
             shown = int(re.findall(r"\d+", m.do("stopwatch"))[0])
-            m.run_to("core_pass", passes)
+            if passes:
+                m.run_to("core_pass", passes - 1)
         state = [m.read(n, k) for n, k in (("lems", 1600), ("core_state", 32), ("status", 12))]
         if how == "R" and not passes:
             check(shown - waited < CYCLES, f"bane {level + 1}: genstarten til billedet {(shown - waited) / CYCLES:.2f} s"
@@ -685,8 +692,7 @@ def test_forlad(out):
         v.wait("bane 11", v.playing, 200)
         v.write((v.sym["status"] + 4, [12]))        # tolv er reddet
         m = Session(v)                              # warp er hurtigere end os: styr det trin for trin
-        m.do(f"> {v.sym['ktap'] + 1:04x} 04")
-        m.do(f"> {v.sym['ktap'] + 8:04x} 80")
+        m.tap(13)
         m.run_to("core_pass", 6)
         waiting = m.read("again", 1)[0]
         m.do(f'scrsh "{out / "forlad-R-een-gang"}.png" 2')
@@ -700,14 +706,13 @@ def test_forlad(out):
         check(v.read("res_saved") == [12], "M viser resultatet med de 12 reddede")
         saved = v.read(v.sym["progress_ram"] + 6 + 10)[0]
         check(saved == 12, "og fremgangen har dem")
-        v.tap(1, 2)                                 # R paa resultatet
+        v.tap(13)                                   # R paa resultatet
         v.wait("banen igen", v.playing, 60)
         m = Session(v)
-        for command in (f"> {v.sym['status'] + 4:04x} 0c", f"> {v.sym['ktap'] + 1:04x} 04", f"> {v.sym['ktap'] + 8:04x} 80"):
-            m.do(command)
+        m.do(f"> {v.sym['status'] + 4:04x} 0c")
+        m.tap(13)
         m.run_to("core_pass", 6)
-        m.do(f"> {v.sym['ktap'] + 1:04x} 04")
-        m.do(f"> {v.sym['ktap'] + 8:04x} 80")
+        m.tap(13)
         m.run_to("start_core")
         m.leave()
         v.wait("genstartet", lambda: v.playing() and v.read(v.sym["status"] + 4) == [0])

@@ -546,6 +546,8 @@ load_anim:
 1:
     jsr keep_ptr
     jsr call_leave       /* bevarer Y */
+    lda #1
+    sta ent_ok           /* pc start_state: ok, til en evne afvises (pick.c) */
     /* enhver ny tilstand faar en frisk jordpeger */
     ldx tick_index
     lda #0
@@ -783,6 +785,7 @@ other_ground:
     beq accept
     cmp #0x11
     beq accept
+/* ent_ok = 0: figuren sagde nej, saa evnen bruges ikke (pick.c) */
 rejected:
     lda #0
     sta ent_ok

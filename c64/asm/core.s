@@ -150,7 +150,7 @@ clock_loop:
     ora core_state + ST_SECONDS
     beq finish
     lda changed
-    bne pass_over
+    bne still_out
     lda core_state + ST_NUKE    /* alle er vaek: der kommer ikke flere */
     bne finish
     lda core_state + ST_COUNT
@@ -160,6 +160,13 @@ finish:
     lda #1
     sta core_state + ST_STATE
     sta status + 8
+    bne pass_over
+still_out:
+    lda core_state + ST_NUKE
+    beq pass_over
+    lda ticks_left              /* een pr. omgang, ogsaa i hurtig fart */
+    bne pass_over
+    jsr nuke_one
 pass_over:
     jsr events
     ldy #4
@@ -188,9 +195,12 @@ clock_one:
 clock_ret:
     rts
 
-/* Atombomben (game.rs events): én lemming pr. trin faar lunten. Pc'en goer det
- * sidst i trinnet; her sker det foerst i det naeste, saa et tryk mellem to trin
- * svarer til et tryk i pc'ens foerste af dem. */
+/* Atombomben (game.rs events): én lemming faar lunten, straks ved trykket (mellem to
+ * trin) og saa sidst i hver omgang. */
+.globl core_nuke
+core_nuke:
+    lda #1
+    sta core_state + ST_NUKE
 nuke_one:
     jsr first_record
     ldx #0
@@ -252,10 +262,11 @@ events:
 /* Release: spejler game.rs release(). */
 release_one:
     lda core_state + ST_NUKE
-    bne nuke_one
+    bne release_none
     lda core_state + ST_COUNT
     cmp core_state + ST_TOTAL
     bcc rel_go                  /* lems.len() < total */
+release_none:
     jmp rel_ret
 rel_go:
     lda core_state + ST_RELEASE_IN
@@ -564,6 +575,13 @@ hashed_all:
     sta core_state + ST_GIVE
     rts
 
+/* Mellem to trin: giv den evne, core_give fik, nu (pick.c). Pc'en giver den ogsaa
+ * efter trinnets bevaegelser. ST_GIVE skal slettes bagefter. */
+.globl core_give_now
+core_give_now:
+    lda tribe
+    beq give_classic
+    jmp give_tribe
 /* core_give: figuren ST_GIVE - 1 (vaek eller ej; assign_skill afgoer det). */
 give_classic:
     ldx core_state + ST_GIVE

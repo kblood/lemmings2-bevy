@@ -26,7 +26,7 @@ typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 mouse_moved, mouse_click, spr_on, cury;
+extern volatile u8 spr_on, spr_x8, cury, cur_top, ev_head, ev_tail;
 extern volatile u16 curx;
 
 /* numrene i front.bin, som i c64-front.rs */
@@ -123,7 +123,7 @@ static u8 clock, step;          /* billeder siden siden blev vist, og animatione
 static u8 direct;               /* oevebanen, startprogrammet bad om */
 static u8 chosen[8], slot;      /* oevebanens evner (1-50) og pladsen, der vaelges til */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
-static u8 corners, speed, no_data;
+static u8 corners, no_data;
 uint8_t front_silent;
 /* Scenerne efter "Award me!" paa resultatsiden, som originalen ($dc2e): talismanen, kortet, og er
    alle baner klaret, tre sekunder senere beskeden (1) eller, med guld og mindst 30 overalt,
@@ -203,6 +203,13 @@ static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
     return status;
 }
 
+/* Straalen er under eller over billedet. Ikke een bestemt linje: afbrydelsen (irq.s) staar paa
+   linje 251 og tager flere, saa den, der ventede paa netop den, kunne vente for evigt. */
+static u8 outside(void)
+{
+    return P8(0xD012) >= 251 || P8(0xD011) & 0x80;
+}
+
 /* Skaermen slukkes, til det naeste billede er sat: ellers ses det gamle i de nye farver.
    Slukningen virker foerst fra naeste billede, derfor ventes der to gange. */
 void front_blank(void)
@@ -210,8 +217,8 @@ void front_blank(void)
     u8 i;
     P8(0xD011) = 0x2B;
     for (i = 0; i < 2; ++i) {
-        while (P8(0xD012) == 251) ;
-        while (P8(0xD012) != 251) ;
+        while (outside()) ;
+        while (!outside()) ;
     }
 }
 
@@ -334,7 +341,7 @@ static void patch(u16 n, u8 frame, u8 dx)
 static void flip(void)
 {
     u8 ab = front_hidden;
-    while (P8(0xD012) != 251) ;
+    while (!outside()) ;
     if (ab) {
         P8(0xDD00) = P8(0xDD00) & 0xfc;         /* bank 3 */
         P8(0xD018) = 0x08;
@@ -439,8 +446,8 @@ static void draw_map(u8 frames)
             CLIP[3] = 33;
         }
         for (i = 0; i < TRIBES; ++i) {
-            /* er der trykket paa fire, kan stykkerne vente */
-            if (!(P8(0xDC00) & 0x10)) {
+            /* venter der et tryk, kan stykkerne vente */
+            if (ev_head != ev_tail) {
                 STALE[ab] = 1;
                 return;
             }
@@ -495,15 +502,20 @@ static void draw_result(void)
 }
 
 /* ---------- oevebanerne (menus.rs: Practice) ---------- */
-/* Evnen, hvis billede er under markoeren, eller 0. */
-static u8 skill_under(void)
+/* Evnen, hvis billede er i punktet (under markoeren), eller 0. */
+static u8 skill_at(u16 x, u8 y)
 {
-    return cury < 120 ? (u8)(cury / 24 * 10 + curx / 32 + 1) : 0;
+    return y < 120 ? (u8)(y / 24 * 10 + x / 32 + 1) : 0;
 }
 
-static void choose(void)
+static u8 skill_under(void)
 {
-    u8 id = skill_under(), i;
+    return skill_at(curx, cury);
+}
+
+static void choose(u16 x, u8 y)
+{
+    u8 id = skill_at(x, y), i;
     if (id) {
         for (i = 0; i < 8; ++i)
             if (chosen[i] == id) return;
@@ -511,8 +523,8 @@ static void choose(void)
         patch(E_ICONS, (u8)(id - 1), (u8)(slot * 4));
         slot = (slot + 1) & 7;
         if (!slot) go(S_TRIBE);
-    } else if (cury >= 0xaa && curx >= 32 && curx < 288) {
-        i = (u8)(curx / 32 - 1);
+    } else if (y >= 0xaa && x >= 32 && x < 288) {
+        i = (u8)(x / 32 - 1);
         if (chosen[i]) slot = i;
     }
 }
@@ -551,7 +563,7 @@ static void pointer_place(void)
     u16 x = curx + 13;          /* som irq.s */
     P8(0xD000) = (u8)x;
     P8(0xD002) = (u8)x;
-    P8(0xD010) = ((x >> 8) ? 3 : 0) | spr_on;
+    P8(0xD010) = ((x >> 8) ? 3 : 0) | spr_x8;
     P8(0xD001) = (u8)(cury + 40);
     P8(0xD003) = (u8)(cury + 40);
 }
@@ -703,7 +715,7 @@ static int click(u16 x, u8 y)
         hand(128);
         return level_no;
     case S_SKILLS:
-        choose();
+        choose(x, y);
         if (screen == S_TRIBE && direct) {
             lev = direct;
             direct = 0;
@@ -750,7 +762,7 @@ static u8 play_scene(u16 group, u8 what)
     u8 own = front_palettes(), next = 0;
     loader_in();
     if (load_scene(group, own)) {
-        while (P8(0xD012) != 251) ;
+        while (!outside()) ;
         P8(0xD011) = 0x0B;      /* startstykket, som laegger afspilleren paa plads, bruger bitmap A */
         start_in();
         intro_in();
@@ -759,7 +771,7 @@ static u8 play_scene(u16 group, u8 what)
         turbo(1);
         front_show();
     }
-    mouse_click = 0;            /* klik, mens der blev hentet, gaelder ikke kortet */
+    events_clear();             /* klik, mens der blev hentet, gaelder ikke kortet */
     redraw = 1;
     return next;
 #endif
@@ -782,21 +794,9 @@ static void scenes(u8 frames)
 int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
 {
     int play = -1;
-    u8 i;
-    /* joystick og taster: langsomt i starten, saa hurtigere */
-    if (held & (IN_UP | IN_DOWN | IN_LEFT | IN_RIGHT)) {
-        for (i = 0; i < frames; ++i) {
-            u8 step;
-            if (speed < 24) ++speed;
-            step = (u8)(1 + speed / 6);
-            if (held & IN_LEFT) curx = curx > step ? curx - step : 0;
-            if (held & IN_RIGHT) curx = curx + step < 319 ? curx + step : 319;
-            if (held & IN_UP) cury = cury > step ? cury - step : 0;
-            if (held & IN_DOWN) cury = cury + step < 199 ? (u8)(cury + step) : 199;
-        }
-    } else speed = 0;
-    mouse_moved = 0;
-    if (screen == S_PREVIEW && cury < 64) cury = 64;
+    u8 news = 0;
+    cur_top = screen == S_PREVIEW ? 64 : 0;
+    if (cury < cur_top) cury = cur_top;
 
     if (scene) scenes(frames);
     else if (!redraw) {
@@ -806,13 +806,15 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
             go(S_MAIN);
         }
         else if ((pressed & IN_AGAIN) && screen == S_RESULT) play = level_no;
-        else if (pressed & IN_FIRE) play = click(curx, cury);
+        else if (pressed & IN_FIRE) play = click(click_x, click_y);
     }
     if (redraw && scene != SCENE_AWARD) {   /* talismanen kommer foer kortet */
-        redraw = 0;
+        news = 1;
+        events_clear();
         step = clock = 0;
         hover = 0;
-        spr_on = 0x80;          /* irq.s: hoeje bit til $D010, saa rammens foelger med */
+        spr_x8 = 0;
+        spr_on = 1;
         P8(0xD015) = 3;
         switch (screen) {
         case S_MAIN:
@@ -858,6 +860,10 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
         }
     }
     if (screen == S_MAP && play < 0 && scene != SCENE_AWARD) draw_map(frames);
+    if (news) {
+        events_clear();
+        redraw = 0;             /* nu ses skaermen, og tryk gaelder den (proeverne venter paa det) */
+    }
     if (screen == S_SKILLS) {
         u16 x = (u16)(slot * 32 + 56);
         u8 id = skill_under();
@@ -867,7 +873,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
         }
         P8(0xD004) = (u8)x;
         P8(0xD006) = (u8)(x + 8);
-        spr_on = (u8)(0x80 | (slot == 7 ? 4 : 0) | (slot >= 6 ? 8 : 0));
+        spr_x8 = (u8)((slot == 7 ? 4 : 0) | (slot >= 6 ? 8 : 0));
         P8(0xD015) = 15;
     }
     if (play >= 0) use_palette(255);    /* slukker ogsaa skaermen; saa front_colours */

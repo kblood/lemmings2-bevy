@@ -15,15 +15,20 @@ void core_set_minutes(void); /* laesser g_minutes, sat af C i main.c */
 void core_pass(unsigned long *out);
 /* Giv evnen efter næste bevægelse, før hash. */
 void core_give(unsigned char lem_index, unsigned char skill);
+/* Som core_give, men straks: kun mellem to trin (pick.c). */
+void core_give_now(void);
 void core_plan(unsigned char lem_index, unsigned char slot);
+/* pc Sim::ok: 0, naar en figur afviste den sidste tilstand (pick.c). */
+extern unsigned char ent_ok;
 
 /* Statuspointer: [0] = hash, [1] = saved, [2] = over-flag. */
 unsigned long *core_status(void);
 
 extern unsigned char core_active;
-/* core_state[CORE_NUKE] = 1 mellem to trin udloeser atombomben: ingen flere
-   lukkes ud, og én lemming pr. trin faar lunten. Kernen taeller den op; saet
-   den kun, naar den er 0. */
+/* Udloeser atombomben mellem to trin: ingen flere lukkes ud, og én lemming pr. omgang faar
+   lunten, den foerste straks. Kald den kun, naar core_state[CORE_NUKE] er 0 (kernen taeller
+   den op), og nogen er ude. */
+void core_nuke(void);
 #define CORE_NUKE 17
 extern unsigned char core_fast; /* Skip hash work in headless autoplay. */
 extern unsigned char hash_on; /* 1 = compute state hash (parity tests); 0 = skip. */
@@ -38,6 +43,7 @@ extern unsigned char core_missing;
    Saettes foer core_pass. */
 extern unsigned kmouse_x, kmouse_y;
 extern unsigned char kmouse_keys;
+extern unsigned char ticks_left; /* trin tilbage af omgangen efter dette (hurtig fart) */
 extern unsigned char fan;     /* viftens styrke, 0-8 */
 extern unsigned kview_x, kview_y; /* billedets sted (pc: Sim::scroll) */
 /* Sigtet (lib/aim): den figur, der sigter ($ff ingen): et klik skyder. Er

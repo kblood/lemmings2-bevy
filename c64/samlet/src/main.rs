@@ -21,12 +21,15 @@ const LEVEL: usize = 512 << 10;
 /// load.c og expand.s: hovedet med listerne, og koden.
 const STORE: usize = 0x60_0000;
 const CACHE: usize = STORE + 0x404;
+/// Banken med figurernes lister (asm/bob.s, start.c): 512 KB, som programmet selv fylder.
+const LISTS: usize = STORE + 0x405;
 const EXTRA: usize = STORE + 0x406;
 const CODE: usize = STORE + 0x800;
 const FIRST: usize = STORE + 0xe00;
-/// Programmets egne pladser i REU'en (LAGRING.md): prøvernes tabel på $5B0000,
-/// buffer, udskiftet kode, fremgang og farveram.
-const OWN: std::ops::Range<usize> = 0x5b_0000..0x60_0000;
+/// Banen, og programmets egne pladser i REU'en (LAGRING.md): objekternes striber; de seneste
+/// billeders steder, prøvernes tabel, kopien af banen, buffer, udskiftet kode og fremgang; og
+/// det samlede billedes eget hoved.
+const OWN: [std::ops::Range<usize>; 4] = [0..LEVEL, 0x54_0000..0x57_0000, 0x5a_0000..0x60_0000, STORE..FIRST];
 /// Billedsættene til egne farver (introen og andre film: gruppe $300 og op, +2)
 /// kræver paletskift, som disse maskiner ikke har.
 fn own_colours(group: usize) -> bool {
@@ -210,7 +213,7 @@ fn build(data: &Path) -> Result<Vec<u8>> {
         return Err("expand.bin er for stor".into());
     }
     let mut image = vec![0u8; SIZE];
-    let mut used = vec![0..LEVEL, OWN, STORE..FIRST];
+    let mut used = OWN.to_vec();
     // (gruppe, sted, data): deler plads med noget, der allerede ligger der
     let mut shared: Vec<(usize, usize, Vec<u8>)> = Vec::new();
     for group in (0x100..0x1000).filter(|&g| !own_colours(g)) {
@@ -220,7 +223,7 @@ fn build(data: &Path) -> Result<Vec<u8>> {
             alone[FRONT..FRONT + 0x1000].copy_from_slice(&image[FRONT..FRONT + 0x1000]);
         }
         let r = needed(group, r, &alone);
-        if [0..LEVEL, OWN, STORE..FIRST].iter().any(|u| u.start < r.end && u.end > r.start) {
+        if OWN.iter().any(|u| u.start < r.end && u.end > r.start) {
             return Err(format!("gruppe {group:03x} ({:06x}-{:06x}) ligger på programmets egen plads", r.start, r.end));
         }
         if used.iter().any(|u| u.start < r.end && u.end > r.start) {
@@ -237,7 +240,7 @@ fn build(data: &Path) -> Result<Vec<u8>> {
         image[r.clone()].copy_from_slice(&alone[r.clone()]);
         used.push(r);
     }
-    if used.len() < 5 {
+    if used.len() < OWN.len() + 2 {
         return Err("datamappen er tom (kør pack.py)".into());
     }
 
@@ -284,6 +287,7 @@ fn build(data: &Path) -> Result<Vec<u8>> {
             pieces
         });
         let mut free = Free::new(used.clone());
+        let lists = free.bank().ok_or("ingen hel, ledig bank til figurernes lister")?;
         let bank = if cache { free.bank() } else { None };
         if cache && bank.is_none() {
             continue;
@@ -293,6 +297,7 @@ fn build(data: &Path) -> Result<Vec<u8>> {
             println!("{total} byte (tid {time}) kan ikke være der; prøver igen");
             continue;
         }
+        image[LISTS] = (lists >> 16) as u8;
         image[CACHE] = bank.map_or(0, |b| b >> 16) as u8;
         println!("{} baner pakket til {total} byte; {} byte ledige{}", jobs.len() - tribes.len(), free.size(),
             if cache { "" } else { ", og ingen plads til stammens udpakkede billede" });

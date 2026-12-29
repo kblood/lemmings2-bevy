@@ -77,7 +77,7 @@ int main(void)
         dma(0x91, &kmouse_y, at + 2, 2);
         dma(0x91, &kmouse_keys, at + 4, 1);
         dma(0x91, &nuke, at + 6, 1);
-        if (nuke && !core_state[CORE_NUKE]) core_state[CORE_NUKE] = 1;
+        if (nuke && !core_state[CORE_NUKE]) core_nuke();
         dma(0x91, &kview_x, at + 8, 2);
         dma(0x91, &kview_y, at + 10, 2);
         spent = cycles();
