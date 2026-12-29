@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lemmings 2 in Bevy</title>
+<link rel="icon" href="data:,">
+<style>
+html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 16px/1.5 system-ui, sans-serif; overflow: hidden }
+#screen { position: fixed; inset: 0 }
+#game { display: block; outline: none }
+#start { position: fixed; inset: 0; display: grid; place-content: center; gap: 1rem; padding: 1rem; text-align: center; background: #000 }
+#start[hidden] { display: none }
+button, label { font: inherit; color: #000; background: #8c8; border: 0; border-radius: 4px; padding: .6rem 1.4rem; cursor: pointer; justify-self: center }
+button:disabled { background: #555; cursor: default }
+input { position: absolute; opacity: 0; width: 1px }
+input:focus-visible + label, button:focus-visible { outline: 3px solid #fff }
+</style>
+</head>
+<body>
+<div id="screen"><canvas id="game"></canvas></div>
+<div id="start">
+<div id="text">Looking for the game's files ...</div>
+<button id="play" hidden>Play</button>
+<div id="pick" hidden><input id="folder" type="file" webkitdirectory><label for="folder">Choose the game's folder</label></div>
+</div>
+<script type="module">
+// The game's own files are not part of this page. They lie beside it in assets/game/, or the player
+// chooses their folder; then they stay in the browser and are sent nowhere.
+const $ = id => document.getElementById(id);
+const say = text => { $("text").textContent = text; };
+const GAME = "assets/game/";
+
+const own = new Map();
+const plain = window.fetch.bind(window);
+window.fetch = (what, options) => {
+  const url = new URL(typeof what === "string" ? what : what.url, location.href);
+  const base = new URL(GAME, location.href);
+  if (own.size && url.href.startsWith(base.href)) {
+    const file = own.get(decodeURIComponent(url.href.slice(base.href.length)).toLowerCase());
+    return Promise.resolve(file ? new Response(file) : new Response(null, { status: 404 }));
+  }
+  return plain(what, options);
+};
+
+// Browsers let a page sound only after the player has touched it. The program starts with the click on
+// "Play"; should its sound be stopped all the same, the next click or key starts it.
+for (const name of ["AudioContext", "webkitAudioContext"]) {
+  const Real = window[name];
+  if (!Real) continue;
+  window[name] = class extends Real {
+    constructor(...a) {
+      super(...a);
+      const wake = () => { if (this.state === "suspended") this.resume(); };
+      for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, wake, true);
+    }
+  };
+}
+
+function ready() {
+  say("Lemmings 2 (Amiga) in Bevy");
+  $("pick").hidden = true;
+  $("play").hidden = false;
+  $("play").focus();
+}
+
+$("folder").onchange = e => {
+  own.clear();
+  for (const f of e.target.files) own.set(f.webkitRelativePath.split("/").slice(1).join("/").toLowerCase(), f);
+  if (own.has("alemms.comp") && own.has("lemmings2")) return ready();
+  own.clear();
+  say("This folder has no Lemmings2 and alemms.comp in it.");
+};
+
+$("play").onclick = async () => {
+  $("play").disabled = true;
+  say("Loading ...");
+  try {
+    const { default: init } = await import("./lemmings2.js");
+    await init();
+  } catch (e) {
+    // Winit leaves its start with an exception that is none.
+    if (!String(e).includes("Using exceptions for control flow")) {
+      console.error(e);
+      return say("The program did not start: " + e);
+    }
+  }
+  $("start").hidden = true;
+  $("game").focus();
+};
+
+const there = await plain(GAME + "alemms.comp", { method: "HEAD" }).then(r => r.ok, () => false);
+if (there) ready();
+else {
+  say("This page needs the files of your own Amiga copy of Lemmings 2.");
+  $("pick").hidden = false;
+}
+</script>
+</body>
+</html>

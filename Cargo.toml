@@ -20,6 +20,13 @@ opt-level = 1
 opt-level = 3
 [profile.release]
 debug = false
+# For the page: small instead of fast, which the game does not notice.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
 # 16-bit wrap-around is part of the behaviour being reproduced.
 [profile.dev.package.l2-sim]
 opt-level = 2

@@ -5,6 +5,7 @@ use bevy::{
     asset::{AssetLoader, AssetMetaCheck, LoadContext, RenderAssetUsages, io::Reader},
     audio::{AddAudioSource, ChannelCount, Decodable, SampleRate, Source as AudioStream},
     image::ImageSampler,
+    input::{keyboard::KeyboardInput, mouse::MouseButtonInput},
     prelude::*,
     render::{
         render_resource::{Extent3d, TextureDimension, TextureFormat},
@@ -18,9 +19,9 @@ use l2_app::{
     front::{Front, Key, Pad, Place, TICKS},
     save::Store,
 };
-use l2_data::{program::Program, source::{Memory, Source, file_list}};
+use l2_data::{program::Program, source::{Memory, Source, file_list, scene_list}};
 use l2_sim::Button;
-use std::{sync::{Arc, Mutex}, time::Duration};
+use std::{collections::VecDeque, sync::{Arc, Mutex}, time::Duration};
 
 const HELP: &str = "Lemmings 2 (Amiga) in Bevy
 
@@ -39,9 +40,26 @@ struct Options {
     no_intro: bool,
 }
 
+/// The words of the command line; for a page those of its address, `?level=3&no-intro`.
+fn words() -> Vec<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return std::env::args().skip(1).collect();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let search = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+        let mut out = Vec::new();
+        for part in search.trim_start_matches('?').split('&').filter(|p| !p.is_empty()) {
+            let (name, value) = part.split_once('=').map_or((part, None), |(n, v)| (n, Some(v)));
+            out.push(format!("--{name}"));
+            out.extend(value.filter(|v| !v.is_empty()).map(String::from));
+        }
+        out
+    }
+}
+
 fn options() -> Result<Options, String> {
     let mut o = Options::default();
-    let mut args = std::env::args().skip(1);
+    let mut args = words().into_iter();
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -89,7 +107,7 @@ struct Screen(Handle<Image>);
 
 /// Input since the last tick.
 #[derive(Resource, Default)]
-struct Waiting(Pad);
+struct Waiting(Pad, VecDeque<bool>);
 
 #[derive(Asset, TypePath)]
 struct Speaker(Arc<Mutex<Mixer>>);
@@ -136,6 +154,7 @@ fn main() -> AppExit {
     let window = Window {
         title: "Lemmings 2".into(),
         resolution: WindowResolution::new(W as u32 * 3, H as u32 * 3),
+        canvas: Some("#game".into()),
         fit_canvas_to_parent: true,
         ..default()
     };
@@ -189,7 +208,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, options: Res
         Ok(Some(src)) => begin(&mut commands, &options, src),
         Ok(None) => {
             let load = |f: String| (f.to_ascii_lowercase(), server.load(format!("game/{f}")));
-            commands.insert_resource(Fetching(file_list().into_iter().map(load).collect()));
+            commands.insert_resource(Fetching(file_list().into_iter().chain(scene_list()).map(load).collect()));
         }
         Err(e) => complain(&mut commands, &e),
     }
@@ -219,7 +238,7 @@ fn store() -> Box<dyn Store> {
 }
 #[cfg(target_arch = "wasm32")]
 fn store() -> Box<dyn Store> {
-    Box::new(l2_app::save::Forgetful::default())
+    Box::new(l2_app::save::Browser)
 }
 
 fn begin(commands: &mut Commands, options: &Options, src: Arc<dyn Source>) {
@@ -263,12 +282,16 @@ fn fetch(
     server: Res<AssetServer>,
     options: Res<Options>,
 ) {
-    if let Some((f, _)) = fetching.0.iter().find(|(_, h)| server.load_state(h).is_failed()) {
+    // The scenes around the game can be left out.
+    let spare: Vec<_> = scene_list().iter().map(|f| f.to_ascii_lowercase()).collect();
+    let failed = |h: &Handle<Blob>| server.load_state(h).is_failed();
+    if let Some((f, _)) = fetching.0.iter().find(|(f, h)| failed(h) && !spare.contains(f)) {
         commands.remove_resource::<Fetching>();
         complain(&mut commands, &format!("Could not fetch assets/game/{f}"));
         return;
     }
-    let files: Option<_> = fetching.0.iter().map(|(f, h)| Some((f.clone(), blobs.get(h)?.0.clone()))).collect();
+    let there = fetching.0.iter().filter(|(_, h)| !failed(h));
+    let files: Option<_> = there.map(|(f, h)| Some((f.clone(), blobs.get(h)?.0.clone()))).collect();
     if let Some(files) = files {
         commands.remove_resource::<Fetching>();
         begin(&mut commands, &options, Arc::new(Memory(files)));
@@ -304,14 +327,20 @@ const KEYS: [(KeyCode, Key); 18] = {
 
 fn collect_input(
     mut waiting: ResMut<Waiting>,
+    mut pressed: MessageReader<KeyboardInput>,
+    mut clicked: MessageReader<MouseButtonInput>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     window: Option<Single<&Window, With<PrimaryWindow>>>,
 ) {
-    let pad = &mut waiting.0;
-    pad.keys.extend(KEYS.iter().filter(|(k, _)| keys.just_pressed(*k)).map(|(_, k)| *k));
-    // Kept until a tick has seen it, however short the click.
-    pad.left |= buttons.pressed(MouseButton::Left) || buttons.just_pressed(MouseButton::Left);
+    let Waiting(pad, clicks) = &mut *waiting;
+    // In the order they were pressed, which counts when several come between two pictures.
+    for e in pressed.read().filter(|e| e.state.is_pressed() && !e.repeat) {
+        pad.keys.extend(KEYS.iter().find(|(k, _)| *k == e.key_code).map(|(_, k)| *k));
+    }
+    // One change for every tick, however short the click, and also when both halves of a double click
+    // come between two pictures.
+    clicks.extend(clicked.read().filter(|e| e.button == MouseButton::Left).map(|e| e.state.is_pressed()));
     pad.right |= buttons.just_pressed(MouseButton::Right);
     let axis = |less, more| keys.pressed(more) as i16 - keys.pressed(less) as i16;
     pad.scroll = (axis(KeyCode::ArrowLeft, KeyCode::ArrowRight), axis(KeyCode::ArrowUp, KeyCode::ArrowDown));
@@ -329,11 +358,11 @@ fn collect_input(
 
 fn tick(mut game: ResMut<Game>, mut waiting: ResMut<Waiting>, buttons: Res<ButtonInput<MouseButton>>) {
     let game = &mut *game;
-    game.front.tick(&waiting.0);
-    let pad = &mut waiting.0;
+    let Waiting(pad, clicks) = &mut *waiting;
+    pad.left = clicks.pop_front().unwrap_or_else(|| buttons.pressed(MouseButton::Left));
+    game.front.tick(pad);
     pad.keys.clear();
     pad.right = false;
-    pad.left = buttons.pressed(MouseButton::Left);
     let film = std::mem::take(&mut game.front.film);
     if let Some(s) = &game.sounds {
         let mut mixer = lock(&s.mixer);

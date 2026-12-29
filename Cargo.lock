@@ -3308,6 +3308,7 @@ dependencies = [
  "l2-sim",
  "png",
  "serde_json",
+ "web-sys",
 ]
 
 [[package]]

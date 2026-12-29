@@ -85,7 +85,6 @@ pub fn scene_list() -> Vec<String> {
     ["l2intro", "psygnosis", "endseq.dat"].map(String::from).into_iter().chain(data.iter().map(|f| format!("Data/{f}"))).collect()
 }
 
-#[cfg(feature = "std")]
 /// The folder of the user's copy: `L2_DATA`, else the places this project uses. Tests skip without it.
 #[cfg(feature = "std")]
 pub fn find_folder() -> Option<Folder> {
