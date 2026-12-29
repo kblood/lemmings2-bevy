@@ -47,6 +47,7 @@ s_slot: .byte 0
 at: .byte 0
 n_plant: .byte 0
 plants: .space 5*NPLANT, 0        /* x, y, billede */
+p_digs: .space NPLANT, 0          /* stempler i koe foer den */
 
 /* ---------- ord i sv ---------- */
 .section ".text.shops", "ax", @progbits
@@ -794,6 +795,8 @@ plant:
     cpx #NPLANT
     bcs 9f
     sta p_img
+    lda dig_count
+    sta p_digs,x
     inc n_plant
     lda n_plant
     asl
@@ -819,6 +822,9 @@ flush_plants:
     bne 1f
     rts
 1:  jsr flush_digs
+    lda dig_last
+    sta p_last
+    jsr steel_scan          /* common/redraw */
     lda #0
     sta p_at
 2:  lda p_at
@@ -837,6 +843,7 @@ flush_plants:
     sta p_y+1
     lda plants+4,x
     jsr draw_frame
+    jsr again
     inc p_at
     lda p_at
     cmp n_plant
@@ -845,6 +852,45 @@ flush_plants:
     sta n_plant
     rts
 
+/* Stemplerne, der kom i koe efter det satte (rebkasterens udpakkede), skal ogsaa
+ * ligge oven paa det: de skrives igen. */
+again:
+    ldx p_at
+    ldy p_digs,x
+    ldx #0
+1:  cpy p_last
+    bcs 2f
+    lda dig_kind,y
+    sta dig_kind,x
+    lda dig_x,y
+    sta dig_x,x
+    lda dig_page,y
+    sta dig_page,x
+    lda dig_y,y
+    sta dig_y,x
+    lda dig_ypage,y
+    sta dig_ypage,x
+    inx
+    iny
+    bne 1b
+2:  stx dig_count
+    txa
+    beq 3f
+    sta p_last
+    /* de naeste taeller fra det, der nu er flyttet ned */
+    ldx p_at
+    ldy p_digs,x
+    sty p_img
+4:  inx
+    cpx n_plant
+    bcs 5f
+    lda p_digs,x
+    sec
+    sbc p_img
+    sta p_digs,x
+    jmp 4b
+5:  jmp flush_digs
+3:  rts
 /* A = billede, i (p_x, p_y) */
 draw_frame:
     pha
@@ -938,6 +984,7 @@ draw_frame:
 .section ".data.shplant", "aw", @progbits
 p_img: .byte 0
 p_at: .byte 0
+p_last: .byte 0
 p_x: .word 0
 p_y: .word 0
 f_rows: .byte 0

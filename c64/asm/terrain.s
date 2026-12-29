@@ -148,6 +148,7 @@ t_y:
 .globl so_res
 so_res:
     .space 1
+.globl t_at
 t_at:
     .space 2
 t_rlo:
@@ -163,7 +164,7 @@ so_cache_at:
     .space 2
 /* Mask 8: hot_x=-8, dx=4, three rows of 0xff80. Apply after
  * all steps so every lemming sees the same surface this tick. */
-.globl dig_last, dig_kind, dig_x, dig_page, dig_y, dig_ypage
+.globl dig_count, dig_last, dig_kind, dig_x, dig_page, dig_y, dig_ypage
 dig_last: .space 1           /* stempler i den sidste flush */
 dig_count: .space 1
 dig_index: .space 1
