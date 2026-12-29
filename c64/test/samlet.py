@@ -4,11 +4,12 @@ billedet, ingen datamappe, ingen virtuelle drev, og en 1541-II (fuld efterlignin
 med disketten til fremgangen. Uden vindue og lyd.
 
   python3 test/samlet.py UD.png SEKUNDER [--bane N ...] [--disk FIL.d64] [--tom] [--ntsc]
-                         [--drev 1541|1581|ingen] [tid:stilling ...]
+                         [--drev 1541|1581|ingen] [--uden-diskette] [--laas] [tid:stilling ...]
 
 Uden tid:stilling og --bane koeres build/mister, som det er (byg det foerst). Ellers
 koeres ./build.sh script-udgaven, som i data.py: tidsplanen staar der, og --bane er
 de baner (0-119), der spilles; den foerste aabnes. --disk bruger og aendrer disketten FIL (uden: en ny).
+--uden-diskette: drevet er tomt. --laas: disketten er skrivebeskyttet.
 --tom: uden REU-billedet. Hentningernes varighed og fremgangen paa disketten udskrives."""
 import os
 import pathlib
@@ -40,6 +41,12 @@ drive = (opts("--drev") or ["1541"])[0]
 empty = "--tom" in args
 if empty:
     args.remove("--tom")
+no_disk = "--uden-diskette" in args
+if no_disk:
+    args.remove("--uden-diskette")
+locked = "--laas" in args
+if locked:
+    args.remove("--laas")
 ntsc = "--ntsc" in args
 if ntsc:
     args.remove("--ntsc")
@@ -122,6 +129,10 @@ with tempfile.TemporaryDirectory() as tmp:
     unit = {"1541": ["-drive8type", "1542", "+virtualdev8", "-drive8truedrive", "-8", disk],
             "1581": ["-drive8type", "1581", "+virtualdev8", "-drive8truedrive", "-8", disk],
             "ingen": ["-drive8type", "0", "+virtualdev8", "+drive8truedrive"]}[drive]
+    if no_disk:
+        unit = unit[:-2]
+    if locked:
+        unit = ["-attach8ro", *unit]
     run = subprocess.run(
         ["xvfb-run", "-a", "x64sc", "-default", "-warp", "+sound", "-directory", f"{tmp / 'roms'}:$$",
          "-ntsc" if ntsc else "-pal", *unit, "-reu", "-reusize", "16384", "-reuimage", tmp / "start.reu", "-autostartprgmode", "1",

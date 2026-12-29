@@ -94,25 +94,13 @@ start:
 	jsr chain
 	lda bank
 	beq 5f
+	lda #0			; glem det gamle foerst: en nulstilling midt i det
+	jsr remember		; maa ikke efterlade et halvt billede med et nummer
 	ldx #0
 	ldy bank
 	jsr whole
-	lda #<0x405		; og husk nummeret
-	sta REU_REU
-	lda #>0x405
-	sta REU_REU+1
-	lda #STORE >> 16
-	sta REU_REU+2
-	lda #<number_lo
-	sta REU_C64
-	lda #>number_lo
-	sta REU_C64+1
-	ldx #0
-	stx REU_LEN+1
-	inx
-	stx REU_LEN
-	lda #0x90
-	sta REU_CMD
+	lda number_lo
+	jsr remember
 5:	ldx #2
 6:	lda rest,x
 	sta entry,x
@@ -121,6 +109,27 @@ start:
 	jsr chain
 leave:	ldx turbo
 	stx 0xd030
+	rts
+
+; A = nummeret paa det gemte faelles billede (0 = intet)
+remember:
+	sta entry
+	lda #<0x405
+	sta REU_REU
+	lda #>0x405
+	sta REU_REU+1
+	lda #STORE >> 16
+	sta REU_REU+2
+	lda #<entry
+	sta REU_C64
+	lda #>entry
+	sta REU_C64+1
+	ldx #0
+	stx REU_LEN+1
+	inx
+	stx REU_LEN
+	lda #0x90
+	sta REU_CMD
 	rts
 
 ; en gruppe: den ligger paa sin plads, medmindre den staar i listen

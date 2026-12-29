@@ -66,7 +66,9 @@ D81 kan bruges i stedet for D64.
 fuld efterligning af 1541-II og 1581): menuer,
 kort og intro vises; baner fra Classic, Polar og Sports hentes og spiller; SAVE skrives til disketten, også oven i en
 fil, der findes, og læses igen efter en ny start (D64 og D81); uden diskettedrev spiller
-det uden at gemme, og uden REU-billede kommer der en fejlbesked. Værktøjet slutter desuden med at køre udpakkeren
+det uden at gemme, og uden REU-billede kommer der en fejlbesked. Er drevet tomt eller disketten
+skrivebeskyttet, melder SAVE fejl. Bliver C64'en nulstillet midt i en hentning, bruges et halvt
+gemt fælles billede ikke næste gang (læst i koden, ikke prøvet). Værktøjet slutter desuden med at køre udpakkeren
 selv på en lille efterlignet 6502 for alle baner og sammenligner med datamappen, byte for byte (`--tjek` alene).
 
 **Ikke prøvet:** en rigtig MiSTer. Fra kernens kildekode ved vi: REU-filen skrives lige i REU'ens
