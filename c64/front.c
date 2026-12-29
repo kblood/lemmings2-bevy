@@ -636,8 +636,10 @@ static int click(u16 x, u8 y)
             if (x < 68) go(S_MAP);
             else if (x >= 122 && x < 190) preview(next_of(tribe));
             else if (x >= 248) {
-                if (!SAVE->has_kept) notice(N_NOSAVE);
-                else {
+                if (!SAVE->has_kept) {
+                    notice(N_NOSAVE);
+                    return -1;
+                } else {
                     memcpy(&SAVE->now, &SAVE->kept, sizeof SAVE->now);
                     notice(store() ? N_LOADED : N_SAVEFAIL);
                 }

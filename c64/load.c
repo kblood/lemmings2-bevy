@@ -307,8 +307,12 @@ uint8_t load_level(uint8_t level)
     if (level >= LEVELS) {
         static const u8 tribes[4] = { 10, 6, 4, 8 };
         load_tune(tribes[level - LEVELS]);
-        /* bit 15: figurbillederne er hentet */
-        if (!(loaded_tunes & 0x8000) && load_group(G_OEVE) != LOAD_FAILED) loaded_tunes |= 0x8000;
+        /* bit 15: figurbillederne er hentet. Uden dem er figurerne kun stoej, saa banen
+           kan ikke spilles (r er LOAD_MISSING, naar intet hentes fra filer) */
+        if (!(loaded_tunes & 0x8000)) {
+            if (load_group(G_OEVE) != r) return 0;
+            loaded_tunes |= 0x8000;
+        }
     } else load_tune((u8)(level / 10));
     if (r == LOAD_OK) return 1;
     /* uden filer: det, der ligger i REU'en (proeverne, image.py), medmindre
