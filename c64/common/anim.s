@@ -201,20 +201,25 @@ anim_render:
     sta left
     lda #0xff
     sta lastrec+1
-    /* view_at = camy * 40 + camx */
+    /* view_at = camy * 40 + camx; camy * 5 er mere end en byte paa de hoeje
+     * baner (84 raekker: camy op til 64) */
+    lda #0
+    sta view_at+1
     lda view_cam_y
     asl
+    rol view_at+1
     asl
-    adc view_cam_y           /* camy * 5 (camy < 52) */
+    rol view_at+1
+    adc view_cam_y
+    bcc 1f
+    inc view_at+1
+1:  asl
+    rol view_at+1
+    asl
+    rol view_at+1
+    asl
+    rol view_at+1
     sta view_at
-    lda #0
-    asl view_at
-    rol
-    asl view_at
-    rol
-    asl view_at
-    rol
-    sta view_at+1
     clc
     lda view_at
     adc view_cam_x
