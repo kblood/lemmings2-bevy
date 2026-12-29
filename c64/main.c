@@ -74,7 +74,7 @@ static u8 reu_ok(void)
    MiSTer ("Turbo mode: C128") og Ultimate 64 ("TurboEnable Bit") har C128'erens
    bit 0 i $D030. Efter et 0 laeses dér $FE; en almindelig C64 giver $FF, og en
    rigtig C128 $FC: dér ville 2 MHz oedelaegge billedet, saa den roeres ikke. */
-static void turbo(u8 on)
+static __attribute__((noinline)) void turbo(u8 on)
 {
     P8(0xD031) = on ? 15 : 0;
     P8(0xD030) = 0;
