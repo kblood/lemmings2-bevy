@@ -24,6 +24,7 @@ import struct
 import subprocess
 import sys
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 C64 = pathlib.Path(__file__).resolve().parent
 BUILD = C64 / "build"
@@ -182,7 +183,7 @@ ADDR16, ADDR16_LO, ADDR16_HI = 3, 4, 5
 
 
 def paged_objects(name, files, built, paged):
-    """Objekterne til et overlay, hvor koden i filerne `paged` deles om et vindue:
+    """Objekterne til et overlay, hvor koden i `paged` (et saet filer pr. stykke) deles om et vindue:
     alt udefra, der peger paa deres kode, peges paa en trampolin. Returnerer
     (objekter, stykkernes sektionsnavne)."""
     elfs = {f: Elf(built[f]) for f in files}
@@ -203,7 +204,7 @@ def paged_objects(name, files, built, paged):
 
     # sektion -> stykke; data bliver altid i RAM
     piece = {}
-    for n, f in enumerate(paged):
+    for n, f in ((n, f) for n, group in enumerate(paged) for f in group):
         for i, section in enumerate(elfs[f].names):
             if section.startswith(".c.") and elfs[f].sh[i][5] and (".text" in section or ".rodata" in section):
                 piece[f, i] = n
@@ -249,7 +250,7 @@ def paged_objects(name, files, built, paged):
     lines = ['.section ".text.thunks", "ax", @progbits']
     for t, n in thunks.items():
         lines += [f".globl __t{n}", f"__t{n}:", "    jsr seg_call", f"    .byte {piece[t[0], t[1]]}", f"    .word __s{n}"]
-    pieces = [[elfs[f].names[i] for (g, i) in piece if g == f] for f in paged]
+    pieces = [[elfs[f].names[i] for (f, i) in piece if f in group] for group in paged]
     lines += ['.section ".data.segtab", "aw", @progbits', ".globl seg_window, seg_len",
               f"seg_window: .word __segwin_{name}", "seg_len: .word " + ", ".join(f"__segsize_{name}_{i}" for i in range(len(paged)))]
     s = OVL / f"{name}.thunks.s"
@@ -297,13 +298,14 @@ def pack(level, obj, pieces=(), sizes=None):
 
 
 def link(name, level, files, built, paged):
-    """b<bane>.ovl.o med `paged` i vinduet. (dele, byte i RAM, vinduets del, dets
+    """b<bane>.ovl.o med `paged` (filer eller saet af filer) i vinduet. (dele, byte i RAM, vinduets del, dets
     stoerrelse, stykkernes sektioner og laengder)"""
     o = OVL / f"{name}.ovl.o"
     pieces = []
     if paged:
         files = files + ["lib/seg"]
-        objects, pieces = paged_objects(name, ["ovl/head", *files, "ovl/tail"], built, paged)
+        groups = [[p] if isinstance(p, str) else p for p in paged]
+        objects, pieces = paged_objects(name, ["ovl/head", *files, "ovl/tail"], built, groups)
     else:
         objects = [built[f] for f in ["ovl/head", *files, "ovl/tail"]]
     tool("ld.lld", "-r", *objects, "-o", o)
@@ -339,8 +341,19 @@ def fit(name, level, files, built):
                 paged = rest
             except Full:
                 pass
-        if len(paged) > SEG_MAX:
-            sys.exit(f"bane {level}: flere end {SEG_MAX} kodestykker")
+        if len(paged) > SEG_MAX:  # de mindste deles om stykker, der ikke er stoerre end vinduet
+            sizes = link(name, level, files, built, paged)[-1]
+            groups = []  # [plads tilbage, filer]
+            for n, f in sorted(zip(sizes, paged), reverse=True):
+                g = next((g for g in groups if g[0] >= n), None)
+                if g is None:
+                    g = [max(sizes), []]
+                    groups.append(g)
+                g[0] -= n
+                g[1].append(f)
+            paged = [g[1] for g in groups]
+            if len(paged) > SEG_MAX:
+                sys.exit(f"bane {level}: flere end {SEG_MAX} kodestykker")
         break
     else:
         if not stress:
@@ -365,20 +378,23 @@ def build():
     for level, tribe, skills, arts in level_skills():
         arts_of[level] = arts
         if tribe == TRIBES[0]:
-            # Classics regler er i kernen; overlayet er kun objekternes tegning
-            overlays.setdefault((tribe, (), ("common/anim",)), ("classic", ["common/anim"], []))[2].append(level)
+            # Classics regler er i kernen; overlayet er kun objekternes tegning og
+            # jordens animation (redraw_init skal koere efter anim_init)
+            files = ["common/anim", "common/redraw"]
+            overlays.setdefault((tribe, (), tuple(files)), ("classic", files, []))[2].append(level)
         else:
             files = level_files(tribe, skills, arts, have)
             key = (tribe, tuple(sorted(set(skills) & have.keys())), tuple(files))
             overlays.setdefault(key, (f"b{level:03}", files, []))[2].append(level)
-    built = {}
-    for f in ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]:
-        built[f] = assemble(f)
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
+        names = ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]
+        built = dict(zip(names, pool.map(assemble, names)))
+        fitted = list(pool.map(lambda o: fit(o[0], o[2][0], o[1], built), overlays.values()))
     lines, objs, scripts, symbols = [], [], [[], [], []], []
-    for (tribe, skills, _), (name, files, levels) in overlays.items():
-        parts, used, at, window, pieces, sizes, paged = fit(name, levels[0], files, built)
+    for ((tribe, skills, _), (name, files, levels)), found in zip(overlays.items(), fitted):
+        parts, used, at, window, pieces, sizes, paged = found
         lines.append(f"{name} {tribe} {','.join(f'{n:02x}' for n in skills) or '-'} {used + window} {','.join(map(str, levels))}"
-                     f" {len(pieces)}" + "".join(f" {f}={n}" for f, n in zip(paged, sizes)))
+                     f" {len(pieces)}" + "".join(f" {f if isinstance(f, str) else '+'.join(f)}={n}" for f, n in zip(paged, sizes)))
         objs.append(f"build/ovl/{name}.ovl.o")
         for i, (region, origin, _) in enumerate(REGIONS):
             inside = " ".join(f"KEEP(*{name}.ovl.o({s}))" for s in parts[i])

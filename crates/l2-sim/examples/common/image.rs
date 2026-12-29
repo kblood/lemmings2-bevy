@@ -105,7 +105,7 @@ fn swing_tables(s: &Sim, reu: &mut [u8]) {
 /// trin, antal dele i alt, billedets sted ved start. $10: op til 32 masker af
 /// 16 byte (maske 0 er tom). $210: delene, de levende foerst: u16 laengde,
 /// u16 delens plads fra OBJECTS, u8 art (1 loeber og taelles her, 2 loeber og
-/// taelles af objects.s, 4 gyngens maaler), u8 billeder, u8 celler, u8 0; saa
+/// taelles af objects.s (i Classic anim.s), 4 gyngens maaler), u8 billeder, u8 celler, u8 0; saa
 /// pr. celle: soejle, raekke, venter (maske + 1), en maske pr. billede. Celler
 /// uden fast jord (NOT_SOLID) er udeladt; de kan kun aendre farverne.
 fn terrain_anim(s: &Sim, reu: &mut [u8]) {
@@ -120,8 +120,7 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
         .collect();
     let mut masks: Vec<[u16; 8]> = vec![[0; 8]];
     let mut mask_of = |tile: u16| -> u8 {
-        let t = s.a.style.tiles.get(tile as usize).copied().unwrap_or([0; 32]);
-        let m: [u16; 8] = std::array::from_fn(|y| t[y] | t[8 + y] | t[16 + y] | t[24 + y]);
+        let m = skills::tile_mask(s, tile);
         let i = masks.iter().position(|&x| x == m).unwrap_or_else(|| {
             masks.push(m);
             masks.len() - 1
@@ -145,7 +144,7 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
                 4
             } else if !runs {
                 0
-            } else if linked && has_objects {
+            } else if linked && (has_objects || s.a.index == 0) {
                 2
             } else {
                 1
@@ -178,6 +177,22 @@ fn terrain_anim(s: &Sim, reu: &mut [u8]) {
             parts.push((art, (p - OBJECTS) as u16, frames as u8, cells));
         }
         r += s.m.u(r + 2) as u32;
+    }
+    // Staalceller med huller, som ingen del har: et stempel genopretter dem
+    // (steel_scan). De bliver en stille del ved nulordet efter sidste post.
+    let holes: Vec<usize> = (0..s.cols * s.rows).filter(|&i| skills::steel_holes(s, i)).collect();
+    assert!(holes.len() <= 8, "for mange staalceller med huller");
+    let has = |i: usize| parts.iter().any(|p| p.3.iter().any(|c| c.1 as usize * s.cols + c.0 as usize == i));
+    let lone: Vec<_> = holes
+        .into_iter()
+        .filter(|&i| !has(i))
+        .map(|i| {
+            let id = mask_of((s.cells.get(i).unwrap_or(0) & 0x3ff) as u16);
+            ((i % s.cols) as u8, (i / s.cols) as u8, 0, vec![id])
+        })
+        .collect();
+    if !lone.is_empty() {
+        parts.push((0, (r - OBJECTS) as u16, 1, lone));
     }
     // En celle, en levende del tegner hvert trin, venter ikke paa en stille.
     let live: std::collections::HashSet<(u8, u8)> =
