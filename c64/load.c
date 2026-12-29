@@ -42,7 +42,7 @@ void unpack(const u8 *src);
 #define PAK_INTRO 0x4040000ul
 #define PAK_TUNES 0x4840000ul
 /* slutningen og talismanen (intro/): fast stykke paa 64 KB og saa to saet a 512 KB */
-#define PAK_SLUT 0x4A00000ul
+#define PAK_SLUT 0x4A80000ul
 #define PAK_AWARD 0x4C00000ul
 #define TUNE_SLOT 0x18000ul
 
@@ -352,17 +352,26 @@ uint8_t load_intro(uint8_t own)
     return (u8)(r != LOAD_FAILED);
 }
 
+/* hovedet: "L2IN", og byte 32 er gruppen (introen har 0) */
+static u8 scene_at(u8 at)
+{
+    static u8 b;
+    dma(0x91, &b, INTRO_REU + at, 1);
+    return b;
+}
+
 uint8_t load_scene(uint16_t group, uint8_t own)
 {
     static u8 b;
     u8 id = (u8)group;
-    dma(0x91, &b, INTRO_REU + 32, 1);   /* hovedets byte 32: gruppen; introen har 0 */
-    if (b == id) return 1;
+    if (scene_at(0) == 'L' && scene_at(32) == id) return 1;
+    /* hovedet hentes sidst: bliver der afbrudt (ogsaa af en nulstilling), er der hverken en scene
+       eller en intro */
+    b = 0;
+    dma(0x90, &b, INTRO_REU, 1);
     if (id == (u8)G_SLUT) load_group(G_ENDING);
-    if (!load_group(group) && !load_group((u16)(group + 1 + own))) return 1;
-    b = 0;                      /* det halve maa ikke tages for hele scenen */
-    dma(0x90, &b, INTRO_REU + 32, 1);
-    return 0;
+    if (!load_group((u16)(group + 1 + own))) load_group(group);
+    return (u8)(scene_at(0) == 'L' && scene_at(32) == id);
 }
 
 /* ---------- fremgangen ---------- */

@@ -23,7 +23,7 @@ typedef uint32_t u32;
 
 #define P8(a) (*(volatile u8 *)(a))
 
-extern volatile u8 sfx, mouse_moved, spr_on, cury;
+extern volatile u8 sfx, mouse_moved, mouse_click, spr_on, cury;
 extern volatile u16 curx;
 
 /* numrene i front.bin, som i c64-front.rs */
@@ -618,6 +618,7 @@ static u8 play_scene(u16 group, u8 what)
         P8(0xD031) = was;
         front_show();
     }
+    mouse_click = 0;            /* klik, mens der blev hentet, gaelder ikke kortet */
     redraw = 1;
     return next;
 #endif

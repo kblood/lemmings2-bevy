@@ -52,7 +52,7 @@ SLOT = 0x18000                  # en stammemelodi
 TUNES = [a + i * SLOT for a, n in ((0xB00000, 5), (0xB80000, 5), (0x500000, 2)) for i in range(n)]
 # pakkens faste pladser (load.c)
 PAK_MUSIC, PAK_INTRO, PAK_TUNES = LEVELS * LEVEL, 0x4040000, 0x4840000
-PAK_SLUT, PAK_AWARD = 0x4A00000, 0x4C00000
+PAK_SLUT, PAK_AWARD = 0x4A80000, 0x4C00000
 # introen, slutningen og talismanen: samme slags fil og samme sted i REU'en
 FILMS = {G_INTRO: ("intro.bin", PAK_INTRO), G_SLUT: ("slut.bin", PAK_SLUT), G_AWARD: ("award.bin", PAK_AWARD)}
 SCENE_PART = 0x80000            # slutningen og talismanen: i pakken har hvert saet sin faste plads (load.c)
