@@ -75,9 +75,9 @@ def lemmings(blob, passes):
         at += n * 16
 
 
-def vice(d, image, passes, script, dump):
+def vice(d, image, passes, script, dump, nohash=False):
     image = bytearray(image)
-    image[0x5C000:0x5C008] = struct.pack("<HHHH", passes, len(script) // 4, dump, 0)
+    image[0x5C000:0x5C008] = struct.pack("<HHHH", passes, len(script) // 4, dump, int(nohash))
     image[0x5D000:0x5D000 + len(script)] = script
     # musen og viftens styrke ligger over banebilledet (1 MB REU)
     image += bytes(0x100000 - len(image))
@@ -146,7 +146,9 @@ def run(level, passes, script_file):
     if wind is not None:
         lines_t.append(f"  viftens styrke afviger foerst i trin {wind}: pc {theirs[wind]} c64 {out[0x90000 + wind]}")
     if os.environ.get("CYKLUS"):
-        spent = sorted(struct.unpack_from(f"<{passes}I", out, 0xC0000))
+        # en koersel til uden hash: den regner spillet ikke
+        timed = vice(d, image, passes, script, 0xFFFF, nohash=True)
+        spent = sorted(struct.unpack_from(f"<{passes}I", timed, 0xC0000))
         lines_t.append(f"  cyklusser pr. trin: snit {sum(spent) // passes}, median {spent[passes // 2]}, stoerste {spent[-1]}")
     if first is None and (ground or wind is not None):
         return False, "\n".join([f"{head}: sporet stemmer i {passes} trin"] + lines_t + lines)

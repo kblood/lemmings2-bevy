@@ -1,6 +1,7 @@
 /* C64-siden af test/paritet.py: spiller en liste af tildelinger og skriver
  * hash, antal og mangler for hvert trin til REU'en.
  * REU: $5C000 u16 trin, u16 tildelinger, u16 dumptrin, u16 "faerdig";
+ * ($5C006 = 1 ind: ingen hash, saa cyklusserne er spillets);
  * $5D000 tildelinger {u16 trin, u8 lemming, u8 evne};
  * $60000 spor a 8 byte; $70000 lemmingposter i dumptrinnet og trinnet foer;
  * $90000 viftens styrke pr. trin;
@@ -55,8 +56,9 @@ int main(void)
         cia[14] = 0x11;
     }
     core_set_minutes();
-    hash_on = 1;
     dma(0x91, head, 0x5c000ul, sizeof head);
+    /* head[3] = 1: uden hash, som spillet (CYKLUS) */
+    hash_on = head[3] != 1;
     for (i = 0; i < head[0]; ++i) {
         if (next < head[1]) {
             dma(0x91, &give, 0x5d000ul + (unsigned long)next * 4, 4);
