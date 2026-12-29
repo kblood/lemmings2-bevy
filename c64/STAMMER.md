@@ -383,8 +383,8 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 | effekterne, samme sted | `.fxov` | 6257 | 3983 |
 | menuerne, `$5000`–`$87FF` | `.frontov` | 11641 | 2695 |
 | startstykket, `$A000`–`$B8FF` | `.startov` | 5245 | 1155 |
-| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3556 + 2334 | 540 + 610 |
-| beskeden, `$E000`–`$EFFF` | `.msgov` | 2673 | 1423 |
+| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3651 + 2334 | 445 + 610 |
+| beskeden, `$E000`–`$EFFF` | `.msgov` | 2417 | 1679 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
 | `$D000`–`$DFFF` (kun data, `$01` = `$34`) | `.underio` | 3840 | 256 |
@@ -393,7 +393,7 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
 
 **prg'en** er selv et loft: den ligger på `$0801`–`$CFFF`, og alle stykkerne er med i den,
-ét sted hver (fri i alt: ca. 2500 byte). Startstykket ligger i "hullet", hvor bss og stakken er
+ét sted hver (fri i alt: ca. 1800 byte, i to huller: et stykke skal passe i ét af dem). Startstykket ligger i "hullet", hvor bss og stakken er
 bagefter (`__hole` i `link.ld`), indlæserens 1. del også, når der er plads, og resten efter
 kernen.
 
