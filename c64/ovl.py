@@ -94,6 +94,9 @@ def level_files(tribe, skills, arts, have):
     files += [f for f in every if not header(f, "kun") or arts & {int(a) for a in header(f, "kun")}]
     for f in files:  # listen vokser undervejs, saa behov har selv behov
         files += [n for n in header(f, "needs") if n not in files]
+    # .ovl.tick koerer i filernes raekkefoelge, og pc'en haelder, foer den skyder
+    if {"lib/pour", "lib/shot"} <= set(files) and files.index("lib/pour") > files.index("lib/shot"):
+        sys.exit(f"{tribe} {skills}: lib/pour skal koere foer lib/shot")
     return files
 
 
