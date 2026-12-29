@@ -45,6 +45,7 @@ tribe_init:
     sta core_missing
     sta assigned
     sta tribe
+    sta dig_past            /* terrain.s: nye stempler i en ny bane */
     sta fx_live             /* effekterne: overlayet saetter pegerne */
     sta fx_count
     ldx #5
@@ -52,6 +53,13 @@ tribe_init:
     dex
     bpl 6b
     /* krogene: overlayet (common/) saetter sine egne ved banestart */
+    lda #1
+    sta xrec_in             /* Classic henter den aldrig */
+    ldx #MAX_LEMS-1
+    lda #0xff
+5:  sta seen_x,x
+    dex
+    bpl 5b
     ldx #hook_count*2-2
 8:  lda #<no_object
     sta hooks,x
@@ -337,6 +345,7 @@ call:
 .globl enter_state
 enter_state:
     sta ent_state
+    jsr xrec_need
     tax
     lda #1
     sta ent_ok
@@ -540,42 +549,39 @@ point:
 .globl cell_fetch
 cell_fetch:
     /* raekken = y >> 3 */
-    lda t_y+1
-    cmp #3              /* >= 768: som negative tal, raekke 0 */
+    ldx t_y+1
+    cpx #3              /* >= 768: som negative tal, raekke 0 */
     bcs cell_row0
-    sta lptr+1
     lda t_y
-    lsr lptr+1
-    ror
-    lsr lptr+1
-    ror
-    lsr lptr+1
-    ror
+    lsr
+    lsr
+    lsr
+    ora shl5,x
     cmp map_rows
     bcs cell_none
     tax
-    jmp cell_col
+    .byte 0x2c          /* spring ldx over */
 cell_row0:
     ldx #0
-cell_col:
+    /* (raekke * soejler * 16 + x) / 4, uden x' lave bits */
     lda t_x+1
     bmi cell_none
     lda t_x
     and #0xf0
     clc
     adc cellrow_lo,x
-    sta reu_addr
+    sta lptr
     lda cellrow_hi,x
     adc t_x+1
-    sta reu_addr+1
-    lsr reu_addr+1
-    ror reu_addr
-    lsr reu_addr+1
-    ror reu_addr
+    lsr
+    ror lptr
+    lsr
+    ror lptr
     clc
-    lda reu_addr+1
     adc #>REU_CELLS
     sta reu_addr+1
+    lda lptr
+    sta reu_addr
     lda #(REU_CELLS >> 16)
     sta reu_addr+2
     lda #<cell_buf
@@ -586,9 +592,9 @@ cell_col:
     sta reu_len
     lda #0
     sta reu_len+1
-    lda #0x91
-    sta reu_cmd
-    jmp reu_transfer
+    lda #0xb1
+    sta 0xDF01
+    rts
 cell_none:
     lda #0
     ldx #3
@@ -727,6 +733,23 @@ off_map:
 
 .globl contact
 contact:
+    /* samme celle som sidst, og den var tom og helt inden for graenserne */
+    ldx tick_index
+    lda px
+    and #0xf0
+    ora px+1
+    cmp seen_x,x
+    bne contact_full
+    lda py
+    and #0xf8
+    ora py+1
+    cmp seen_y,x
+    bne contact_full
+    lda state
+    bne 1f
+    jmp (hook_music)    /* en gaaende kan hoere en attractor */
+1:  rts
+contact_full:
     jsr off_map
     bcs lost
     lda state
@@ -734,18 +757,17 @@ contact:
     beq contact_done
     cmp #0x5e
     beq contact_done
-    cmp #0              /* en gaaende kan hoere en attractor */
+    cmp #0
     bne 1f
     jsr music
     bcs contact_done
-1:  ldy #0
-    lda #0
-    jsr point
+1:  jsr probe_coords
     jsr cell_fetch
     lda cell_buf+1
     and #0x18
-    beq contact_done
-    jsr exact
+    bne 2f
+    jmp contact_empty
+2:  jsr exact
     bcc contact_done
     lda cell_buf+1
     and #0x18
@@ -765,6 +787,7 @@ touch_liquid:
     beq to_water
     cmp #2
     bne contact_done
+    jsr xrec_need
     jmp (hook_ice)
 to_exit:
     lda state
@@ -798,7 +821,8 @@ touch_object:
     bcc 1f
     cmp #0x81
     bcc contact_done
-1:  jmp (hook_object)
+1:  jsr xrec_need
+    jmp (hook_object)
 no_object:
     lda #MISSING_OBJECT
     jmp missing
@@ -827,6 +851,42 @@ call_view:
 .globl call_leave
 call_leave:
     jmp (hook_leave)
+
+/* Cellen er tom: den huskes, hvis ingen af banens graenser gaar gennem den. */
+.section ".text.contact", "ax", @progbits
+contact_empty:
+    lda px
+    pha
+    and #0xf0
+    sta px
+    lda py
+    pha
+    and #0xf8
+    sta py
+    jsr off_map
+    bcs 1f
+    lda px
+    ora #15
+    sta px
+    lda py
+    ora #7
+    sta py
+    jsr off_map
+1:  pla
+    sta py
+    pla
+    sta px
+    bcs 2f
+    ldx tick_index
+    and #0xf0
+    ora px+1
+    sta seen_x,x
+    lda py
+    and #0xf8
+    ora py+1
+    sta seen_y,x
+2:  rts
+.section ".text.kern", "ax", @progbits
 
 /* Nogle celler virker kun taet paa et af deres punkter ($9aaa). C = virker. */
 exact:
@@ -894,11 +954,15 @@ tribe_ticks:
     sta remaining
     beq ticks_end
 tick:
-    jsr load_current
-    lda gone
+    ldy #13
+    lda (__rc4),y       /* vaek */
     bne next
+    jsr load_record
+    lda state           /* en gaaende bruger sjaeldent xrec: hentes foerst, naar */
+    sta xrec_in         /* noget kalder xrec_need */
+    beq 1f
     jsr xrec_fetch
-    inc changed
+1:  inc changed
     lda #0
     sta no_contact
     jsr step
@@ -909,8 +973,10 @@ tick:
     jsr contact
 1:  jsr burn_tribe
     jsr store_record
+    lda xrec_in
+    beq 1f
     jsr xrec_store
-    lda gone
+1:  lda gone
     bne next
     inc core_active
 next:
@@ -938,7 +1004,7 @@ ticks_end:
     lda core_state+ST_COUNT
     sta remaining
     beq hashed
-2:  jsr load_current
+2:  jsr load_record
     jsr fold
     jsr next_record
     dec remaining
@@ -997,14 +1063,6 @@ take_mouse:
     bpl 7b
     rts
 
-load_current:
-    ldy #15
-1:  lda (__rc4),y
-    sta current,y
-    dey
-    bpl 1b
-    rts
-
 burn_tribe:
     ldx tick_index
     lda fuses,x
@@ -1013,18 +1071,30 @@ burn_tribe:
     bne 1f
     dec fuses,x
     bne 1f
+    jsr xrec_need
     jmp (hook_explode)
 1:  rts
 
-/* xrec for lemming nr. tick_index */
-.globl xrec_fetch, xrec_store
+/* xrec for lemming nr. tick_index (roerer kun A) */
+.globl xrec_fetch, xrec_store, xrec_need
+/* Hent den, hvis det ikke er sket for figuren i current. Bevarer A, X og Y.
+ * Kode, der koerer i en gaaendes trin og bruger xrec uden om enter_state,
+ * enter_walk og load_anim, skal kalde den foerst. */
+xrec_need:
+    pha
+    lda xrec_in
+    bne 1f
+    jsr xrec_fetch
+1:  pla
+    rts
 xrec_fetch:
-    lda #0x91
-    bne xrec_dma
+    lda #1
+    sta xrec_in
+    lda #0xb1
+    .byte 0x2c
 xrec_store:
-    lda #0x90
-xrec_dma:
-    sta reu_cmd
+    lda #0xb0
+    pha
     lda tick_index
     asl
     asl
@@ -1036,8 +1106,7 @@ xrec_dma:
     lsr
     lsr
     lsr
-    clc
-    adc #>REU_XREC
+    ora #>(REU_XREC & 0xffff)
     sta reu_addr+1
     lda #(REU_XREC >> 16)
     sta reu_addr+2
@@ -1049,7 +1118,9 @@ xrec_dma:
     sta reu_len
     lda #0
     sta reu_len+1
-    jmp reu_transfer
+    pla
+    sta 0xDF01
+    rts
 
 /* core_give: efter trinnene, foer hash (PC: assign). Tabellen paa $b104
  * siger, hvilke evner hver tilstand kan faa. */
@@ -1066,7 +1137,7 @@ give_tribe:
 1:  jsr next_record
     dex
     bne 1b
-2:  jsr load_current
+2:  jsr load_record
     jsr xrec_fetch
     lda requested_skill
     jsr can_take
@@ -1180,6 +1251,12 @@ near: .space 1
 cell_buf: .space 4
 prog_buf: .space 16
 xrec: .space 16
+/* 0: figurens xrec er ikke hentet i dette trin (xrec_need) */
+.globl xrec_in
+xrec_in: .space 1
+/* den sidste tomme celle, hver figur stod i (contact) */
+seen_x: .space MAX_LEMS
+seen_y: .space MAX_LEMS
 .globl level_header
 level_header: .space 20
 ovl_header: .space 16

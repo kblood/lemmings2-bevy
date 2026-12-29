@@ -269,6 +269,8 @@ clear_xrec:
     bpl clear_xrec
     lda core_state + ST_COUNT
     sta tick_index
+    lda #1
+    sta xrec_in
     jsr enter_walk
     jsr store_record
     lda tribe
@@ -304,6 +306,16 @@ store_record:
     .endr
     rts
 
+.globl load_record
+load_record:
+    ldy #15
+    .rept 16
+    lda (__rc4), y
+    sta current, y
+    dey
+    .endr
+    rts
+
 /* solve.rs assigns a slot before release and movement. */
 .globl core_plan
 core_plan:
@@ -322,12 +334,7 @@ plan_next:
     dex
     bne plan_next
 plan_load:
-    ldy #15
-plan_copy:
-    lda (__rc4),y
-    sta current,y
-    dey
-    bpl plan_copy
+    jsr load_record
     lda requested_skill
     jsr assign_skill
     jmp store_record
@@ -414,12 +421,7 @@ flat_candidate:
     inc core_active
     jmp skip_record
 full_record:
-    ldy #15
-    .rept 16
-    lda (__rc4), y
-    sta current, y
-    dey
-    .endr
+    jsr load_record
     lda current + 13
     bne skip_record
     inc changed
@@ -457,12 +459,7 @@ ticks_done:
     sta remaining
     beq hashed_all
 hash_next:
-    ldy #12
-hash_load:
-    lda (__rc4),y
-    sta current,y
-    dey
-    bpl hash_load
+    jsr load_record
     jsr fold
     jsr next_record
     dec remaining
@@ -484,11 +481,7 @@ give_classic:
 1:  jsr next_record
     dex
     bne 1b
-2:  ldy #15
-3:  lda (__rc4),y
-    sta current,y
-    dey
-    bpl 3b
+2:  jsr load_record
     lda requested_skill
     jsr assign_skill
     jmp store_record

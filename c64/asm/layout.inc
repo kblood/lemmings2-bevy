@@ -5,8 +5,8 @@
 #ifndef L2LAYOUT_INC
 #define L2LAYOUT_INC
 
-/* Plads til lemminger. En stamme har 60; resten er luft. */
-.equ MAX_LEMS, 100
+/* Plads til lemminger: en stamme har 60. */
+.equ MAX_LEMS, 60
 
 /* Cellens geometri: 16x8 pixel, banen 82x24 celler. */
 .equ CELL_W, 16

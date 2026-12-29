@@ -480,4 +480,6 @@ draw:
     bne 9b
     lda #0xff
     sta so_cache_at+1    /* solid_at's ord kan vaere aendret */
+    lda #0
+    sta dig_past         /* og gamle stempler gaelder ikke laengere (terrain.s) */
     rts

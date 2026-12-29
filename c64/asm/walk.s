@@ -454,6 +454,7 @@ enter_fall:
     bne load_anim
 .globl enter_walk
 enter_walk:
+    jsr xrec_need
     lda #0
     sta turned
     sta xrec+X_V28
@@ -465,6 +466,7 @@ enter_walk:
 load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
     sta anim_index
+    jsr xrec_need
     jsr call_leave       /* bevarer Y */
     /* enhver ny tilstand faar en frisk jordpeger */
     ldx tick_index

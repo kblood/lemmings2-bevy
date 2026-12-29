@@ -24,6 +24,7 @@ import struct
 import subprocess
 import sys
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 C64 = pathlib.Path(__file__).resolve().parent
 BUILD = C64 / "build"
@@ -375,8 +376,10 @@ def build():
     for f in ["ovl/head", "ovl/tail", "lib/seg", *sorted({f for _, files, _ in overlays.values() for f in files})]:
         built[f] = assemble(f)
     lines, objs, scripts, symbols = [], [], [[], [], []], []
-    for (tribe, skills, _), (name, files, levels) in overlays.items():
-        parts, used, at, window, pieces, sizes, paged = fit(name, levels[0], files, built)
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", 4))) as pool:
+        fitted = list(pool.map(lambda o: fit(o[0], o[2][0], o[1], built), overlays.values()))
+    for ((tribe, skills, _), (name, files, levels)), found in zip(overlays.items(), fitted):
+        parts, used, at, window, pieces, sizes, paged = found
         lines.append(f"{name} {tribe} {','.join(f'{n:02x}' for n in skills) or '-'} {used + window} {','.join(map(str, levels))}"
                      f" {len(pieces)}" + "".join(f" {f}={n}" for f, n in zip(paged, sizes)))
         objs.append(f"build/ovl/{name}.ovl.o")

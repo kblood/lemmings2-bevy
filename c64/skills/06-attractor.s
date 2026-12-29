@@ -128,6 +128,7 @@ music_touch:
     beq 2f
     jsr covered
     bcc 2f
+    jsr xrec_need
     inc v28
     bne 1f
     inc v28+1

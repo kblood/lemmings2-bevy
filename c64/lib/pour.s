@@ -11,6 +11,7 @@
 .equ REU_POURRULES, 0x5ba00  /* 3 tabeller * 64 koder */
 .equ SOLID_OFF, 4 * PLANE_SIZE
 .equ PIXELS, 0x4e            /* en kilde er fuld */
+.equ CHUNK, 8
 
 .section ".ovl.init", "a", @progbits
     .word pour_init
@@ -30,15 +31,22 @@ d_dir:  .space 1
 cur_s:  .space 1
 cur_i:  .space 1
 moving: .space 1
+changed_n: .space 1
+left_n: .space 1
+at_d:   .space 1
 ent_st: .space 1
 code:   .space 1
 index:  .space 1
 limits: .space 8
-left_x: .space 2
+left_x: .space 1
+col:    .space 1
+side:   .space 1
+bit:    .space 1
 at:     .space 2
 win:    .space 4
 hi:     .space 1
 lo:     .space 1
+buf:    .space CHUNK*8      /* x, y, retning og tre ubrugte pr. draabe */
 rules:  .space 192
 .globl pour_hook
 
@@ -135,12 +143,21 @@ put_drop:
     sta d_y+1
     lda src_dir,x
     sta d_dir
-    lda #0x90
-    jmp drop_dma
+    lda #<drop
+    ldx #>drop
+    ldy #5
+    jsr drop_at
+    lda #0xb0
+    sta 0xDF01
+    rts
 
-/* A = kommandoen: kopier draaben (cur_s, cur_i). */
-drop_dma:
-    pha
+/* A/X = lager, Y = antal byte (< 256) fra draaben (cur_s, cur_i) i REU'en */
+drop_at:
+    sta reu_c64
+    stx reu_c64+1
+    sty reu_len
+    lda #0
+    sta reu_len+1
     lda cur_i
     asl
     asl
@@ -165,17 +182,7 @@ drop_dma:
     sta reu_addr+1
     lda #(REU_DROPS >> 16)
     sta reu_addr+2
-    lda #<drop
-    sta reu_c64
-    lda #>drop
-    sta reu_c64+1
-    lda #5
-    sta reu_len
-    lda #0
-    sta reu_len+1
-    pla
-    sta reu_cmd
-    jmp reu_transfer
+    rts
 
 /* Haeldernes trin: to punkter pr. trin, til kilden er fuld. */
 .globl step_pour
@@ -231,7 +238,8 @@ adv:
     jmp enter_state
 3:  rts
 
-/* PC run_pours: alle draaber to skridt; en kilde uden flyttede frigives. */
+/* PC run_pours: alle draaber to skridt; en kilde uden flyttede frigives.
+ * De hentes og gemmes CHUNK ad gangen. */
 pour_tick:
     lda #0
     sta cur_s
@@ -239,26 +247,39 @@ pour_tick:
     lda src_n,x
     beq 7f
     sta fx_live         /* fx.c tegner draaberne */
+    sta left_n
     lda #0
     sta moving
     sta cur_i
-2:  lda #0x91
-    jsr drop_dma
-    lda d_x
-    ora d_x+1
+2:  lda #0xb1
+    jsr chunk_dma
+    ldx #0
+    stx changed_n
+3:  lda buf,x
+    ora buf+1,x
     beq 4f
-    jsr run_drop
-    bcc 3f
-    jsr run_drop
-    bcc 3f
-    inc moving
-3:  lda #0x90
-    jsr drop_dma
-4:  inc cur_i
-    ldx cur_s
-    lda cur_i
-    cmp src_n,x
-    bcc 2b
+    stx at_d
+    inc changed_n
+    jsr run_two
+    ldx at_d
+4:  dec left_n
+    beq 5f
+    txa
+    clc
+    adc #8
+    tax
+    cpx #CHUNK*8
+    bne 3b
+5:  lda changed_n
+    beq 6f
+    lda #0xb0
+    jsr chunk_dma
+6:  lda cur_i
+    clc
+    adc #CHUNK
+    sta cur_i
+    lda left_n
+    bne 2b
     lda moving
     bne 7f
     ldx cur_s
@@ -271,164 +292,120 @@ pour_tick:
     .byte 0x4c             /* jmp; en (vektor) paa $xxFF laeser forkert */
 pour_hook: .word pour_rts    /* haelder-objektet (tribes/.../pourer.s) */
 
-/* Et skridt efter reglen for omgivelserne; C sat, hvis draaben stadig
- * flytter sig (ellers er d_x = 0). */
-run_drop:
-    /* to vinduer: punkterne x-1, x, x+1 i raekke y og y+1 (bit 2, 1, 0) */
-    sec
-    lda d_x
-    sbc #1
-    sta left_x
-    lda d_x+1
-    sbc #0
-    sta left_x+1
-    lda d_y
-    ldx d_y+1
-    jsr window
-    tax
-    lda upper,x
-    sta index
-    clc
-    lda d_y
-    adc #1
-    tay
-    lda d_y+1
-    adc #0
-    tax
-    tya
-    jsr window
-    asl                 /* hoejre 2, ned 4, venstre 8 */
-    ora index
-    ldx d_dir
-    bmi 2f
-    ora #32
-2:  ldx cur_s
-    clc
-    adc src_rule,x
-    tax
-    lda rules,x
-    sta code
-    lda code
-    beq down1
-    cmp #5
-    beq settle
-    cmp #1
-    beq flip
-    cmp #3
-    bne 3f
-flip:
-    lda #0
-    sec
-    sbc d_dir
-    sta d_dir
-3:  lda code
-    cmp #3
-    bcs right1
-    /* venstre: on = x >= venstre graense */
-    lda d_x
-    bne 4f
-    dec d_x+1
-4:  dec d_x
-    lda d_x
-    cmp limits
-    lda d_x+1
-    sbc limits+1
-    bvc 5f
-    eor #0x80
-5:  bmi off
-    sec
-    rts
-right1:
-    inc d_x
-    bne 6f
-    inc d_x+1
-6:  lda d_x
-    cmp limits+4
-    lda d_x+1
-    sbc limits+5
-    bvc 7f
-    eor #0x80
-7:  bpl off
-    sec
-    rts
-down1:
-    inc d_y
-    bne 8f
-    inc d_y+1
-8:  lda d_y
-    cmp limits+6
-    lda d_y+1
-    sbc limits+7
-    bvc 9f
-    eor #0x80
-9:  bpl off
-    sec
-    rts
-settle:
-    lda #0
-    tay
-    jsr offset
-    jsr pour_pixel
-off:
-    lda #0
-    sta d_x
-    sta d_x+1
-    clc
+/* A = kommandoen: CHUNK draaber fra kildens nr. cur_i */
+chunk_dma:
+    pha
+    lda #<buf
+    ldx #>buf
+    ldy #CHUNK*8
+    jsr drop_at
+    pla
+    sta 0xDF01
     rts
 
-/* A/X = raekken: A = de tre faste punkter fra left_x (pc ptr/bit, hvor
- * raekker uden for 0..671 er raekke 0). */
-window:
-    cpx #2
-    bcc 2f
-    bne 1f
-    cmp #160
-    bcc 2f
-1:  lda #0
-    sta at
-    sta at+1
-    beq 4f
-2:  tay
-    lda rowhi,y
-    cpx #0
-    beq 3f
+/* Draaben buf+at_d to skridt. Tabel 0 og 1 siger altid "ned", naar punktet under
+ * er frit; det proeves foerst, og kun ellers ses der paa siderne. */
+slow_two:
+    jsr run_drop
+    bcc 9f
+    jsr run_drop
+    bcc 9f
+    inc moving
+9:  rts
+run_two:
+    lda buf+2,x         /* raekken under: y + 1, hoejst 671 */
+    ldy buf+3,x
+    cpy #2
+    bcc 1f
+    bne slow_two
+    cmp #158
+    bcs slow_two
+1:  ldy cur_s
+    lda src_rule,y
+    bmi slow_two
     clc
-    adc row_stride
-    dex
-    beq 3f
-    clc
-    adc row_stride
-3:  sta at+1
+    lda buf+2,x
+    adc #1
+    tay
+    lda buf+3,x
+    adc #0
+    php                 /* Z: under 256 */
+    pha
     lda rowlo,y
     sta at
-4:  /* + (x >> 4) * 2, derefter det faste plan */
-    lda left_x+1
-    sta reu_addr+1
-    lda left_x
-    lsr reu_addr+1
-    ror
-    lsr reu_addr+1
-    ror
-    lsr reu_addr+1
-    ror
-    and #0xfe
+    lda rowhi,y
+    sta at+1
+    pla
+    plp
+    beq 3f
+    tay
+2:  clc
+    lda at+1
+    adc row_stride
+    sta at+1
+    dey
+    bne 2b
+3:  lda buf,x           /* + (x >> 4) * 2 */
+    ldy buf+1,x
+    lsr
+    lsr
+    lsr
+    pha
+    and #1              /* den hoeje byte har de venstre 8 punkter */
+    eor #1
+    sta side
+    pla
+    and #0x1e
+    ora shl5,y
     clc
     adc at
     sta at
-    lda reu_addr+1
-    adc at+1
-    sta at+1
-    lda at
-    sta reu_addr
+    bcc 4f
+    inc at+1
+4:  lda buf,x
+    and #7
+    tay
+    lda bit8,y
+    sta bit
+    jsr below
+    beq 6f
+    jmp slow_two
+6:  jsr down1
+    bcc 9f
     clc
-    lda at+1
+    lda at
+    adc row_stride
+    sta at
+    bcc 5f
+    inc at+1
+5:  jsr below
+    bne 8f
+    jsr down1
+    bcc 9f
+7:  inc moving
+9:  rts
+8:  jsr run_drop
+    bcs 7b
+    rts
+
+/* NE: ordet paa `at` i det faste plan har punktet `bit` i byten `side` */
+below:
+    lda at
+    ldy at+1
+    jsr word_dma
+    ldy side
+    lda win,y
+    and bit
+    rts
+/* A/Y = adressen i planet: fire byte til win. Roerer ikke X. */
+word_dma:
+    sta reu_addr
+    tya
+    clc
     adc #>SOLID_OFF
     sta reu_addr+1
     lda #(SOLID_OFF >> 16)
-    ldx at+1
-    bpl 5f
-    lda #0
-5:  adc #0
+    adc #0
     sta reu_addr+2
     lda #<win
     sta reu_c64
@@ -438,56 +415,180 @@ window:
     sta reu_len
     lda #0
     sta reu_len+1
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
-    /* ordene har lav byte foerst, bit 15 er punktet laengst til venstre */
-    lda left_x
-    and #8
-    bne 6f
-    lda win+1
-    sta hi
-    lda win
-    jmp 7f
-6:  lda win
-    sta hi
-    lda win+3
-7:  sta lo
-    lda left_x
-    and #7
-    tax
-    beq 9f
-8:  asl lo
-    rol hi
-    dex
-    bne 8b
-9:  lda hi
-    lsr
-    lsr
-    lsr
-    lsr
-    lsr
+    lda #0xb1
+    sta 0xDF01
     rts
 
-/* t = draaben + (A, Y), fortegnsbytes */
-offset:
-    ldx #0
-    cmp #0x80
-    bcc 1f
-    dex
-1:  clc
-    adc d_x
-    sta t_x
-    txa
-    adc d_x+1
-    sta t_x+1
-    tya
+/* Et skridt efter reglen for omgivelserne; C sat, hvis draaben stadig
+ * flytter sig (ellers er dens x = 0). X = at_d gaar uaendret igennem. */
+run_drop:
+    /* to vinduer: punkterne x-1, x, x+1 i raekke y og y+1 (bit 2, 1, 0) */
+    lda buf,x
+    ldy buf+1,x
+    sec
+    sbc #1
+    bcs 1f
+    dey
+1:  sta left_x
+    lsr
+    lsr
+    lsr
+    and #0x1e
+    ora shl5,y
+    sta col
+    lda buf+2,x
+    ldy buf+3,x
+    jsr window
+    tay
+    lda upper,y
+    sta index
+    lda buf+2,x
+    ldy buf+3,x
     clc
-    adc d_y
+    adc #1
+    bcc 2f
+    iny
+2:  jsr window
+    asl                 /* hoejre 2, ned 4, venstre 8 */
+    ora index
+    ldy buf+4,x         /* retningen */
+    bmi 3f
+    ora #32
+3:  ldy cur_s
+    clc
+    adc src_rule,y
+    tay
+    lda rules,y
+    beq down1
+    cmp #5
+    beq settle
+    sta code
+    lsr                 /* 1 og 3 vender den, 1 og 2 er venstre */
+    bcc 4f
+    lda #0
+    sbc buf+4,x         /* C er sat */
+    sta buf+4,x
+4:  lda code
+    cmp #3
+    bcs right1
+    /* venstre: on = x >= venstre graense */
+    lda buf,x
+    bne 5f
+    dec buf+1,x
+5:  dec buf,x
+    lda buf,x
+    cmp limits
+    lda buf+1,x
+    sbc limits+1
+    bvc 6f
+    eor #0x80
+6:  bmi off
+    sec
+    rts
+right1:
+    inc buf,x
+    bne 7f
+    inc buf+1,x
+7:  lda buf,x
+    cmp limits+4
+    lda buf+1,x
+    sbc limits+5
+    jmp under
+down1:
+    inc buf+2,x
+    bne 8f
+    inc buf+3,x
+8:  lda buf+2,x
+    cmp limits+6
+    lda buf+3,x
+    sbc limits+7
+under:
+    bvc 9f
+    eor #0x80
+9:  bpl off
+    sec
+    rts
+settle:
+    lda buf,x
+    sta t_x
+    lda buf+1,x
+    sta t_x+1
+    lda buf+2,x
     sta t_y
-    lda d_y+1
-    adc #0
+    lda buf+3,x
     sta t_y+1
+    jsr pour_pixel
+    ldx at_d
+off:
+    lda #0
+    sta buf,x
+    sta buf+1,x
+    clc
+    rts
+
+/* A/Y = raekken: A = de tre faste punkter fra left_x (pc ptr/bit, hvor
+ * raekker uden for 0..671 er raekke 0). Roerer ikke X. */
+window:
+    cpy #2
+    bcc 2f
+    bne 1f
+    cmp #160
+    bcc 2f
+1:  lda #0
+    sta at
+    beq 4f
+2:  sty hi
+    tay
+    lda rowlo,y
+    sta at
+    lda rowhi,y
+    ldy hi
+    beq 4f
+3:  clc
+    adc row_stride
+    dey
+    bne 3b
+4:  tay                 /* + (x >> 4) * 2 */
+    clc
+    lda at
+    adc col
+    bcc 5f
+    iny
+5:  jsr word_dma
+    /* ordene har lav byte foerst, bit 15 er punktet laengst til venstre */
+    ldy win+1
+    lda win
+    sta lo
+    lda left_x
+    and #8
+    beq 6f
+    ldy win
+    lda win+3
+    sta lo
+6:  sty hi
+    lda left_x          /* 5 - (x & 7) skridt til hoejre, eller 1-2 til venstre */
+    and #7
+    eor #7
+    sec
+    sbc #2
+    tay
+    beq 8f
+    bmi 9f
+    lda hi
+7:  lsr
+    dey
+    bne 7b
+    and #7
+    rts
+8:  lda hi
+    and #7
+    rts
+9:  lda hi
+1:  asl lo
+    rol
+    iny
+    bne 1b
+    and #7
     rts
 
 .section ".rodata", "a", @progbits

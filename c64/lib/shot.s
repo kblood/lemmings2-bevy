@@ -872,90 +872,19 @@ draw_frame:
     sta reu_addr
     lda #(REU_SHOTFRAMES >> 16)
     sta reu_addr+2
-    lda #<frame_buf
-    sta reu_c64
-    lda #>frame_buf
-    sta reu_c64+1
-    lda #36
-    sta reu_len
-    lda #0
-    sta reu_len+1
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
-    lda frame_buf+2
-    bne 8f
-    rts
-8:  sta f_rows
-    /* hjoernet: + (dx, dy) */
-    ldx #0
-    lda frame_buf
-    bpl 1f
-    dex
-1:  clc
-    adc p_x
-    sta p_x
-    txa
-    adc p_x+1
-    sta p_x+1
-    ldx #0
-    lda frame_buf+1
-    bpl 2f
-    dex
-2:  clc
-    adc p_y
-    sta p_y
-    txa
-    adc p_y+1
-    sta p_y+1
-    lda #4
-    sta f_at
-3:  ldx f_at
-    lda frame_buf,x
-    sta f_bits
-    lda frame_buf+1,x
-    sta f_bits+1
     lda p_x
-    sta f_x
-    lda p_x+1
-    sta f_x+1
-    lda #16
-    sta f_left
-4:  asl f_bits
-    rol f_bits+1
-    bcc 5f
-    lda f_x
     sta t_x
-    lda f_x+1
+    lda p_x+1
     sta t_x+1
     lda p_y
     sta t_y
     lda p_y+1
     sta t_y+1
-    jsr pour_pixel
-5:  inc f_x
-    bne 6f
-    inc f_x+1
-6:  dec f_left
-    bne 4b
-    inc p_y
-    bne 7f
-    inc p_y+1
-7:  inc f_at
-    inc f_at
-    dec f_rows
-    bne 3b
-9:  rts
+    jmp stamp_frame
 
 .section ".data.shplant", "aw", @progbits
 p_img: .byte 0
 p_at: .byte 0
 p_x: .word 0
 p_y: .word 0
-f_rows: .byte 0
-f_at: .byte 0
-f_left: .byte 0
-f_bits: .word 0
-f_x: .word 0
 tick_at: .byte 0
-frame_buf: .space 36, 0
