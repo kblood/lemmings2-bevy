@@ -1202,6 +1202,7 @@ can_take:
     rts
 
 .section ".rodata.tribe", "a", @progbits
+.globl bits
 bits: .byte 1,2,4,8,16,32,64,128
 near_of: .byte 0,2,4
 /* kun ved banestart */

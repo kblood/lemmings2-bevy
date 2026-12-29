@@ -375,15 +375,8 @@ run_one:
     cmp #7
     bne 0f
     jmp swinger
-0:
-    cmp #6
-    beq plain
-    cmp #9
-    beq plain
-    cmp #11
-    beq plain
-    cmp #12
-    beq plain
+0:  cmp #5              /* 6, 9, 11 og 12 (runs) */
+    bcs plain
     /* 1 og 4: efter skuddet (obj+12), naar ventetiden (obj+10) er gaaet */
     lda orec+12
     ora orec+13
@@ -396,13 +389,10 @@ run_one:
     ldx #1
     jsr advance
     bne 9f
-    lda #0
-    sta orec+12
-    sta orec+13
     lda #12
-    ldy #2
-    jmp store_obj
-1:  lda orec+10
+    bne clear_word
+1:  sta fx_live         /* fx.c tegner lunten (art 1) */
+    lda orec+10
     bne 2f
     dec orec+11
 2:  dec orec+10
@@ -430,10 +420,13 @@ plain:
     and #2
     beq 9b
 set_idle:
-    lda #0
-    sta orec+6
-    sta orec+7
     lda #6
+clear_word:             /* ordet paa plads A i posten = 0 */
+    tax
+    lda #0
+    sta orec,x
+    sta orec+1,x
+    txa
     ldy #2
     jmp store_obj
 

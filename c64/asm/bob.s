@@ -65,7 +65,7 @@ bob_draw:
 
     /* foerste celle: bob_x / 4 med fortegn, og base = celle * 8 */
     lda bob_x
-    cmp #$80
+    cmp #$a0            /* 0-159 er paa skaermen; resten er negative */
     ror
     cmp #$80
     ror

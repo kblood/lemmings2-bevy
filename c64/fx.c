@@ -19,6 +19,8 @@ typedef uint16_t u16;
 #define P8(a) (*(volatile u8 *)(a))
 #define STATE __attribute__((section(".fxstate")))
 
+#define R_OBJECTS 0x40000ul
+#define R_LINKS 0x41000ul   /* 64 a 6 byte: adresse (to ord), art */
 #define R_XREC 0x54000ul
 #define R_PROG 0x4a000ul    /* programmets $4000-$CFFF */
 #define R_PATHS 0x53100ul   /* pc $386e6 */
@@ -28,9 +30,9 @@ typedef uint16_t u16;
 #define R_TILES (R_FX + 0x300)
 #define R_PARTICLES (R_FX + 0x1400)
 
-enum { SPEAR, SPINNER, BALL, BOMB, ROPE, SPLASH, BALLOON, POP, BOOM, FUSE, LASER, FLAME, CHUTE, JET, CLUB, IMAGES };
+enum { SPEAR, SPINNER, BALL, BOMB, ROPE, SPLASH, BALLOON, POP, BOOM, FUSE, LASER, FLAME, CHUTE, JET, CLUB, CANNON };
 #define TIMED 10
-#define LEMS 100
+#define LEMS 60
 
 struct image { u16 tile; u8 cols, rows; s8 dx, dy; u8 screen, frames; };
 struct timed { u8 what, age; int x, y; };
@@ -183,7 +185,7 @@ static void shots(void)
         type = p[30];
         if (!p[26]) continue;
         fx_live = 1;
-        if (p[28] == 5 || type > 4) continue;
+        if (p[28] == 5 || type > 4 || (type < 2 && p[26] == 1)) continue; /* holdt: lemmings() */
         dir = p[24] & 31;
         if (type == 0) dir &= 15;
         else if (type == 1) dir &= 3;
@@ -199,8 +201,8 @@ static void ropes(void)
     const u8 *r = (const u8 *)fx_ropes;     /* r_used[4], r_n[4] */
     u8 i, k, n;
     for (i = 0; i < 4; ++i) {
-        if (!r[i]) continue;
         n = r[4 + i];
+        if (!r[i] || !n) continue;      /* 0 byte er 64 KB for REU'en */
         if (n > 64) n = 64;
         fetch(buf, R_ROPES + (u16)i * 256, (u16)n * 4);
         for (k = 0; k < n; ++k)
@@ -227,6 +229,28 @@ static void drops(void)
     }
 }
 
+/* lunten over en kanon, der venter (pc run_objects, link-art 1) */
+static void cannons(void)
+{
+    static u16 link[3], rec[7], part[4];
+    static u16 last;
+    u8 i;
+    last = 0;
+    for (i = 0; i < 64; ++i) {
+        fetch(link, R_LINKS + (u16)i * 6, 6);
+        if (link[2] != 1 || link[1] == last) continue;
+        last = link[1];
+        link[1] -= 0xa8fc;                      /* OBJECTS */
+        fetch(rec, R_OBJECTS + link[1], sizeof rec);
+        if (!rec[6]) continue;                  /* +$c: skudt efter; +$a: ventetid */
+        fetch(part, R_OBJECTS + link[1] + 0x16 + (u16)((rec[0] - 1) * 8), 8);
+        if (part[3]) continue;                  /* den skyder */
+        gx = (int)part[0] + 1;
+        gy = (int)part[1] + 14;
+        draw(CANNON, rec[5] & 7, 0, 0);
+    }
+}
+
 /* ---------- det, der varer lidt ---------- */
 NOINLINE static void start(u8 what, int x, int y)
 {
@@ -237,7 +261,7 @@ NOINLINE static void start(u8 what, int x, int y)
     }
     if (i == TIMED) i = old;
     timed[i].what = (u8)(what + 1);
-    timed[i].age = 0;
+    timed[i].age = what == SPLASH;      /* pc'en taeller plasket, foer det vises */
     timed[i].x = x;
     timed[i].y = y;
 }
@@ -248,7 +272,8 @@ static void events(void)
     clock = fx_clock;
     for (i = 0; i < TIMED; ++i) {
         u8 what = (u8)(timed[i].what - 1);
-        u8 life = what == SPLASH ? 8 : 2;
+        /* pc'en viser eksplosion og knald i eet trin */
+        u8 life = what == SPLASH ? 8 : 1;
         if (!timed[i].what) continue;
         if (passed >= life || (timed[i].age += passed) >= life) timed[i].what = 0;
     }
@@ -307,12 +332,13 @@ static void lemmings(void)
         gx = x = *(const int *)l;
         gy = y = *(const int *)(l + 2);
         before[i] = state;
-        if ((state == 0x5d || state == 0x0c) && was != 0x5d && was != 0x0c)
+        /* en surfer eller kajak ligger der allerede: intet plask */
+        if ((state == 0x5d || state == 0x0c) && was != 0x5d && was != 0x0c && was != 0x26 && was != 0x0b)
             start(SPLASH, x - 7, (y & ~7) - 20);
         if (state == 0x40 && was == 4) start(POP, x - 32, y - 64);
         /* uden for billedet: intet at tegne (straalen og ballonen rager op) */
         if (l[13] || x - left < -90 || x - left > 410) continue;
-        if (fuses[i]) {
+        if (fuses[i] && fuses[i] < 75) {     /* pc: vises fra det foerste trin, den braender */
             u8 hx, hy, dx = state == 0 ? 6 : state == 0x40 ? 4 : 0;
             if (tribe) {
                 record(i);
@@ -325,24 +351,50 @@ static void lemmings(void)
             }
             draw(FUSE, fuses[i] / 15, (s8)(hx - dx), (s8)(hy - 7));
         }
-        if (state == 0x18 || state == 0x26) {
-            if (frame == 0x10 || frame == 0x11) draw(BOOM, 0, -13, -14);
-            if (state == 0x18 && !tribe && frame >= 0x10 && frame < 0x45 && exploding < 8) {
+        if (state == 0x18) {
+            if (frame == 0x10) draw(BOOM, 0, -13, -14);
+            if (!tribe && frame >= 0x10 && frame < 0x45 && exploding < 8) {
                 ++exploding;
                 bits(x, y, frame);
             }
         }
         if (!tribe) continue;
         switch (state) {
+        /* pc'ens skaerm, ballon og koelle kommer foerst i trinnet efter skiftet */
         case 0x28:
-            draw(CHUTE, frame, -8, -20);
+            if (was == state) draw(CHUTE, frame, -8, -20);
             break;
         case 4:
+            if (was != state) break;
             prog((u16)(0x6194 + (u16)frame * 4), 4);
             gy = y - (int)word_be(buf + 2);
             draw(BALLOON, (u8)word_be(buf), -7, 0);
             break;
+        case 0x10:          /* bolden og snurretoppen i haanden (pc throws) */
+        case 0x1b: {
+            s8 dx, dy;
+            u8 ball = state == 0x10;
+            if (!frame) break;
+            record(i);
+            if (xr[2]) {
+                if (frame >= 13) break;
+                prog((u16)(0x780c + (u16)frame * 4), 4);
+                dx = (s8)buf[1];
+                dy = (s8)(buf[3] - ball);
+                dx = (s8)(way ? -dx - 5 : dx + 4);
+                if (ball) dx -= 2;
+            } else {        /* i tilloeb: fra foer de to skridt */
+                if (frame >= 0x1a) break;
+                dx = way ? 2 : -3;
+                if (ball) dx -= 2;
+                dy = -10;
+            }
+            if (ball) draw(BALL, 0, dx, dy);
+            else draw(SPINNER, way ? 1 : 15, (s8)(dx - 7), (s8)(dy - 7));
+            break;
+        }
         case 0x0f:
+            if (was != state) break;
             prog((u16)(0x8752 + (u16)frame * 2), 2);
             gx = x + (way ? -(s8)buf[0] : (s8)buf[0]);
             gy = y + (s8)buf[1];
@@ -360,7 +412,7 @@ static void lemmings(void)
             u8 k, n;
             record(i);
             n = xr[2];
-            if (!xr[0] || n > 12 || xr[3]) break;
+            if (n > 12 || xr[3]) break;     /* xr[3]: endnu intet trin */
             gx = x + (s8)xr[10];
             gy = y - 17;
             for (k = 0; k <= n; ++k, gy -= 8)
@@ -383,9 +435,9 @@ static void lemmings(void)
             if (state == 0x1e) {
                 s8 vx;
                 record(i);
-                vx = (s8)xr[9];
+                vx = (s8)xr[1];
                 vx = (s8)((u8)(vx < 0 ? -vx : vx) >> 4);
-                prog((u16)(0x4270 + (s8)(vx + ((s8)xr[8] / 16) * 6)), 1);
+                prog((u16)(0x4270 + (s8)(vx + ((s8)xr[0] / 16) * 6)), 1);
                 k = buf[0];
             }
             path(x + (way ? 7 : -7), y - 8, R_FX + 0x100, k, way, 0);
@@ -414,6 +466,7 @@ __attribute__((section(".text.fxentry"), used)) void fx_main(void)
     if (tribe) {
         if (fx_pour) drops();
         if (fx_ropes) ropes();
+        if (images[CANNON].cols) cannons();
     }
     events();
     lemmings();

@@ -161,7 +161,7 @@ dig_x: .space RING
 dig_page: .space RING
 dig_y: .space RING
 dig_ypage: .space RING
-paint: .space 1         /* 0: slet, ellers tegn */
+paint: .space 1         /* 0: slet, 1: tegn i byggefarven, 2: i den haeldte */
 .section ".text.kern", "ax", @progbits
 /* A = arten: X = pladsen, som er taget. */
 new_dig:
@@ -475,7 +475,7 @@ masked:
 
 mask_fetch:             /* A = lav adresse, X = antal */
     sta reu_c64
-    lda #>mask_buf      /* maa ikke krydse en side: ASSERT nedenfor */
+    lda #>mask_buf      /* maa ikke krydse en side: .balign nedenfor */
     sta reu_c64+1
     stx reu_len
     lda #0
@@ -555,6 +555,7 @@ pour_pixel:
     lda #1
     sta mask_buf+2
     sta mask_buf+3
+    lda #2
     sta paint
     bne stamp
 
@@ -565,12 +566,15 @@ stamp_frame:
     lda #<mask_buf
     ldx #36
     jsr mask_fetch
-    lda #0x81
-    sta mask_buf+3
     lda #0
     sta dig_past
     lda mask_buf+2
     beq same_done
+    lda #2
+    sta paint
+    lda #1
+    sta mask_buf+3
+    bne stamp_moved
 /* mask_buf som stammernes masker, tegnet fra (t_x, t_y). */
 stamp_mask:
     lda mask_buf+3      /* bit 7: masken tegner (pc DRAW) */
@@ -581,6 +585,7 @@ stamp_mask:
     lda mask_buf+3
     and #0x7f
     sta mask_buf+3
+stamp_moved:
     ldy #0
     lda mask_buf
     bpl 1f
@@ -753,7 +758,10 @@ st_row:
     dex
 st_byte:
     lda st_m,x
-    and st_ok,x
+    ldy paint           /* kun fast jord graves vaek i billedet: billeder uden (lugen, */
+    bne 1f              /* faelder, kulisser) tegner pc'en igen, ogsaa bag en bro */
+    and st_word,x
+1:  and st_ok,x
     beq st_byte_next
     sta st_m,x
     /* et multicolour-punkt er to punkter: bred hvert bit ud til parret */
@@ -773,14 +781,10 @@ st_byte:
     lda paint
     bne st_draw
     lda st_m,x
-    eor #0xff
-    and st_word,x
-    cmp st_word,x
-    beq 1f
+    eor st_word,x       /* masken er kun faste punkter */
     sta st_word,x
-    sta st_new
-    inc st_new          /* ikke 0 */
-1:  lda st_wide
+    inc st_new
+    lda st_wide
     eor #0xff
     and st_gfx,y
     cmp st_gfx,y
@@ -991,10 +995,13 @@ close_line:
     tay
     lda st_hit,y
     beq 7f
-    ldy #<gfx_brick
-    lda paint
+    lda paint           /* 1: byggefarven, 2: den haeldte */
+    beq 4f
+    clc
+    adc #<(gfx_brick - 1)
+    tay
     bne 5f
-    txa
+4:  txa
     asl
     asl
     asl
@@ -1018,7 +1025,7 @@ close_line:
 cell_colour:
     sta st_wide
     sty reu_c64
-    lda #>gfx_brick     /* de tre ligger paa samme side: ASSERT */
+    lda #>gfx_brick     /* de fire ligger paa samme side: .balign nedenfor */
     sta reu_c64+1
     clc
     txa
@@ -1040,7 +1047,7 @@ st_cell: .byte 8, 0, 24, 16, 40, 32
 .balign 128
 mask_buf: .space 100
 .globl gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
-gfx_brick: .space 1
+gfx_brick: .space 2     /* pc-farve 7 og 4 */
 gfx_lem_screen: .space 1
 gfx_lem_colour: .space 1
 .section ".bss", "aw", @nobits

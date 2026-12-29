@@ -26,8 +26,8 @@ trin for trin, og samme faste jord.
 ## Effekter
 
 Alt det, der tegnes ved siden af figurerne og jorden, ligger i `fx.c`: skud
-(spyd, pil, bold, bombe, snurretop, rebets krog), eksplosioner og Classic-stumper,
-lunten, flamme, stråle, reb, stang, skiens kurve, ballon og dens knald,
+(spyd, pil, bold, bombe, snurretop, rebets krog), også bolden og snurretoppen i
+kasterens hånd, eksplosioner og Classic-stumper, lunten, kanonens lunte, flamme, stråle, reb, stang, skiens kurve, ballon og dens knald,
 faldskærm, raketrygsækkens røg, kølle, plask og dråber (lim, sand, sne m.m.).
 
 **Sådan virker det.** `view_render` kalder `fx_draw` (i `swap.S`) efter jorden og
@@ -51,13 +51,16 @@ adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
 1. *Udledt af en figurs tilstand* (det normale). Tilføj en `case` i `lemmings()`
    i `fx.c` (tilstand `l[6]`, billede `l[8]`, retning `way`; `record(i)` henter
    figurens xrec til `xr`), sæt `gx`, `gy` og kald `draw(NR, billede, dx, dy)`
-   eller `dot(x, y)`. Sæt også tilstandens bit i `special[]` i `view.c`
-   (byte `tilstand >> 3`, bit `tilstand & 7`), ellers bliver `fx.c` ikke hentet.
+   eller `dot(x, y)`. Sæt også tilstandens bit i `special[]` i `view.c`,
+   `effects()` (byte `tilstand >> 3`, bit `tilstand & 7`), ellers bliver `fx.c` ikke hentet.
    `case` i `switch` kører kun på stammebaner (`if (!tribe) continue` før den).
 2. *Et nyt billede*. Tilføj animationens nummer i fællesbanken sidst i `IMAGES`
    i `common/c64fx.rs`, evnen i `wanted()`, og samme plads i `enum` i `fx.c`
-   (der er plads til 16; 15 er brugt). Står det i `HOT`, får det egne
+   (alle 16 pladser er brugt; en 17. kræver større `images` og plads fra `$76880`). Står det i `HOT`, får det egne
    skærmfarver i tomme celler. Kør `c64-gfx` og `build.sh` igen.
+   En ny tilstand skal med, også hvis den kun er *på vej* til at sende noget af
+   sted: `effects()` ser på figurerne, før effekterne tegnes, og derfor kommer
+   effekten med i samme trin som på pc'en.
 3. *En hændelse*, der ikke kan ses af tilstanden. Læg et nummer til `enum` i
    `fx.h`, sæt `t_x`, `t_y` og kald `fx_add` (A = nummeret; bruger A og X; højst
    4 mellem to billeder) fra overlayet, og tag imod det i `events()`. Skal det
@@ -65,24 +68,33 @@ adresser med kernen. `fx_draw` henter den fra REU `$5E5000` til `$5000`, kører
 
 Et skud eller en kilde, der lever videre, sætter `fx_live`.
 
-**Pris** (målt på byggene 29/12, cyklustallene er beregnet, ikke målt):
+En overførsel på 0 byte er 64 KB for REU'en: spring over, når et antal er 0 (et
+reb uden punkter væltede spillet, da `fx.c` blev hentet et trin tidligere).
+
+**Pris** (byggene 29/12; cyklustallene er beregnet, ikke målt):
 
 | Hvad | Pris |
 |---|---|
-| fast i program og kerne (med 40 byte bss) | 495 byte |
-| `fx.c` i REU-vinduet | 6257 byte; 3983 byte fri |
-| `.fxstate` | 162 byte |
-| intet at tegne | kun testene i `view.c` |
-| et billede med effekter | ca. 12.700 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
+| fast i program og kerne | mindre end før: tabellerne og sigtekornet laves nu i vinduet |
+| `fx.c` i vinduet, med alt | 8056 byte; 763 byte fri op til `bob_draw` |
+| `.fxstate` | 161 byte |
+| intet at tegne | testene i `effects()`: et opslag pr. figur |
+| et billede med effekter | ca. 17.000 cyklusser (ud og hjem med REU-DMA ved 1 MHz) plus tegning |
 | et felt (24x21) | 64 byte DMA og ét `bob_draw`; med egne farver også et kald af `paint` pr. punkt |
 | en prik | en adresseberegning og en skrivning |
 
-En ny effekt udledt af en tilstand koster skønsmæssigt 40-150 byte i REU-vinduet og
-intet fast.
+**Set på skærmen** (`c64/test/billede.py`): alle effekter, alle 51 evners figurer og
+objekterne, også de flyttelige, er sammenlignet med pc'ens billede af det samme trin.
+Prøven spiller banen ens to steder, henter C64'ens skærm ud af REU'en og måler for hver
+figur og effekt, hvor meget af pc'ens form C64'en dækker, og hvad den tegner udenfor:
 
-**Ikke set på skærmen:** rebet (punkterne kom aldrig i REU'en i de scriptede
-afprøvninger; pariteten for rebkasteren holder), faldskærm, røg, kølle,
-ballonens knald, snurretop og morter.
+    python3 c64/test/billede.py 11 56 --mus                 # trin 60-459
+    python3 c64/test/billede.py 79 --skills 28 --trin 60-459@12   # kameraet på lemming 12
+    python3 c64/test/billede.py 56/SCRIPT --ark "474@116,42"
+
+`maal.png` har de dårligste billeder side om side. `JORD KUN PAA C64` er jord i
+C64'ens billede, hvor pc'en intet har (hele felter, der løber, er et trin forud). Linjen `KUN PAA C64` er punkter, som
+pc'en ikke har; et enkelt trin i enden af et skud er forskellen på ét trin (se Objekter).
 
 ## Prøvet gennem styringen (VICE, 29/12)
 
@@ -360,9 +372,21 @@ Pris pr. tegnet billede, målt i VICE med en CIA-timer i startudsnittet:
 Classic bane 1 ca. 6.000 cyklusser, syv stammebaner 26.000–44.000 (et trin er
 ca. 78.800). Ved 1 MHz sakker de baner mere end før.
 
-Ikke med: lunteflammen over en ventende kanon (pc'ens bob `$14`). Vender en
-stillestående del tilbage til billede 0 oven på gravet jord, viser C64'en det
-gravede, hvor pc'en har tegnet feltet.
+Lyse farver i de flyttelige sprites får figurernes lyseste farve, og på sort
+baggrund bliver de mørke i kanoner og katapulter til huller, så formen kan ses.
+
+Et stempel, der sletter, fjerner kun de punkter i billedet, hvor der er fast jord
+(`erase_word`). Felter uden fast jord (`NOT_SOLID`: lugen, fælderne, kulisser) tegner
+pc'en igen, også når en objektdel er tilbage på billede 0, så dér må intet blive væk.
+Ingen bane har en felt-del, der kan graves i; kun teleporterne på bane 111 og 115
+(sprites) står i jord, der kan. Mens de kører, viser C64'en jorden omkring dem ugravet
+(billederne har den med); pc'en viser hullet.
+
+Kendt forskel: graves en bro væk foran en kulisse, viser pc'en kulissen igen, C64'en
+baggrundsfarven.
+
+Kendt forskel: pc'en viser ændringer i jorden og dens animerede felter ét trin
+senere end figurerne; C64'en viser dem i samme trin.
 
 ## RAM
 
