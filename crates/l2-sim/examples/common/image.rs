@@ -244,9 +244,9 @@ fn swings(s: &Sim) -> u32 {
     n
 }
 
-/// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen. Classics baal (link-art 8)
-/// staar mellem vandet med raekken 7 mindre, og $7f03b: u16 billedtaellerens plads fra
-/// OBJECTS, foerste og sidste billede, der braender (walk.s).
+/// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen. $7f037: Classics baal
+/// (link-art 8; walk.s): top, hoejde, foerste kolonne og bredde i celler, u16 billedtaellerens
+/// plads fra OBJECTS, foerste og sidste billede, der braender.
 fn record(s: &Sim, reu: &mut [u8]) {
     let level = &s.level;
     reu[0x7f000] = s.minutes as u8;
@@ -256,16 +256,15 @@ fn record(s: &Sim, reu: &mut [u8]) {
     // en doer kan spanne to celler - den foerste findes raekker foerst.
     let mut door = None;
     let mut water = 0x7f00e;
+    let mut fire: Vec<(u8, u8)> = Vec::new();
     for y in (0..720).step_by(8) {
         for x in (0..s.cols * 16).step_by(16) {
             let c = s.cell(x as i16, y as i16);
             let link = LINKS + (c >> 22 & 63) * 6;
             if s.a.classic() && c & 0x1800 == 0x800 && s.m.l(link) != 0 && s.m.w(link + 4) == 8 {
                 let r = s.m.l(link);
-                assert!(y >= 8 && c >> 20 & 3 == 0 && s.m.w(r + 10) == 0x5f && water + 3 < 0x7f03b);
-                let col = (x / 16) as u8;
-                reu[water..water + 3].copy_from_slice(&[y as u8 - 7, col, col + 1]);
-                water += 3;
+                assert!(c >> 20 & 3 == 0 && s.m.w(r + 10) == 0x5f);
+                fire.push((y as u8, (x / 16) as u8));
                 reu[0x7f03b..0x7f03d].copy_from_slice(&((r - OBJECTS + 0x1c) as u16).to_le_bytes());
                 reu[0x7f03d..0x7f03f].copy_from_slice(&[s.m.w(r + 6) as u8, s.m.w(r + 8) as u8]);
             }
@@ -286,6 +285,12 @@ fn record(s: &Sim, reu: &mut [u8]) {
                 }
             }
         }
+    }
+    assert!(!s.a.classic() || water < 0x7f037, "vandet naar ind i baalet");
+    if let (Some(a), Some(b)) = (fire.first(), fire.last()) {
+        let (high, wide) = (b.0 - a.0 + 8, b.1 - a.1 + 1);
+        assert!(fire.len() == (high / 8 * wide) as usize, "baalet er ikke et rektangel");
+        reu[0x7f037..0x7f03b].copy_from_slice(&[a.0, high, a.1, wide]);
     }
     let (x, y) = door.unwrap();
     reu[0x7f001..0x7f003].copy_from_slice(&x.to_le_bytes());

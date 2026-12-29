@@ -763,6 +763,7 @@ contact_done:
     rts
 lost:
     inc gone
+lost_sound:
     lda #0x0b
     jmp snd
 touch_liquid:
@@ -910,7 +911,7 @@ tick:
     sta no_contact
     jsr step
     lda gone
-    bne 1f
+    bne 4f
     lda no_contact
     bne 1f
     jsr contact
@@ -925,6 +926,22 @@ next:
     jsr next_record
     dec remaining
     bne tick
+    beq ticks_end               /* altid */
+/* Gled eller loeb ud over kanten midt i sit trin: pc'en spoerger om kontakten igen
+ * bagefter for disse fire, og lyden kommer to gange. */
+4:  lda state
+    cmp #0x1e
+    beq 5f
+    cmp #0x0d
+    beq 5f
+    cmp #0x10
+    beq 5f
+    cmp #0x1b
+    bne 1b
+5:  jsr off_map
+    bcc 1b
+    jsr lost_sound
+    jmp 1b
 ticks_end:
     lda tribe
     beq 1f

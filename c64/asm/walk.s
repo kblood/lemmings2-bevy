@@ -65,9 +65,9 @@ no_exit:
 water_contact:
     lda py
     ldx door+13
-    beq no_exit
+    beq fire_contact
     cmp door+13
-    bcc no_exit
+    bcc fire_contact
     lda state
     cmp #0x5d
     beq no_exit
@@ -84,21 +84,32 @@ water_contact:
     lda #0x5d
     jmp load_anim
 
-/* Baalet paa bane 6 og 7 (pc touch_kind, link-art 8): dets celler staar blandt vandets
- * med raekken 7 mindre (image.rs), og det braender kun paa billederne fra..til. */
+/* Baalet paa bane 6 og 7 (pc touch_kind, link-art 8): door+54 er dets top, hoejde, foerste
+ * kolonne og bredde i celler (image.rs); det braender kun paa billederne fra..til. */
 fire_contact:
-    lda door+61
-    beq no_exit
+    lda py
+    sec
+    sbc door+54
+    cmp door+55             /* 0: intet baal */
+    bcs no_fire
     lda state
     cmp #0x5f
-    beq no_exit
-    lda py
-    and #0xf8
+    beq no_fire
+    cmp #0x5e
+    beq no_fire
+    cmp #0x42
+    beq no_fire
+    lda px+1
+    sta water_hi
+    lda px
+    .rept 4
+    lsr water_hi
+    ror
+    .endr
     sec
-    sbc #7
-    ldx #0
-    jsr water_run
-    bcc no_exit
+    sbc door+56
+    cmp door+57
+    bcs no_fire
     lda door+58             /* postens billedtaeller */
     sta reu_addr
     lda door+59

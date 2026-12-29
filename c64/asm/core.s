@@ -424,6 +424,12 @@ live_record:
     cmp door+13
     bcs full_record
 flat_candidate:
+    ldy #LEM_Y
+    lda (__rc4),y
+    sec
+    sbc door+54                 /* baalet */
+    cmp door+55
+    bcc full_record
     ldy #LEM_DIR
     lda (__rc4),y
     ldy #0

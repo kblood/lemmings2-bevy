@@ -380,7 +380,7 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
 | program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13741 | **4691**, heraf 256 til stak |
-| kernen, `$5000`–`$77FF` | `.kern` | 8121 | **2119** |
+| kernen, `$5000`–`$77FF` | `.kern` | 8200 | **2040** |
 | effekterne, samme sted | `.fxov` | 6257 | 3983 |
 | menuerne, `$5000`–`$87FF` | `.frontov` | 10510 | 3826 |
 | startstykket, `$A000`–`$B8FF` | `.startov` | 4225 | 2175 |
