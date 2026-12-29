@@ -342,8 +342,9 @@ fn shots(prog: &Program, s: &Sim, reu: &mut [u8]) {
             }
         }
     }
-    for a in 0..512 {
-        reu[REU_SLOPE + a] = prog.u8(0x38206 + a as u32);
+    for a in 0..1024 {
+        // de sidste 512 bag rebene ($5a800)
+        reu[REU_SLOPE + a + if a < 512 { 0 } else { 0x400 }] = prog.u8(0x38206 + a as u32);
     }
 }
 

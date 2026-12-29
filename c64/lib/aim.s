@@ -7,7 +7,7 @@
 .include "tribe.inc"
 .include "lib/shot.inc"
 
-.equ REU_SLOPE, 0x5a600      /* programmets $38206, 512 byte */
+.equ REU_SLOPE, 0x5a600      /* programmets $38206, 512 byte; de naeste 512 paa 0x5ac00 */
 
 .section ".ovl.init", "a", @progbits
     .word aim_init
@@ -271,9 +271,11 @@ launch:
     /* vinklen: sb($38206, haeldningen) >> 2; raekkevidden: sb($401c, v) */
     lda dn
     sta reu_addr
-    lda dn+1
-    and #1
-    clc
+    lda dn+1                /* op mod 728, naar musen er langt over eller under */
+    cmp #2
+    bcc 2f
+    adc #3                  /* C = 1: 4 sider laengere fremme */
+2:  clc
     adc #>REU_SLOPE
     sta reu_addr+1
     lda #(REU_SLOPE >> 16)

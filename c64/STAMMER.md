@@ -285,7 +285,7 @@ python3 c64/test/paritet.py circus:4 --script fil       # linjer: trin evne [lem
 python3 c64/test/paritet.py circus:4 --mus              # en mus, der selv flytter sig
 python3 c64/test/paritet.py 20 69 --seed 3 --passes 2500  # tilfældige tildelinger og mus
 c64/test/stammer.sh                                     # alle 110 (SKILLS, PASSES)
-c64/test/regler.sh                                      # de sjældne regler (34 forløb)
+c64/test/regler.sh                                      # de sjældne regler (36 forløb)
 ```
 
 `--seed N` vælger evner, figurer, tider, mus, vifte og tryk tilfældigt; samme tal
@@ -579,7 +579,7 @@ flugten, det prikkede reb og sprøjt tegnes af `fx.c` (se "Effekter").
 | `lib/rope.s` | rebene (2d) |
 
 - **REU:** `$59000` skudbilleder, `$5A600` pc'ens `$38206` (vinkeltabellen, også
-  til viften), `$5A800` rebenes punkter. `$53100`–`$5385A` er stangspringets.
+  til viften), `$5A800` rebenes punkter, `$5AC00` resten af vinkeltabellen. `$53100`–`$5385A` er stangspringets.
 - **Superlem og ballon (luft):** `free_shot`, `drop_shot`, `special_shot`,
   `shots` i `lib/shot.s`; `fly_straight` i `lib/aim.s`. `aim_lock` (lib/aim) skal
   `touch_object` ved klik se på.
@@ -627,7 +627,7 @@ paa ballonen. Skaerm, ballon og roeg tegnes af `fx.c`.
 
 **Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) findes ikke på nogen bane.
 
-**Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`, `xrec` byte 13-14. Stangen tegnes af `fx.c`.
+**Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`, `lib/peger.s` (klatrernes gamle jordpeger, `xrec` byte 13-15); stangspringets punktbaner på REU `$53100`-`$5385A`. Stangen tegnes af `fx.c`.
 
 **Flyttet 28/12, ødelæggere:** 07, 17, 24, 2e. `common/crater.s` deles med lunten. Twisterens vind venter på `lib/wind.s`; stråle, flamme og eksplosion tegnes af `fx.c`; laser, flamme og twister er langsomme ved 1 MHz.
 
