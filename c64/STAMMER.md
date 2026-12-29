@@ -418,8 +418,10 @@ programmet eller overlayet. Alt andet skal ikke:
 - Stykkerne oversættes uden LTO (`build.sh`), ellers trækkes deres kode ind i programmet.
   Kaldte funktioner i `main.c`/`view.c` må ikke være `static`. `#include "start.h"`.
 
-Den bløde stak bruges ikke (llvm-mos giver funktionerne faste pladser); `link.ld` kræver
-alligevel mindst 256 byte. @@STAK@@
+Stakken, målt med et fyldmønster i det rigtige spil (menuer, tre baner, effekter, gem og hent,
+40 klik med evner på bane 1 og 96): den bløde stak (ned fra `KERN`) har brugt 119 byte, alle i
+menuerne og indlæseren (de oversættes uden `-fnonreentrant`); hardwarestakken på `$0100` højst
+112. `link.ld` kræver mindst 256 byte til den bløde.
 
 Regler:
 
@@ -433,6 +435,9 @@ Regler:
 - Kernens kode skal stå i `.text.kern`; almindelig `.text` bliver i programmet.
 - Vokser kernen forbi `$7800`, menuerne forbi `$8800`, eller mangler der plads i programmet:
   flyt `KERN` i `link.ld` (eller `OVL3` i `ovl.py` og `asm/tribe.inc`).
+- `jmp (vektor)` må ikke have vektoren på `$xxFF` (6502'ens fejl): `.balign 2` i kernen, og i
+  overlays et `jmp`, hvis adresse rettes (`common/redraw.s`), for deres data kan ligge hvor
+  som helst. Det gav et nedbrud på bane 96, da områderne blev flyttet.
 - `$01` er `$36` (BASIC væk): bitmap A kan både læses og køres.
 - Efter en reset skal prg'en hentes igen; `RUN` alene virker ikke.
 - Programmet linkes ikke længere med Rust-biblioteket (kun `memcpy`, `memcmp` og

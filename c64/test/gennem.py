@@ -2,7 +2,10 @@
 """Koerer det rigtige spil (build/l2c64.prg) skjult i VICE med datafilerne som drev 8 og
 klikker sig gennem menuer, banestart, resultat, gem, hent, naeste bane og genstart:
 
-    python3 test/gennem.py MAPPE [bane]        skaermbilleder i MAPPE; bane 1-120
+    python3 test/gennem.py MAPPE [bane] [--klik N] [--intro]
+
+Skaermbillederne kommer i MAPPE; bane er 1-120. --klik giver N evner til tilfaeldige figurer
+paa banen (lang proeve af stakken), --intro begynder med introen.
 
 Klik og taster skrives i irq.s' variable gennem VICE's monitor (kun denne maskine), saa
 intet afhaenger af X; reddede lemminger skrives ind i kernens status. Kraever build.sh,
@@ -10,6 +13,7 @@ pack.py, VICE_ROMS og xvfb. Til sidst vises, hvor dybt stakken har vaeret.
 """
 import os
 import pathlib
+import random
 import re
 import shutil
 import signal
@@ -22,6 +26,14 @@ import time
 C64 = pathlib.Path(__file__).resolve().parent.parent
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos"))
 ROMS = pathlib.Path(os.environ["VICE_ROMS"])
+intro = "--intro" in sys.argv
+if intro:
+    sys.argv.remove("--intro")
+clicks = 0
+if "--klik" in sys.argv:
+    at = sys.argv.index("--klik")
+    clicks = int(sys.argv[at + 1])
+    del sys.argv[at:at + 2]
 out = pathlib.Path(sys.argv[1]).resolve()
 first = int(sys.argv[2]) if len(sys.argv) > 2 else 11
 out.mkdir(parents=True, exist_ok=True)
@@ -43,7 +55,7 @@ class Vice:
         for f in ("kernal-901227-03.bin", "basic-901226-01.bin", "chargen-901225-01.bin"):
             shutil.copy(ROMS / f, tmp / "C64" / f)
         shutil.copytree(C64 / "build/l2data", tmp / "data", ignore=lambda d, n: ["lemmings2.sav"])
-        subprocess.run([sys.executable, C64 / "image.py", "--start", tmp / "start.reu"], check=True)
+        subprocess.run([sys.executable, C64 / "image.py", "--start", tmp / "start.reu", *(["--intro"] if intro else [])], check=True)
         env = {k: v for k, v in os.environ.items() if k != "WAYLAND_DISPLAY"} | {"GDK_BACKEND": "x11"}
         self.data = tmp / "data"
         self.p = subprocess.Popen(
@@ -53,6 +65,7 @@ class Vice:
              "-remotemonitor", "-remotemonitoraddress", f"ip4://127.0.0.1:{port}",
              "-autostartprgmode", "1", "-autostart", C64 / "build/l2c64.prg"],
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        time.sleep(2)           # spoerges monitoren for tidligt, gaar den i staa
 
     def monitor(self, *commands):
         for _ in range(8):              # forbindelsen gaar en sjaelden gang i staa
@@ -99,7 +112,7 @@ class Vice:
         self.monitor(f'scrsh "{out / name}.png" 2')
         print("billede", name)
 
-    def wait(self, what, test, seconds=600):
+    def wait(self, what, test, seconds=900):
         end = time.time() + seconds
         while not test():
             if self.p.poll() is not None:
@@ -128,12 +141,23 @@ def main():
             redraw, screen = sym["redraw"], sym["screen"]
             front = lambda n: v.read(state)[0] == 0 and v.read(sym["front_in"])[0] == 1 \
                 and v.read(screen)[0] == n and v.read(redraw)[0] == 0 and v.read(0xD011)[0] & 0x30 == 0x30
-            # core_active: figurer paa banen; saa er foerste billede tegnet
-            playing = lambda: v.read(state)[0] == 2 and v.read(starting)[0] == 0 and v.read(sym["core_active"])[0] > 2
+            # state er en bool efter LTO; core_active: figurer paa banen; saa er foerste billede tegnet
+            playing = lambda: v.read(state)[0] != 0 and v.read(starting)[0] == 0 and v.read(sym["core_active"])[0] > 2
 
             def finish(saved):
                 v.write((sym["status"] + 4, [saved]), (sym["status"] + 8, [1]), (sym["core_state"] + 16, [1]))
                 v.wait("resultatet", lambda: front(3))
+
+            if intro:
+                for n in range(4):      # den faar lov at spille faerdig
+                    time.sleep(1.5)
+                    v.shot(f"0-intro{n}")
+            def stacks(where):
+                top = sym["__stack"]
+                soft = v.read(top - 256, 256)
+                hard = v.read(0x0100, 0x90)
+                used = [len(m) - next((i for i, b in enumerate(m) if b != 0xA5), len(m)) for m in (soft, hard)]
+                print(f"{where}: den bloede stak har brugt {used[0]} byte, hardwarestakken {used[1] + 0x70}")
 
             v.wait("hovedmenuen", lambda: front(0))
             v.monitor("f 0100 018f a5")             # hardwarestakken vokser ned fra $01ff
@@ -151,6 +175,23 @@ def main():
             v.click(100, 100)
             v.wait("banen", playing)
             v.shot("4-bane")
+            random.seed(1)
+            for n in range(clicks):
+                v.click(random.randrange(8) * 32 + 16, 175)
+                time.sleep(0.3)
+                word = lambda at: int.from_bytes(bytes(v.read(at, 2)), "little")
+                count = v.read(sym["core_state"] + 8)[0]
+                lem = v.read(sym["lems"] + 16 * random.randrange(count), 16)
+                x = (lem[0] | lem[1] << 8) - 8 * word(sym["view_cam_x"])
+                y = lem[2] - 8 * word(sym["view_cam_y"]) - 5
+                if not lem[13] and 0 <= x < 320 and 0 <= y < 160:
+                    v.click(x, y)
+                time.sleep(0.3)
+            if clicks:
+                v.shot("4b-efter-klik")
+                stacks("banen")
+                if v.read(state) == [0]:
+                    sys.exit("banen sluttede undervejs")
             finish(45)
             v.shot("5-resultat")
             print("fremgang:", (v.data / "lemmings2.sav").exists() and "lemmings2.sav er skrevet" or "INGEN lemmings2.sav")
@@ -177,9 +218,7 @@ def main():
             v.shot("10-hentet")
             stack = v.read(0x0100, 0x90)
             used = next((i for i, b in enumerate(stack) if b != 0xA5), len(stack))
-            soft = v.read(top - 256, 256)
-            print("den bloede stak (C) har brugt", 256 - next((i for i, b in enumerate(soft) if b != 0xA5), 256), "byte")
-            print(f"hardwarestakken har vaeret nede i $01{used:02x} ({0x100 - used} byte)")
+            stacks("i alt")
         finally:
             os.killpg(v.p.pid, signal.SIGTERM)
 
