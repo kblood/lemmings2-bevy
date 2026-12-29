@@ -26,7 +26,6 @@ redraw_dirty: .byte 0
 /* pc hollow: $ff = ikke sat i dette trin; den foerste skrivning gaelder
  * (objects.s loeber linkene bagfra) */
 hollow: .byte 0xff
-prev: .word 0
 /* hovedet: levende dele, alle dele, billedets start */
 head: .space 6, 0
 last: .space 4, 0
@@ -58,7 +57,8 @@ redraw_tick:
     sta hollow
     rts
 call_prev:
-    jmp (prev)
+    .byte 0x4c           /* jmp; en (vektor) paa $xxff laeser forkert */
+prev: .word 0
 
 .section ".text", "ax", @progbits
 redraw_init:
@@ -489,7 +489,7 @@ draw:
     cpx #16
     bne 9b
     lda #0xff
-    sta so_cache_at+1    /* solid_at's ord kan vaere aendret */
+    sta so_cache_at      /* solid_at's ord kan vaere aendret (ulige: passer aldrig) */
     lda #0
     sta dig_past         /* og gamle stempler gaelder ikke laengere (terrain.s) */
     rts

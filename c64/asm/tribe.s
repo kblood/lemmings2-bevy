@@ -56,7 +56,7 @@ tribe_init:
     lda #1
     sta xrec_in             /* Classic henter den aldrig */
     ldx #MAX_LEMS-1
-    lda #0xff
+    lda #0x0f               /* passer ingen celle, heller ikke i x < 0 ($ff) */
 5:  sta seen_x,x
     dex
     bpl 5b
@@ -1300,6 +1300,7 @@ kmouse_end:
 .globl aiming, aim_lock
 aiming: .space 1
 aim_lock: .space 1
+.balign 2                   /* jmp (vektor) maa ikke ligge paa $xxff */
 hook_music: .space 2
 /* hook_catch: figuren er i luften og kan gribe en gynge (walk.s) */
 .globl hook_pre, hook_draw, hook_catch, hook_leave

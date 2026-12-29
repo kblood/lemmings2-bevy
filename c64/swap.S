@@ -38,6 +38,8 @@
 
 .section .text.swap,"ax",@progbits
 swap_save:
+	lda #0
+	sta 0xDF0A		; begge adresser taeller op (reu.s roerer den ikke)
 #ifdef AUTOTEST
 	; autoplay koerer uden menuer og med kun 512 KB REU: intet at gemme
 	swap 0x91, swap_probe, 0x7f040, 1

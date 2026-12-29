@@ -612,8 +612,8 @@ stamp_mask:
  * Byte nr. 0-5 i st_m, st_word og st_ok staar som i jorden: ordets lave byte, dvs. de
  * hoejre 8 punkter, foerst. */
 stamp:
-    lda #0xff
-    sta so_cache_at+1
+    lda #0xff           /* ulige: ingen adresse passer */
+    sta so_cache_at
     ldx mask_buf+3
     lda t_x
     and #15
