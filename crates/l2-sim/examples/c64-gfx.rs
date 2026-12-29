@@ -228,6 +228,18 @@ fn main() {
         for _ in 0..40 {
             s.pass(&Input::default());
         }
+        // Kun det, der er i udsnittet, tegnes: se forbi hver af de andre luger.
+        let at_start = s.scroll;
+        for e in 1..4 {
+            let [x, y] = [0, 2].map(|k| s.m.w(l2_sim::mem::ENTRANCES + e * 8 + k));
+            if x != 0 || y != 0 {
+                let within = |v: i16, lo: i16, hi: i16| v.min(hi).max(lo) & !15;
+                let (lo, hi) = (s.level.min_scroll, s.level.max_scroll);
+                s.scroll = (within(x - 176, lo.0, hi.0), within(y - 96, lo.1, hi.1));
+                s.pass(&Input::default());
+            }
+        }
+        s.scroll = at_start;
         s.counts = Default::default();
         let (w, h) = (s.cols * 16, s.rows * 8);
         let mut img = vec![0u8; w * h];
@@ -285,13 +297,15 @@ fn main() {
             }
             mc = convert(&px, w, h, Some(bg), Some(lemming.map(usize::from))).0;
         }
-        // Byggebrikkerne: pc'ens farve 7.
-        let brick = match &look {
-            Some(l) => l.colour(colours[7]),
-            None => near(rgb(colours[7])) as u8,
-        };
-        // De skal kunne ses, ogsaa hvor man bygger ud i det tomme.
-        let brick = if brick == bg as u8 || look.is_some() && brick == 11 { 15 } else { brick };
+        // Byggebrikkerne: pc'ens farve 7, og det, der haeldes ud: farve 4.
+        let [brick, pour] = [7, 4].map(|v| {
+            let c = match &look {
+                Some(l) => l.colour(colours[v]),
+                None => near(rgb(colours[v])) as u8,
+            };
+            // De skal kunne ses, ogsaa hvor man bygger ud i det tomme.
+            if c == bg as u8 || look.is_some() && c == 11 { 15 } else { c }
+        });
         assert!(mc.bitmap.len() <= SCREEN - BITMAP);
         let look_rgb = match &look {
             Some(l) => colours.map(|c| C64[l.colour(c) as usize].map(f32::from)),
@@ -341,7 +355,7 @@ fn main() {
         reu[HEADER..HEADER + 4].copy_from_slice(b"L2GF");
         reu[HEADER + 4..HEADER + 12].copy_from_slice(&[
             (s.cols * 2) as u8, s.rows as u8, bg as u8, brick,
-            lemming[0], lemming[1], lemming[2], 0,
+            lemming[0], lemming[1], lemming[2], pour,
         ]);
         for i in 0..8 {
             reu[HEADER + 12 + i] = skills[i] as u8;
@@ -409,8 +423,14 @@ fn main() {
             let (ox, oy) = if s.a.index == 0 { (hx + 12, hy + 18) } else { (4, 2) };
             // Kun udpakningen er vendt (enter.rs, l.left / 4).
             let left = match state { 5 => 0x40 / 4, 0x2d => 0x24 / 4, _ => anim.left };
-            let frames: Vec<_> = anim.frames.iter()
-                .map(|f| sprite(&window(f.w, &f.px, ox, oy, &high)))
+            // 0x7b skifter hotspot efter retningen (enter.rs), men kernen har een pr.
+            // tilstand: den faar venstres, og de hoejrevendte billeder flyttes et punkt.
+            let shrug = state == 0x7b && s.a.index != 0;
+            if shrug {
+                reu[0x7a600 + i as usize * 20 + 2..][..2].copy_from_slice(&(-8i16).to_le_bytes());
+            }
+            let frames: Vec<_> = anim.frames.iter().enumerate()
+                .map(|(k, f)| sprite(&window(f.w, &f.px, ox - (shrug && k < left as usize) as i32, oy, &high)))
                 .collect();
             if frames.len() * 64 > sprites_end - SPRITES - next_frames {
                 // de andre kommer banens kode ikke i

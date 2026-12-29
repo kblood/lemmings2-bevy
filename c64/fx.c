@@ -192,7 +192,7 @@ static void shots(void)
         type = p[30];
         if (!p[26]) continue;
         fx_live = 1;
-        if (p[28] == 5 || type > 4) continue;
+        if (p[28] == 5 || type > 4 || type < 2 && p[26] == 1) continue; /* holdt: lemmings() */
         dir = p[24] & 31;
         if (type == 0) dir &= 15;
         else if (type == 1) dir &= 3;
@@ -268,7 +268,7 @@ NOINLINE static void start(u8 what, int x, int y)
     }
     if (i == TIMED) i = old;
     timed[i].what = (u8)(what + 1);
-    timed[i].age = 0;
+    timed[i].age = what == SPLASH;      /* pc'en taeller plasket, foer det vises */
     timed[i].x = x;
     timed[i].y = y;
 }
@@ -381,7 +381,7 @@ static void lemmings(void)
         if (state == 0x40 && was == 4) start(POP, x - 32, y - 64);
         /* uden for billedet: intet at tegne (straalen og ballonen rager op) */
         if (l[13] || x - left < -90 || x - left > 410) continue;
-        if (fuses[i]) {
+        if (fuses[i] && fuses[i] < 75) {     /* pc: vises fra det foerste trin, den braender */
             u8 hx, hy, dx = state == 0 ? 6 : state == 0x40 ? 4 : 0;
             if (tribe) {
                 record(i);
@@ -411,6 +411,29 @@ static void lemmings(void)
             gy = y - (int)word_be(buf + 2);
             draw(BALLOON, (u8)word_be(buf), -7, 0);
             break;
+        case 0x10:          /* bolden og snurretoppen i haanden (pc throws) */
+        case 0x1b: {
+            s8 dx, dy;
+            u8 ball = state == 0x10;
+            if (!frame) break;
+            record(i);
+            if (xr[2]) {
+                if (frame >= 13) break;
+                prog((u16)(0x780c + (u16)frame * 4), 4);
+                dx = (s8)buf[1];
+                dy = (s8)(buf[3] - ball);
+                dx = (s8)(way ? -dx - 5 : dx + 4);
+                if (ball) dx -= 2;
+            } else {        /* i tilloeb: fra foer de to skridt */
+                if (frame >= 0x1a) break;
+                dx = way ? 2 : -3;
+                if (ball) dx -= 2;
+                dy = -10;
+            }
+            if (ball) draw(BALL, 0, dx, dy);
+            else draw(SPINNER, way ? 1 : 15, (s8)(dx - 7), (s8)(dy - 7));
+            break;
+        }
         case 0x0f:
             prog((u16)(0x8752 + (u16)frame * 2), 2);
             gx = x + (way ? -(s8)buf[0] : (s8)buf[0]);
@@ -452,9 +475,9 @@ static void lemmings(void)
             if (state == 0x1e) {
                 s8 vx;
                 record(i);
-                vx = (s8)xr[9];
+                vx = (s8)xr[1];
                 vx = (s8)((u8)(vx < 0 ? -vx : vx) >> 4);
-                prog((u16)(0x4270 + (s8)(vx + ((s8)xr[8] / 16) * 6)), 1);
+                prog((u16)(0x4270 + (s8)(vx + ((s8)xr[0] / 16) * 6)), 1);
                 k = buf[0];
             }
             path(x + (way ? 7 : -7), y - 8, R_FX + 0x100, k, way, 0);

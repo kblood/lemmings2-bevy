@@ -20,8 +20,6 @@ enter23:
     bpl 1f
     ldx #(-8 & 0xff)
 1:  stx hot_x
-    ldx #(-8 & 0xff)
-    stx hot_y
     lda #3              /* x += 3 i retningen */
     bit dir+1
     bpl 2f

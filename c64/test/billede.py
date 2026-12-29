@@ -91,7 +91,7 @@ def run(what, span, sheet):
     reu.write_bytes(image)
     cycles = 12_000_000 + passes * int(os.environ.get("CYCLES_PER_PASS", "1000000")) + (last - first + 1) * 2_000_000
     sh(["sh", C64 / "test/run.sh", BUILD / "billede.prg", d / "run.png", cycles, "16384"],
-       env=dict(os.environ, VICE_EXTRA=f"-reuimage {reu} -reuimagerw -debugcart"))
+       env=dict(os.environ, VICE_TIMEOUT="1500", VICE_EXTRA=f"-reuimage {reu} -reuimagerw -debugcart"))
     out = reu.read_bytes()
     reu.unlink()
     if out[0x100004:0x100006] != b"OK":

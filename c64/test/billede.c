@@ -6,7 +6,8 @@
  *   $120000 pr. trin 16 byte {x, y, taster, -, vx, vy, billede?, -}
  *   $200000 spor a 8 byte
  *   $600000 pr. billede tre skaerme a 8 KB (bitmap 6400, skaerm 800,
- *           farver 800): alt, uden effekter, uden effekter og figurer */
+ *           farver 800): alt, uden effekter, uden effekter og figurer; efter
+ *           den foerste figurernes hotspots (x, y) */
 static void draw_effects(void);
 #define fx_draw draw_effects
 #include "../view.c"
@@ -40,6 +41,14 @@ static void keep(void)
     give_back(bitmap_at[shown], out_at, 6400, 1);
     give_back(screen_at[shown], out_at + 6400, 800, 1);
     give_back(COLOUR, out_at + 7200, 800, 0);
+}
+
+static void hotspots(void)
+{
+    static u8 hot[192];
+    u8 i;
+    for (i = 0; i < 96 && i < core_state[8]; ++i) fetch((u16)&hot[i * 2], 0x5400aul + (u16)i * 16, 2);
+    give_back((u16)hot, 0x600000ul + ((u32)out_slot << 13) + 8000, sizeof hot, 0);
 }
 
 int main(void)
@@ -88,6 +97,7 @@ int main(void)
             camy = (m.vy + 16) >> 3;
             colour_stale = 1;
             view_render();
+            hotspots();
             keep();
             want = fx_want;
             without = 1;

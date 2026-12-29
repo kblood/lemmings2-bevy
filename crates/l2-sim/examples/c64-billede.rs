@@ -30,6 +30,7 @@ struct Box { x: i32, y: i32, w: i32, h: i32 }
 
 struct Shot {
     pass: usize,
+    camera: [i32; 2],
     /// pc: alt, uden effekter, kun banen (farvenumre), saa C64 (farver)
     pc: [Vec<u8>; 3],
     c64: [Vec<u8>; 3],
@@ -37,8 +38,10 @@ struct Shot {
     drops: usize,
     /// anim, billede, felt
     bobs: Vec<(usize, usize, Box)>,
-    /// nummer, tilstand, billede, retning, x, y, stat, abil
-    lems: Vec<[i32; 8]>,
+    /// nummer, tilstand, billede, retning, x, y, stat, abil, hot_x, hot_y
+    lems: Vec<[i32; 10]>,
+    /// C64: figurernes (hot_x, hot_y)
+    hot: Vec<[i32; 2]>,
     sprites: Vec<[i32; 6]>,
 }
 
@@ -71,12 +74,14 @@ fn load(dir: &Path) -> Vec<Shot> {
                 let k = out.len();
                 out.push(Shot {
                     pass: v[0] as usize,
+                    camera: [v[1], v[2]],
                     pc: std::array::from_fn(|i| pics[(k * 3 + i) * W * H..][..W * H].to_vec()),
                     c64: std::array::from_fn(|i| picture(&caps[(k * 3 + i) * SCREEN..][..SCREEN], bg)),
                     dots: v[3] as usize,
                     drops: v[4] as usize,
                     bobs: Vec::new(),
                     lems: Vec::new(),
+                    hot: caps[k * 3 * SCREEN + 8000..][..192].chunks(2).map(|h| [h[0] as i8 as i32, h[1] as i8 as i32]).collect(),
                     sprites: Vec::new(),
                 });
             }
@@ -131,6 +136,9 @@ const NAMES: [(usize, &str); 16] = [
 
 fn sheet(shots: &[(&Shot, Box)], colours: &[[u8; 3]; 16], path: &str) {
     const ZOOM: usize = 3;
+    if shots.is_empty() {
+        return;
+    }
     let cols = if shots.first().is_some_and(|s| s.1.w > 160) { 1 } else { 3 };
     let (cw, ch) = shots.first().map_or((1, 1), |s| (s.1.w as usize, s.1.h as usize));
     let (tw, th) = ((cw * 2 + 2) * ZOOM + 6, ch * ZOOM + 6);
@@ -181,7 +189,16 @@ fn main() {
     }
     // effekterne: noegle -> maalinger
     let mut kinds: BTreeMap<String, Vec<Hit>> = BTreeMap::new();
+    let mut hots: BTreeMap<(i32, [i32; 2]), (usize, String)> = BTreeMap::new();
     for s in &shots {
+        for l in s.lems.iter().filter(|l| level >= 10 && l[1] != 0 && l[6] & 4 == 0) {
+            let Some(h) = s.hot.get(l[0] as usize) else { continue };
+            let off = [h[0] - l[8], h[1] - l[9]];
+            // 0x7b mod hoejre: kernen har venstres, og billedet er flyttet (c64-gfx)
+            if off != [0, 0] && (l[1], l[3], off) != (0x7b, 1, [1, 0]) {
+                hots.entry((l[1], off)).or_insert_with(|| (0, format!("trin {} figur {} billede {} retning {}: pc ({}, {})", s.pass, l[0], l[2], l[3], l[8], l[9]))).0 += 1;
+            }
+        }
         let (pc, c64) = (mask(&s.pc[0], &s.pc[1]), mask(&s.c64[0], &s.c64[1]));
         for &(anim, frame, b) in &s.bobs {
             // de andre er stempler, der vises, mens de saettes: C64 har dem i jorden
@@ -254,6 +271,28 @@ fn main() {
             let (x, y) = (h.at.x + h.at.w / 2 - 48, h.at.y + h.at.h / 2 - 40);
             list.push((name.clone(), h.pass, s, Box { x, y, w: 96, h: 80 }));
         }
+    }
+    for ((state, [x, y]), (n, what)) in &hots {
+        println!("HOTSPOT {state:02x} skaev ({x}, {y}) {n} gange, foerst {what}");
+    }
+    // banen selv (objekter og jord): felter paa 16x8, der skifter paa den ene side
+    // og ikke paa den anden, naar billedet staar stille; [pc, C64] antal skift
+    let mut shifts: BTreeMap<(i32, i32), ([usize; 2], usize)> = BTreeMap::new();
+    for w in shots.windows(2).filter(|w| w[0].camera == w[1].camera && w[0].pass + 1 == w[1].pass) {
+        let new = [mask(&w[0].pc[2], &w[1].pc[2]), mask(&w[0].c64[2], &w[1].c64[2])];
+        for (cx, cy) in (0..20).flat_map(|x| (0..20).map(move |y| (x, y))) {
+            for (k, m) in new.iter().enumerate() {
+                if (0..64).filter(|i| m[(cy * 8 + i / 8) * 160 + cx * 8 + i % 8]).count() > 2 {
+                    let at = (w[1].camera[0] / 16 + cx as i32, w[1].camera[1] / 8 + cy as i32);
+                    shifts.entry(at).or_insert(([0; 2], w[1].pass)).0[k] += 1;
+                }
+            }
+        }
+    }
+    let odd: Vec<_> = shifts.iter().filter(|(_, (n, _))| n[0].abs_diff(n[1]) > 4 && n[0].min(n[1]) * 2 < n[0].max(n[1])).collect();
+    println!("BANEN: {} felter skifter, {} af dem kun paa den ene side", shifts.len(), odd.len());
+    for ((x, y), (n, pass)) in odd.iter().take(12) {
+        println!("    ({}, {}): pc {} gange, C64 {} gange, foerst trin {pass}", x * 16, y * 8, n[0], n[1]);
     }
     if let Some(path) = args.get(3) {
         for (i, l) in list.iter().enumerate() {

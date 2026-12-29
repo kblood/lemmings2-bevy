@@ -7,7 +7,7 @@ prg=$1; shot=$2; cycles=${3:-30000000}; reu=${4:-512}; drive=${5:-}
 if [ -n "$drive" ]; then dr="-8 $drive"; else dr=""; fi
 if [ "$reu" = 0 ]; then reuopt="+reu"; else reuopt="-reu -reusize $reu"; fi
 rm -f "$shot"
-GDK_BACKEND=x11 timeout 300 xvfb-run -a x64sc -default -warp +sound \
+GDK_BACKEND=x11 timeout "${VICE_TIMEOUT:-300}" xvfb-run -a x64sc -default -warp +sound \
   $dr -kernal "$VICE_ROMS/kernal-901227-03.bin" -basic "$VICE_ROMS/basic-901226-01.bin" \
   -chargen "$VICE_ROMS/chargen-901225-01.bin" $reuopt $VICE_EXTRA \
   -autostartprgmode 1 -limitcycles "$cycles" -exitscreenshot "$shot" \

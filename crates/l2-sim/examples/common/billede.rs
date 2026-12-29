@@ -89,7 +89,7 @@ impl Pictures {
             writeln!(self.list, "S {i} {} {} {} {} {}", p.anim, p.frame, (p.bank == l2_sim::Bank::Common) as u8, p.x - ox, p.y - oy).unwrap();
         }
         for l in s.lems.iter().filter(|l| !l.gone()) {
-            writeln!(self.list, "L {} {} {} {} {} {} {} {}", l.id, l.state, l.frame, l.dir, l.x - ox, l.y - oy, l.stat, l.abil).unwrap();
+            writeln!(self.list, "L {} {} {} {} {} {} {} {} {} {}", l.id, l.state, l.frame, l.dir, l.x - ox, l.y - oy, l.stat, l.abil, l.hot_x, l.hot_y).unwrap();
         }
     }
 }

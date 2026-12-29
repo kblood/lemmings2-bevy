@@ -40,9 +40,10 @@ static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
 static const u16 cursor_at[2] = { 0x8800u, 0xC400u };
 
-extern u8 gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour;
+extern u8 gfx_brick[2], gfx_dirty, gfx_lem_screen, gfx_lem_colour;
 extern u8 core_state[];
 extern u8 fuses[];
+extern const u8 bits[8];     /* 1, 2, 4 ... (asm/tribe.s) */
 
 /* asm/bob.s */
 extern u8 bob_shr[4][256], bob_shl[4][256], bob_keep[256], bob_rowlo[160], bob_rowhi[160];
@@ -51,7 +52,7 @@ void bob_draw(void);
 
 static struct {
     char magic[4];
-    u8 cols, rows, bg, brick, mc1, colour, mc2, spare;
+    u8 cols, rows, bg, brick, mc1, colour, mc2, pour;
     u8 skills[8], counts[8];
     u8 xmin, xmax, ymin, ymax;      /* scrollgraenser i celler */
 } head;
@@ -70,7 +71,7 @@ static u8 shown;            /* 0 = A vises, 1 = B */
 static u8 colour_stale;     /* farve-RAM passer ikke til udsnittet */
 static u8 fresh;            /* panellinjen skal skrives helt */
 static u8 was[7];
-static u8 fx_want;          /* en figur i forrige billede har en effekt */
+static u8 fx_want;          /* en figur har eller havde en effekt i forrige billede */
 
 static void fetch(u16 to, u32 from, u16 len)
 {
@@ -241,8 +242,6 @@ u8 view_dirty(void)
    oven i flokken. */
 static void lemmings(void)
 {
-    /* en bit pr. tilstand: 04 0c 0f 17 18 1e 20 24 26 28 2b 5d 87 */
-    static const u8 special[18] = { 0x10, 0x90, 0x80, 0x41, 0x51, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00 };
     static u32 held;
     u8 pass, i, total = core_state[8];
     int left = camx * 8 + 12, top = camy * 8 + 18;
@@ -256,8 +255,6 @@ static void lemmings(void)
             int x, y;
             static u8 xr[13];
             if (l[13] || (state != 0) != pass) continue;
-            /* har figuren en effekt (fx.c)? */
-            if (fuses[i] || special[state >> 3] & (1 << (state & 7))) fx_want = 1;
             /* en Classic-eksplosion: kun stumperne (fx.c) */
             if (!tribe && state == 0x18 && l[8] >= 0x10) continue;
             x = (int)*(const u16 *)l - left;
@@ -309,6 +306,18 @@ static void lemmings(void)
     }
 }
 
+/* har en figur en effekt (fx.c), eller er den ved at sende et skud af sted? */
+static u8 effects(void)
+{
+    /* en bit pr. tilstand: 04 05 0c 0f 10 17 18 1a 1b 1e 20 21 24 26 28 2b 2d 5d 87 */
+    static const u8 special[18] = { 0x30, 0x90, 0x81, 0x4d, 0x53, 0x29, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00 };
+    const u8 *l = lems + 6;
+    u8 i, total = core_state[8];
+    for (i = 0; i < total; ++i, l += 16)
+        if (fuses[i] || (*l && special[*l >> 3] & bits[*l & 7])) return 1;
+    return 0;
+}
+
 void view_render(void)
 {
     u8 hidden = shown ^ 1, r;
@@ -324,12 +333,11 @@ void view_render(void)
     bob_page = (u8)(bitmap_at[hidden] >> 8);
     call_view();            /* objekterne (common/anim.s) */
 #ifndef AUTOTEST    /* autoplay har ikke gemt kernen i REU'en */
-    /* Effekterne hentes kun, naar der er noget: en figur med en (set i
+    /* Effekterne hentes kun, naar der er noget: en figur med en (nu eller i
        forrige billede), en haendelse, eller fx.c's eller lib'ernes besked. */
-    if (fx_fresh | fx_count | fx_live | fx_want) {
-        fx_want = 0;
-        fx_draw();
-    }
+    r = fx_want;
+    fx_want = effects();
+    if (fx_fresh | fx_count | fx_live | fx_want | r) fx_draw();
 #endif
     lemmings();
     while (P8(0xD012) != 251) ;
@@ -430,7 +438,8 @@ u8 view_start(void)
     fx_draw();
 #endif
     anim_state = 0xff;
-    gfx_brick = head.brick;
+    gfx_brick[0] = head.brick;
+    gfx_brick[1] = head.pour;
     gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
     gfx_lem_colour = head.mc2;
     gfx_dirty = 0;

@@ -20,8 +20,8 @@ const PARTICLES: usize = 0x1400;
 
 /// Effekternes numre (fx.c har de samme) og billederne i fællesbanken.
 const IMAGES: [usize; 16] = [2, 6, 7, 8, 0xb, 0xe, 0, 1, 0xa, 0xf, 0x10, 0x11, 0x13, 0x15, 9, 0x14];
-/// Ballon, faldskærm, eksplosion, stråle, flamme og kanonens lunte får egne farver på bar baggrund.
-const HOT: [usize; 7] = [6, 7, 8, 10, 11, 12, 15];
+/// Granat, ballon, faldskærm, eksplosion, stråle, flamme og kanonens lunte får egne farver på bar baggrund.
+const HOT: [usize; 8] = [3, 6, 7, 8, 10, 11, 12, 15];
 
 fn wanted(effect: usize, skills: &[u8], cannon: bool) -> bool {
     let has = |list: &[u8]| list.iter().any(|s| skills.contains(s));

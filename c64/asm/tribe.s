@@ -1130,6 +1130,7 @@ level_magic: .ascii "L2RL"
 ovl_magic: .ascii "L2OV"
 part_at: .word OVL1, OVL2, OVL3
 bits: .byte 1,2,4,8,16,32,64,128
+.globl bits
 no_limits: .word 0x8000, 0x8000, 0x7fff, 184
 near_of: .byte 0,2,4
 /* faelles indgange: tilstand, trin (0 = lad staa), indgang */

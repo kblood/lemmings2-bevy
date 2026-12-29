@@ -274,6 +274,7 @@ row_in:
     sta reu_cmd
     jsr reu_transfer
     lda so_res
+    and #1              /* 0x80: feltet er ikke fast (erase_word) */
 steel_done:
     rts
 .globl flush_digs
@@ -404,6 +405,8 @@ erase_word:
     ldx t_y+1
     jsr steel_row
     bne clipped
+    lda so_res          /* billeder uden fast jord (lugen): pc'en tegner dem igen */
+    bne unseen
 writable:
     lda word_mask+1
     jsr gfx_byte8
@@ -412,6 +415,7 @@ writable:
     sta t_x
     lda word_mask
     jsr gfx_byte8
+unseen:
     lda t_x
     and #0xf0
     sta t_x
@@ -580,7 +584,8 @@ gfx_shift:
     lda #(REU_GFX_COLOUR >> 16)
     adc #0
     sta reu_addr+2
-    lda #<gfx_brick
+    lda paint           /* 1: byggefarven, 2: den haeldte (C er 0) */
+    adc #<(gfx_brick - 1)
     sta reu_c64
     lda #>gfx_brick
     sta reu_c64+1
@@ -650,7 +655,8 @@ gfx_shift2:
     rts
 .section ".bss", "aw", @nobits
 .globl gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
-gfx_brick: .space 1
+.balign 2
+gfx_brick: .space 2     /* pc-farve 7 og 4 */
 gfx_dirty: .space 1
 gfx_lem_screen: .space 1
 gfx_lem_colour: .space 1
