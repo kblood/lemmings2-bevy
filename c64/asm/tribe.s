@@ -1220,6 +1220,9 @@ kview_y: .space 2
 fan_on: .space 1
 fan: .space 1
 kmouse_end:
+/* trin, der endnu er tilbage af omgangen: 0, og i hurtig fart 2, 1, 0 (main.c turn) */
+.globl ticks_left
+ticks_left: .space 1
 /* lib/aim.s: den figur, der sigter ($ff ingen), og laasen; spillet laeser dem */
 .globl aiming, aim_lock
 aiming: .space 1

@@ -327,7 +327,7 @@ static void pointer(void)
     kview_x = (unsigned)(x - 16);
     kview_y = (unsigned)(y - 16);
     if (!pointer_held) pointer_down = 0;
-    kmouse_keys = (u8)(((pointer_hit || pointer_down) ? 1 : 0) | (fan_mode ? 2 : 0));
+    kmouse_keys = (u8)(pointer_hit | (pointer_down ? 1 : 0) | (fan_mode ? 2 : 0));
     if (pointer_hit) pointer_down = 1;
     pointer_hit = 0;
 }
@@ -422,6 +422,7 @@ static void turn(void)
     /* pc'en lukker kun ud foerst i de tre: hoejst een, og de to andre taeller ikke */
     if (n == 3 && wait < 3) core_state[4] = 0;
     for (;;) {
+        ticks_left = (u8)(n - 1);
 #ifdef AUTOTEST
         plan_step();
 #endif

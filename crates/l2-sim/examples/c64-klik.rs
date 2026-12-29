@@ -1,12 +1,12 @@
 //! Pc-siden af c64/test/klik.py: tilfaeldige klik i flokken. `c64-klik BANE TRIN FROE MAPPE`
 //! (bane 0-119) skriver banebilledet, klikkene og figurerne efter hvert trin.
 //! Hvert andet trin klikkes der i naerheden af en figur med en af banens evner; lageret er
-//! fyldt op, undtagen nu og da, hvor det er tomt.
+//! fyldt op, undtagen nu og da, hvor det er tomt. Ind imellem spilles der i hurtig fart.
 #[path = "common/image.rs"]
 mod image;
 
 use l2_data::{level::Level, program::Program, source::find_folder};
-use l2_sim::{Assets, Input, Sim};
+use l2_sim::{Assets, Button, Input, Mode, Sim};
 use std::sync::Arc;
 
 fn main() {
@@ -51,6 +51,15 @@ fn main() {
             }
             row = [s.slot as u8, s.counts[0] as u8];
         }
+        // Nu og da hurtig fart, til det naeste klik; efter trin 400 lidt laengere ad gangen.
+        let quiet = i > 400 && i % 64 >= 24;
+        let click = click && !quiet;
+        if !click {
+            row = [0xff, 99];
+        }
+        if s.mode == Mode::Normal && if quiet { i % 2 == 0 } else { i % 8 == 0 } {
+            input.key = Some(Button::Fast);
+        }
         // Billedet flyttes, saa stedet er over panelet.
         let (lo, hi) = (level.min_scroll, level.max_scroll);
         let to = |v: i16, lo: i16, hi: i16| v.min(hi).max(lo) & !15;
@@ -62,7 +71,7 @@ fn main() {
         for v in [x, y, view.0, view.1] {
             clicks.extend_from_slice(&v.to_le_bytes());
         }
-        clicks.extend_from_slice(&[row[0], row[1], if click { level.skills[s.slot] as u8 } else { 0 }, 0, 0, 0, 0, 0]);
+        clicks.extend_from_slice(&[row[0], row[1], if click { level.skills[s.slot] as u8 } else { 0 }, if s.mode == Mode::Fast { 3 } else { 1 }, 0, 0, 0, 0]);
         let before = s.counts;
         s.pass(&input);
         let given = s.counts != before;

@@ -288,6 +288,8 @@ ikke i banebilledet endnu.
   banke). Den høje bit af x lægges i `$D010` gennem `spr_x8` (`irq.s`).
 - **Fart** er tre trin pr. omgang (`turn` i `main.c`), og uret følger med. Er maskinen
   bagud, tages der to omgange pr. billede; billeder springes over, trin gør ikke.
+  `ticks_left` siger, hvor mange trin omgangen har tilbage: som på pc prøves
+  stangspringerens stang kun mod jorden i omgangens sidste trin.
 - **Valget** (`pick.c`): pc'ens felt (x-5 til x+4, y-11 til y), rangtabellen `$37dcc`, +1
   med en blivende evne, og den sidste i listen vinder. Skjulte er ikke med. Figuren får
   evnen med det samme, mellem to trin (`core_give_now`). `ent_ok` er pc'ens `ok`: når
@@ -305,10 +307,11 @@ sammenligner alle figurer med pc'en efter hvert trin:
 python3 c64/test/klik.py 9 41 51 --trin 1200 --froe 3
 ```
 
-Baner, hvor musen også rammer objekter (art 0, 1, 3, 4, 10, 14), egner sig ikke. Kendte
-afvigelser (29/12), som ikke er valget: Classic vender en graver i trin, hvor pc'en
-ikke gør (bane 1 og 3), og en limhælder får en kilde, hvor pc'ens fire er optaget
-(bane 12, trin 1051, efter hundredvis af klik).
+Ind imellem spilles der i hurtig fart, så også de tre trin pr. omgang prøves (udlukning, ur og
+alle figurer). Baner, hvor musen også rammer objekter (art 0, 1, 3, 4, 10, 14), egner sig ikke. Kendte
+afvigelser (29/12), som ikke er valget: en Classic-lemming, der sprænger i luften eller i vand,
+kan på pc rammes i ét trin mere (bane 8), og en limhælder får en kilde, hvor pc'ens fire er optaget
+(set én gang på bane 12, efter hundredvis af klik).
 
 ## Paritet
 
