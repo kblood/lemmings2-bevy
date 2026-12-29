@@ -298,6 +298,12 @@ I et script styres musen med `trin mus x y [taster]` (banens punkter; 1 knap,
 95 mus 300 60 1     # viften fra, klik og hold
 ```
 
+Atombomben udløses med `trin nuke` (pc'en får et rigtigt dobbeltklik på
+panelet; tildelingerne i resten af filen, eller banens evner på skift, løber
+videre). Kernen har den i `core_state[CORE_NUKE]` (`core.h`, `nuke_one` i `core.s`):
+0, eller 1 + næste lemming, der skal have lunte. Spillet sætter den til 1 mellem to
+trin; så lukkes ingen flere ud, og banen slutter, når ingen er tilbage.
+
 Meld de evner, du har flyttet, i `SKILLS`. Melder det første trin, der afviger,
 felterne for de lemminger, det gælder, de seneste tildelinger og hvad C64'en
 mangler (`core_missing`). Efter sidste trin sammenlignes den faste jord og de

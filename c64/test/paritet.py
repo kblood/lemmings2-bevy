@@ -7,6 +7,7 @@ BANE er 1-120 (eller stamme:nr, fx circus:4). Tildelingerne vaelges paa pc'en
 (banens evner paa skift, --skills: kun de naevnte af dem), eller laeses af FIL med linjer "trin evne [lemming]".
 Musen styres i FIL med "trin mus x y [taster]" (banens punkter; 1 venstre knap, 2 viften valgt),
 eller flytter sig selv rundt ved figurerne med --mus.
+"trin nuke" i FIL dobbeltklikker paa atombomben (uden evner i FIL gives de stadig paa skift).
 Melder det foerste trin, der afviger, hvilke lemminger og felter, og hvad
 C64'en mangler. Kraever L2_DATA, llvm-mos, VICE_ROMS og xvfb.
 """

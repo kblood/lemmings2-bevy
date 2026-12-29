@@ -134,7 +134,7 @@ void view_panel(u8 selected, u8 say)
     if (fresh) {
         for (i = 0; i < TEXT_COLS; ++i) glyph(i, 20, ' ');
         if (say == SAY_PAUSE) word(14, 20, "PAUSE", 5);
-        else if (say == SAY_NUKE) word(14, 20, "TRYK IGEN: GIV OP", 17);
+        else if (say == SAY_NUKE) word(14, 20, "TRYK IGEN: BOMBEN", 17);
         else if (say == SAY_FAN) word(14, 20, "VIFTE", 5);
         else {
             word(14, 20, "UDE", 3);

@@ -17,6 +17,7 @@
 .equ ST_RATE,      12     /* u16 release_rate */
 .equ ST_ENTRANCES, 14     /* u16 antal indgange */
 .equ ST_STATE,     16     /* 0 = koerer, 1 = over */
+.equ ST_NUKE,      17     /* 0 = nej; ellers 1 + naeste lemming, der faar lunten */
 .equ ST_GIVE,      18     /* one-based index, zero = no request */
 .equ ST_SIZE,      19
 
@@ -146,6 +147,8 @@ clock_loop:
     beq finish
     lda changed
     bne pass_over
+    lda core_state + ST_NUKE    /* alle er vaek: der kommer ikke flere */
+    bne finish
     lda core_state + ST_COUNT
     cmp core_state + ST_TOTAL
     bne pass_over
@@ -179,8 +182,33 @@ clock_one:
 clock_ret:
     rts
 
+/* Atombomben (game.rs events): én lemming pr. trin faar lunten. Pc'en goer det
+ * sidst i trinnet; her sker det foerst i det naeste, saa et tryk mellem to trin
+ * svarer til et tryk i pc'ens foerste af dem. */
+nuke_one:
+    jsr first_record
+    ldx #0
+1:  cpx core_state + ST_COUNT
+    beq 4f
+    inx
+    cpx core_state + ST_NUKE
+    bcc 2f                      /* har haft sin tur */
+    inc core_state + ST_NUKE
+    ldy #13
+    lda (__rc4),y
+    beq 3f                      /* ikke vaek */
+2:  jsr next_record
+    jmp 1b
+3:  lda fuses-1,x
+    bne 4f
+    lda #75
+    sta fuses-1,x
+4:  rts
+
 /* Release: spejler game.rs release(). */
 release_one:
+    lda core_state + ST_NUKE
+    bne nuke_one
     lda core_state + ST_COUNT
     cmp core_state + ST_TOTAL
     bcc rel_go                  /* lems.len() < total */
