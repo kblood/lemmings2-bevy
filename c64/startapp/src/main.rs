@@ -154,9 +154,6 @@ impl eframe::App for App {
                         ui.selectable_value(&mut self.tribe, i, *name);
                     }
                 });
-            if self.tribe != 0 {
-                ui.colored_label(ui.visuals().warn_fg_color, "Kun Classic kan spilles endnu. De andre baner kan kun ses.");
-            }
             ui.add_space(8.0);
             egui::Grid::new("levels").spacing([8.0, 8.0]).show(ui, |ui| {
                 for lev in 0..10 {
