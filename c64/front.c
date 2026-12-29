@@ -81,7 +81,7 @@ static u8 front_hidden;         /* 0 = tegn i A, 1 = tegn i B */
 static u8 hover;                /* stammen, kortet viser navnet paa */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, speed, no_data;
-uint8_t front_ending;
+uint8_t front_ending, front_quiet;
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
@@ -492,6 +492,8 @@ void front_show(void)
 static void go(u8 to)
 {
     screen = to;
+    if (to == S_RESULT) front_quiet = 1;
+    else if (to != S_PREVIEW) front_quiet = 0;
     redraw = 1;
     no_data = 0;
     front_ending = 0;

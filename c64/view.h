@@ -5,8 +5,10 @@
 
 /* Panelets knapper, som pc'ens: otte evner og fire knapper yderst til hoejre. */
 enum { HIT_NONE = -1, HIT_PAUSE = 8, HIT_NUKE, HIT_FAN, HIT_FAST };
-/* Linjen over panelet viser tal eller et af disse ord. */
-enum { SAY_NOTHING, SAY_PAUSE, SAY_NUKE, SAY_FAN };
+/* Hvad der er valgt paa panelet (pc game.rs Mode): rammen staar der. Knappen er tallet + 7. */
+enum { MODE_NORMAL, MODE_PAUSED, MODE_NUKE, MODE_FAN, MODE_FAST };
+extern uint8_t panel_mode;
+extern uint8_t panel_slot;      /* den valgte evnes plads, 0-7 */
 
 /* c64-gfx.rs' hoved til banens spilskaerm */
 struct view_head {
@@ -22,6 +24,8 @@ extern struct view_head view_head;
 #define VIEW_ROWS 20
 #define R_HEADER 0x30000ul
 #define R_NAMES (R_HEADER + 32)     /* evnenavnene, 14 byte hver */
+#define R_START 0x30090ul           /* udsnittets start (x, y), rammens farver (streger, bund) */
+#define R_FRAMES 0x30140ul          /* rammen om en evne, og om en knap: hel, og tre saet streger */
 #define R_PANEL_BITMAP 0x30400ul
 #define R_PANEL_SCREEN 0x30a40ul
 #define R_PANEL_COLOUR 0x30b08ul
@@ -34,6 +38,8 @@ extern struct view_head view_head;
 static const uint16_t bitmap_at[2] = { 0xA000u, 0xE000u };
 static const uint16_t screen_at[2] = { 0x8C00u, 0xC000u };
 static const uint16_t cursor_at[2] = { 0x8800u, 0xC400u };
+/* rammens to sprites lige efter bitmappene, billede $FD og $FE i begge banker */
+static const uint16_t frame_shape[2] = { 0xBF40u, 0xFF40u };
 
 /* Viser spilskaermen, som start.c har gjort klar. */
 void view_first(void);
@@ -45,19 +51,24 @@ uint8_t view_scroll(int8_t dx, int8_t dy);
 void view_render(void);
 /* Har gravning eller byggeri aendret banen siden sidste billede? */
 uint8_t view_dirty(void);
-void view_panel(uint8_t skill, uint8_t say);
+/* Navn, tal, ur og ramme, hvor de har aendret sig. ask: spoerg om atombomben i navnets sted. */
+void view_panel(uint8_t ask);
+/* Et tryk paa panelet (HIT_* eller en evnes plads). 0 = det kan ikke vaelges, og alt er,
+   som det var. */
+uint8_t view_press(uint8_t button);
 /* Sigtekornet: (x, y) er skaermpunkter; over = det peger paa en lemming. */
 void view_cursor(uint16_t x, uint8_t y, uint8_t over);
-/* Lemmingen under skaermpunktet, helst en der kan faa evnen; -1 = ingen.
-   *can saettes til, om den kan. */
-int view_pick(uint16_t x, uint8_t y, uint8_t skill, uint8_t *can);
+/* Lemmingerne under skaermpunktet; 0 = ingen. */
+uint8_t view_hover(uint16_t x, uint8_t y);
+/* Et klik dér, hvor view_hover saa sidst: giver den valgte evne (pick.h: PICK_*). */
+uint8_t view_click(void);
 /* Panelets knap under skaermpunktet. */
 int view_button(uint16_t x, uint8_t y);
 uint8_t view_skill(uint8_t slot);
 /* Skaermens oeverste venstre hjoerne i banens punkter. */
 void view_origin(int *x, int *y);
-/* Traekker en evne fra lageret. 0 = der er ikke flere. */
-uint8_t view_take(uint8_t skill);
+/* Traekker en evne fra pladsens lager. 0 = der er ikke flere. */
+uint8_t view_take(uint8_t slot);
 void view_off(uint8_t d011, uint8_t d016);
 
 #endif

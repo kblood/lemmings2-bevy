@@ -166,16 +166,10 @@ static void tables(void)
     __asm__ volatile("cli");
 }
 
-static int start_cell(int v, int half, u8 min, u8 max)
-{
-    v = v / 8 - half;
-    return v < min ? min : v > max ? max : v;
-}
-
 /* Spilskaermen, bortset fra foerste billede (view_first). 0 = ingen grafik. */
 static u8 view_start(void)
 {
-    u8 i, door[4];
+    u8 i, start[4];
     fetch((u16)&head, R_HEADER, sizeof head);
     if (memcmp(head.magic, "L2GF", 4)) return 0;
     tables();
@@ -183,20 +177,28 @@ static u8 view_start(void)
     gfx_lem_screen = (u8)(head.mc1 << 4 | head.colour);
     gfx_lem_colour = head.mc2;
     gfx_dirty = 0;
-    /* Start ved klappen. */
-    fetch((u16)door, 0x41204ul, 4);
-    camx = start_cell((int)(door[0] | (u16)door[1] << 8), VIEW_COLS / 2, head.xmin, head.xmax);
-    camy = start_cell((int)(door[2] | (u16)door[3] << 8), VIEW_ROWS / 2, head.ymin, head.ymax);
+    fetch((u16)start, R_START, sizeof start);
+    camx = start[0];
+    camy = start[1];
     for (i = 0; i < 2; ++i) {
         fetch(bitmap_at[i] + VIEW_ROWS * 320, R_PANEL_BITMAP, 5 * 320);
         fetch(screen_at[i] + VIEW_ROWS * 40, R_PANEL_SCREEN, 5 * 40);
     }
     fetch(COLOUR + VIEW_ROWS * 40, R_PANEL_COLOUR, 5 * 40);
     for (i = 0; i < 8; ++i)
-        if (head.skills[i]) view_number((u8)(i * 4 + 1), 21, head.counts[i], 2);
+        if (head.counts[i]) view_number((u8)(i * 4 + 1), 21, head.counts[i], 2);
     cursor_shapes();
     P8(0xD027) = 1;
-    P8(0xD017) = 0; P8(0xD01B) = 0; P8(0xD01C) = 0; P8(0xD01D) = 0;
+    /* rammen paa panelet: sprite 2 (stregerne) og 3, i dobbelt stoerrelse */
+    P8(0xD029) = start[2];
+    P8(0xD02A) = start[3];
+    for (i = 0; i < 2; ++i) {
+        P8(screen_at[i] + 0x3fa) = 0xFD;
+        P8(screen_at[i] + 0x3fb) = 0xFE;
+    }
+    P8(0xD017) = 0x0C; P8(0xD01D) = 0x0C; P8(0xD01B) = 0; P8(0xD01C) = 0;
+    panel_mode = MODE_NORMAL;
+    panel_slot = 0;
     P8(0xD020) = 0; P8(0xD021) = head.bg;
     fx_fresh = 1;
     return 1;
@@ -224,6 +226,7 @@ uint8_t start_core(uint8_t level, uint8_t total)
     unsigned long out[2];
     fetch((u16)b, 0x7f000ul, 1);
     g_minutes = b[0];
+    core_active = 0;            /* panelet taeller de levende ud fra den */
     fetch((u16)b, 0x7f050ul, 2);
     gold_loss = (u16)(b[0] | (u16)b[1] << 8);
     core_init(out);

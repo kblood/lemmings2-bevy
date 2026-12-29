@@ -4,7 +4,7 @@
 
 .global irq_install
 .global sfx, mring, mhead, mtail
-.global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on
+.global curx, cury, mouse_live, mouse_moved, mouse_click, spr_on, spr_x8
 .global ktap
 
 .section .zp.bss,"aw",@nobits
@@ -20,6 +20,7 @@ mouse_live: .zero 1		; musen maa flytte sigtekornet
 mouse_moved: .zero 1
 mouse_click: .zero 1		; bit 4: venstre trykket, bit 0: hoejre
 spr_on:	.zero 1
+spr_x8:	.zero 1			; de andre sprites' bit i $D010 (view.c: rammen)
 pot_x:	.zero 1
 pot_y:	.zero 1
 delta:	.zero 1
@@ -280,6 +281,7 @@ mouse:	lda #0			; knapperne laeses med port A som indgange, ellers
 	sta $d002		; menuernes haand er to sprites
 	lda curx+1
 	adc #0
+	ora spr_x8
 	sta $d010
 	lda cury
 	clc

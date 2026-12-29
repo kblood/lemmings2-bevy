@@ -16,7 +16,7 @@ static u8 shown;                /* menuerne er fremme */
 static void menu_music(void)
 {
     u8 t = front_ending ? ENDING : TITLE;
-    if (t == tune) return;
+    if (t == tune || front_quiet) return;
     if (t == ENDING) {
         static u8 fetched;
         if (!fetched) {

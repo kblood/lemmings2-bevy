@@ -9,6 +9,7 @@
 #include "reu.h"
 #include "view.h"
 #include "fx.h"
+#include "pick.h"
 #include "start.h"
 
 typedef uint8_t u8;
@@ -54,7 +55,7 @@ u8 tune = SILENT;
 
 static void music_fill(void)
 {
-    if (!tune_len) return;
+    if (!tune_len || tune == SILENT) return;
     for (;;) {
         u8 h = mhead;
         u16 n = (u8)(mtail - h - 1) & 63, left = tune_len - tune_pos;
@@ -193,10 +194,18 @@ static u16 passes;
 #endif
 
 static u8 speed, scroll_wait;
-static u8 skill, paused, fast, armed, pending, acc;
-/* Musen til stammernes kerne: viften valgt, knappen holdes, og et tryk, der
-   endnu ikke er naaet til et trin. */
-static u8 fan_mode, pointer_held, pointer_hit, pointer_down;
+/* armed: billeder, hvor endnu et tryk paa atombomben gaelder */
+static u8 armed, acc;
+/* panelets tilstand skiftes kun gennem view_press (view.c) */
+#define paused (panel_mode == MODE_PAUSED)
+#define fan_mode (panel_mode == MODE_FAN)
+#define fast (panel_mode == MODE_FAST)
+/* Stammens melodi begynder, naar klappen har aabnet sig: saa mange trin er der til. */
+#define TUNE_PASS 0x2c          /* pc game.rs events: frame_no, der begynder paa 0 */
+static u8 tune_wait;
+/* Musen til stammernes kerne: knappen holdes, og et tryk, der endnu ikke er
+   naaet til et trin (pc: 1; 5 = en figur stod i vejen). */
+static u8 pointer_held, pointer_hit, pointer_down;
 
 /* Testudgaven spiller banens loesning fra REU $7F100 (u32 antal, saa poster
    af u16 pass, u8 lemming, u8 plads). I spillet maa den ikke koeres. */
@@ -238,12 +247,20 @@ static void report(void)
     reu(STASH, sb, 0x7e100ul, 9);
 #ifdef SCRIPT
     {
-        static u8 at[4];
+        static u8 at[12];
         at[0] = (u8)curx;
         at[1] = (u8)(curx >> 8);
         at[2] = cury;
         at[3] = core_active;
-        reu(STASH, at, 0x7e110ul, 4);
+        at[4] = panel_mode;
+        at[5] = panel_slot;
+        at[6] = tune;
+        at[7] = fx_clock;
+        at[8] = core_state[3];
+        at[9] = core_state[2];
+        at[10] = tune_wait;
+        at[11] = core_state[8];
+        reu(STASH, at, 0x7e110ul, sizeof at);
     }
 #endif
 }
@@ -284,8 +301,8 @@ static u8 start_level(void)
     reu(FETCH, plan, 0x7f100ul, sizeof plan);
     plan_at = 0;
 #endif
-    paused = fast = armed = pending = acc = 0;
-    fan_mode = pointer_held = pointer_hit = pointer_down = 0;
+    armed = acc = pointer_held = pointer_hit = pointer_down = 0;
+    tune_wait = TUNE_PASS + 1;
     return 1;
 }
 
@@ -293,6 +310,7 @@ static void end_level(void)
 {
     u8 saved = (u8)core_status()[1];
     report();                   /* mens kernen er her */
+    music_start(SILENT);        /* og stille paa resultatet (front.c: front_quiet) */
     swap_front();
     front_result(level, saved, core_state[10], (int)gold_loss);
     state = S_FRONT;
@@ -318,8 +336,7 @@ static void pointer(void)
    tegnes om. */
 static u8 control(u16 held, u16 pressed, u8 frames)
 {
-    u8 redraw = 0, can = 0, i;
-    int target;
+    u8 redraw = 0, over, i;
     int8_t sx = 0, sy = 0;
 
     /* sigtekornet: langsomt i starten, saa hurtigere */
@@ -354,58 +371,57 @@ static u8 control(u16 held, u16 pressed, u8 frames)
         scroll_wait = 2;
     }
 
-    if (key_skill) skill = view_skill((u8)(key_skill - 1));
+    if (key_skill) view_press((u8)(key_skill - 1));
 #ifdef SCRIPT
-    if (script_give && !pending) {
+    if (script_give) {
         u8 g = (u8)(script_give - 1);
         script_give = 0;
-        skill = view_skill((u8)(g & 7));
-        if (view_take(skill)) {
-            core_give((u8)(g >> 3), skill);
-            pending = 1;
-            GAVE(skill);
+        panel_slot = (u8)(g & 7);
+        if (view_take(panel_slot)) {
+            core_give((u8)(g >> 3), view_skill(panel_slot));
+            GAVE(view_skill(panel_slot));
         }
     }
 #endif
-    if (pressed & IN_PAUSE) paused ^= 1;
-    if (pressed & IN_FAN && tribe) fan_mode ^= 1;
-    target = view_pick(curx, cury, skill, &can);
+    if (pressed & IN_PAUSE) view_press(HIT_PAUSE);
+    if (pressed & IN_FAN) view_press(HIT_FAN);
+    over = view_hover(curx, cury);
     if (pressed & IN_FIRE) {
         int button = view_button(curx, cury);
-        if (button >= 0 && button < 8) skill = view_skill((u8)button);
-        else if (button == HIT_PAUSE) paused ^= 1;
-        else if (button == HIT_FAST) fast ^= 1;
-        else if (button == HIT_FAN) fan_mode = (u8)(tribe && !fan_mode);
-        else if (button == HIT_NUKE) {
-            /* som i originalen skal der to tryk til */
-            if (armed) { sfx = 3; end_level(); }
-            else armed = 100;
-        } else if (button >= 0) {
-        } else if (tribe && (fan_mode || aiming != 0xff)) {
-            pointer_hit = 1;        /* klikket er viftens eller sigtets */
-        } else if (target >= 0 && can && !pending && !(tribe && aim_lock) && view_take(skill)) {
-            core_give((u8)target, skill);
-            pending = 1;            /* een evne pr. trin */
-            sfx = 1;
-            GAVE(skill);
-        } else pointer_hit = 1;     /* gynger, kanoner og kontakter */
+        if (button >= 0) {
+            if (button == HIT_NUKE) {
+                /* som i originalen skal der to tryk til */
+                if (armed) { sfx = 3; end_level(); return 0; }
+                armed = 100;
+            }
+            view_press((u8)button);
+        } else if (fan_mode) pointer_hit = 1;   /* viften blaeser */
+        else {
+            panel_mode = MODE_NORMAL;           /* et klik paa banen slaar pause og fart fra */
+            if (tribe && aiming != 0xff) pointer_hit = 1;       /* klikket er sigtets */
+            else {
+                u8 got = view_click();
+                if (got == PICK_GIVEN) {
+                    sfx = 1;
+                    GAVE(view_skill(panel_slot));
+                } else pointer_hit = got == PICK_NONE ? 1 : 5;  /* gynger, kanoner og kontakter */
+            }
+        }
     }
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     pointer_held = (u8)((held & IN_FIRE || mouse_held) && cury < 160);
-    armed = (u8)(armed > frames ? armed - frames : 0);
-    view_cursor(curx, cury, (u8)(target >= 0));
+    armed = (u8)(panel_mode == MODE_NUKE && armed > frames ? armed - frames : 0);
+    view_cursor(curx, cury, over);
     return redraw;
 }
 
-static void play(u16 held, u16 pressed, u8 frames)
+/* Et af pc'ens trin: eet banetrin, i hurtig fart tre (uret og lugen foelger med). */
+static void turn(void)
 {
-    u8 redraw, steps = 0, per;
-    redraw = control(held, pressed, frames);
-    if (state != S_PLAY) return;
-    per = fast ? 1 : per_pass;
-    if (!paused) acc = (u8)(acc + frames);
-    /* bliver tegningen for langsom, saenkes tempoet i stedet for at hakke */
-    while (acc >= per && steps < 2 && !(u8)core_status()[2]) {
+    u8 n = fast ? 3 : 1, wait = core_state[4];
+    /* pc'en lukker kun ud foerst i de tre: hoejst een, og de to andre taeller ikke */
+    if (n == 3 && wait < 3) core_state[4] = 0;
+    for (;;) {
 #ifdef AUTOTEST
         plan_step();
 #endif
@@ -416,14 +432,29 @@ static void play(u16 held, u16 pressed, u8 frames)
         ++passes;
 #endif
         music_fill();
-        ++steps;
-        acc -= per;
-        pending = 0;
+        if (!--n || (u8)core_status()[2]) break;
+        if (n == 2 && wait < 3) core_state[4] += 2;
     }
-    if (acc > per) acc = per;
-    if (steps || redraw || view_dirty()) view_render();
+    if (tune_wait && !--tune_wait) music_start(level / 10);
+}
+
+static void play(u16 held, u16 pressed, u8 frames)
+{
+    u8 redraw, turns = 0;
+    redraw = control(held, pressed, frames);
+    if (state != S_PLAY) return;
+    if (!paused) acc = (u8)(acc + frames);
+    /* bliver tegningen for langsom, springes billeder over; er trinnene det ogsaa,
+       saenkes tempoet i stedet for at hakke */
+    while (acc >= per_pass && turns < 2 && !(u8)core_status()[2]) {
+        turn();
+        ++turns;
+        acc -= per_pass;
+    }
+    if (acc > per_pass) acc = per_pass;
+    if (turns || redraw || view_dirty()) view_render();
     music_fill();
-    view_panel(skill, armed ? SAY_NUKE : paused ? SAY_PAUSE : fan_mode ? SAY_FAN : SAY_NOTHING);
+    view_panel(armed);
     if ((u8)core_status()[2]) end_level();
 }
 
@@ -484,6 +515,9 @@ int main(void)
         mouse_live = 1;
         if (state != S_PLAY) {
             int n = menu_tick(held, pressed, frames);
+#ifdef SCRIPT
+            reu(STASH, &tune, 0x7e116ul, 1);        /* som i report() */
+#endif
             if (n >= 0) {
                 level = (u8)n;
                 state = S_PLAY;
@@ -503,12 +537,10 @@ int main(void)
             }
             showing = 1;
             view_first();
-            skill = view_skill(0);
             curx = 160;
             cury = 80;
             turbo(1);
             spr_on = 1;
-            music_start(level / 10);      /* banens stamme (start.c) */
             last = frame_count();
 #ifdef SCRIPT
             script_zero = last;

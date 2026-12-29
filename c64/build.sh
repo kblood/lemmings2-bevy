@@ -42,7 +42,7 @@ done
 MOS="$MOS" sh ovl.sh
 
 "$MOS/bin/mos-c64-clang" -Oz -mlto-zp=94 -Wall -Wno-char-subscripts $flags -Ibuild -Iasm -Wl,-T,build/ovl/ovl.ld -T link.ld -Wl,--no-check-sections -Wl,-Map="${out%.prg}.map" \
-    -o "$out" main.c irq.s view.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
+    -o "$out" main.c irq.s view.c pick.c build/asm/core.o build/asm/walk.o build/asm/terrain.o build/asm/tribe.o build/asm/flight.o build/asm/reu.o build/asm/bob.o $(cat build/ovl/objs) build/asm/front.o build/asm/menu.o build/asm/fx.o build/asm/start.o build/asm/start_intro.o build/asm/load.o build/asm/uci.o build/asm/unpack.o build/asm/kio.o build/asm/swap.o
 # overlayene skal passe til netop den prg: i spillet laegges de i banebillederne
 # (koer pack.py bagefter), proeveudgaverne faar kun bygningsnummeret
 if [ -z "$1" ]; then

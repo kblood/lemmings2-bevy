@@ -20,6 +20,7 @@
    spiller saa slutmelodien. Originalen starter her sin slutsekvens ($1721c),
    som hverken pc'en eller C64'en har. */
 extern uint8_t front_ending;
+extern uint8_t front_quiet;      /* resultatet og forhaandsvisninger derfra er stille */
 
 /* REU-kortet uden for banerne (de har 0-$7FFFF, musikken $80000; stammernes
    melodier $500000 og $B00000, se main.c) */

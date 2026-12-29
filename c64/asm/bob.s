@@ -161,6 +161,26 @@ done:
     plp
     rts
 
+/* Figurer med en permanent evne har haar og dragt byttet om (pc level_view.rs lemming):
+ * koderne 01 og 10 bytter plads i hele bob_frame. Oedelaegger A, X og Y. */
+.globl bob_dye
+bob_dye:
+    ldx #62
+1:  lda bob_frame,x
+    beq 2f
+    tay
+    and #$55
+    asl
+    sta tmp
+    tya
+    lsr
+    and #$55
+    ora tmp
+    sta bob_frame,x
+2:  dex
+    bpl 1b
+    rts
+
 /* tabellerne i RAM under I/O (link.ld), resten i programmet */
 .section ".bss.bobtab", "aw", @nobits
 .balign 256
