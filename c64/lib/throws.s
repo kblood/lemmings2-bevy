@@ -65,6 +65,23 @@ enter_throw:
 .globl throws
 throws:
     sta stone
+    /* snurretoppens retning skrives hver omgang, ogsaa naar den er kastet og
+     * posten er blevet en andens (saa skifter hans pil spids) */
+    tax
+    bne 2f
+    lda v26
+    .rept 5
+    asl
+    .endr
+    tax
+    lda #15
+    bit dir+1
+    bpl 1f
+    lda #1
+1:  sta shots+S_DIR,x
+    lda #0
+    sta shots+S_DIR+1,x
+2:
     lda #13
     sta t_at_frame
     lda #0x15
