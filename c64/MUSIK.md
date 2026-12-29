@@ -78,7 +78,17 @@ en anden.
     cd c64/musik && cargo run --release -- effekter [mappe]   # bud og mål; mappe: wav-filer at høre
     cargo run --release -- lyd                          # kun effekterne forfra i music.bin
 
-Målt i `test/lyd.sh` (54 effekter, reSID 8580): TAL_LYD
+Målt 29/12 i VICE (`test/lyd.sh`, reSID 8580, alle 54 effekter gennem spillets afspiller, mod originalens samples):
+
+- Tonen: medianen højst 0,6 halvtone forkert i de billeder, hvor originalen har en tydelig tone. Undtaget er `$2a`
+  (kontakten), der kun har fire sådanne billeder.
+- Styrkens forløb: korrelation 0,70-1,00.
+- Længden passer for 53. `$36` måles til 0,74 s mod 0,94 s: halen er under målingens grænse på 5 %.
+
+Paritet på 31 baner (400-3040 trin): samme lyde i samme trin som pc'en. Alle de numre, pc-reglerne gav i en søgning
+over alle baner, er dermed prøvet. `$20` og `$33` kom aldrig i søgningen og er ikke prøvet i spillet. I spillet selv
+(bane 20, PAL og NTSC) kom menuklik, "let's go", klap og udgang med de rette registre, melodien begyndte efter dem,
+og en effekt varede 0,45-0,47 s på NTSC mod 0,46 s på PAL.
 
 ## Udgangspunktet
 

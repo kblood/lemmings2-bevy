@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         "-chargen", f"{roms}/chargen-901225-01.bin", "-reu", "-reusize", "16384",
                         "-reuimage", one, "-autostartprgmode", "1", *(["-ntsc"] if ntsc else []),
                         "-limitcycles", str(3_000_000 + seconds * CLOCK), "-autostart", prg],
-                       stdout=log, stderr=log, env=dict(os.environ, GDK_BACKEND="x11"), timeout=600)
+                       stdout=log, stderr=log, env=dict(os.environ, GDK_BACKEND="x11"), timeout=3000)
     # "cyklusser-siden-sidst register vaerdi"; et billedes skrivninger kommer samlet
     clock, last, regs, pictures, touched = 0, 0, bytearray(25), [], False
     third, now = [], []                         # stemme 3: (tid, skrivningerne i billedet)
@@ -139,12 +139,14 @@ for n in range(1, 64):
     f = f[:next(i for i, r in enumerate(f) if not r[2])]
     if f:
         effects[n] = [[(14, r[0]), (15, r[1]), (17, r[2]), (19, r[3] & 0xF0), (20, r[3] | 0xF0), (18, r[2] & 0xF1)] for r in f]
+third = [t for t in third if t[1] != [(18, 0)]]     # music_start
 i = 0
 while i < len(third):
     if third[i][1] == [(18, 0), (19, 0), (20, 0)]:
         best = max(effects, key=lambda n: next((k for k, w in enumerate(effects[n]) if i + 1 + k >= len(third) or third[i + 1 + k][1] != w), len(effects[n])))
         length = next((k for k, w in enumerate(effects[best]) if i + 1 + k >= len(third) or third[i + 1 + k][1] != w), len(effects[best]))
         end = third[min(i + length, len(third) - 1)][0]
-        print(f"effekt {best:#04x} ved {third[i][0] / CLOCK:.2f} s: {length} af {len(effects[best])} billeder paa {(end - third[i][0]) / CLOCK:.2f} s")
+        if length:                              # 0: stemmen blev kun toemt
+            print(f"effekt {best:#04x} ved {third[i][0] / CLOCK:.2f} s: {length} af {len(effects[best])} billeder paa {(end - third[i][0]) / CLOCK:.2f} s")
         i += length
     i += 1
