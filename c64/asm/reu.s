@@ -1,43 +1,27 @@
-/* PLAN-C64 runde 69: REU-DMA-hjælper i asm. Spejler registersekvensen
- * i c64/rs/src/reu.rs transfer(): 0xDF02 (C64-adresse), 0xDF04/0xDF05/0xDF06
- * (REU-adresse 24-bit), 0xDF07/0xDF08 (laengde), 0xDF0A = 0, hegn, 0xDF01
- * (kommando: 0x90 STASH, 0x91 FETCH), hegn. Parametre goes via .bss-
- * symbolerne reu_cmd/reu_c64/reu_addr/reu_len, saa C kan kalde uden
- * ABI-bøvleri. IRQ skal holdes styret af kaldende: DMA-sekvensen er
- * atomic i practice kun hvis IRQ er slaaet fra under write-fasen. */
+/* REU-DMA. Parametrene reu_c64, reu_addr og reu_len ER REU'ens egne registre
+ * ($DF02-$DF08): den, der kalder, skriver lige i dem, og reu_transfer skriver kun
+ * kommandoen. Kommandobit 5 (autoload) saetter registrene tilbage, naar
+ * overfoerslen er slut, saa de beholder deres vaerdi fra kald til kald, som var
+ * de variable. Derfor gaelder:
+ *   - Skriv dem kun, mens I/O er koblet ind ($01 = $35-$37).
+ *   - En afbrydelse maa ikke bruge REU'en (irq.s goer det ikke).
+ *   - Laes ikke reu_addr+2 tilbage: de oeverste bits er sat paa smaa REU'er.
+ *   - $DF0A er 0 (begge adresser taeller op); den, der aendrer den, skriver 0 igen.
+ * reu_cmd (0x90 gem, 0x91 hent) er en almindelig byte. */
 
 .include "layout.inc"
+
+.globl reu_c64, reu_addr, reu_len
+.equ reu_c64,  0xDF02
+.equ reu_addr, 0xDF04
+.equ reu_len,  0xDF07
 
 .section .text, "ax", @progbits
 .globl reu_transfer
 reu_transfer:
-    php
-    sei
-    lda reu_c64
-    sta 0xDF02
-    lda reu_c64 + 1
-    sta 0xDF03
-    lda reu_addr
-    sta 0xDF04
-    lda reu_addr + 1
-    sta 0xDF05
-    lda reu_addr + 2
-    sta 0xDF06
-    lda reu_len
-    sta 0xDF07
-    lda reu_len + 1
-    sta 0xDF08
-    lda #0
-    sta 0xDF0A
-    nop
-    nop
     lda reu_cmd
+    ora #0x20
     sta 0xDF01
-    nop
-    nop
-    ; Vent til DMA'en er færdig (DF0B bit 7 = busy): uden denne vent
-    ; falder sammentræffende overførsler fra hinanden (runde 238).
-    plp
     rts
 
 /* Som reu_transfer, men C64-adressen er RAM under I/O ($D000-$DFFF): DMA'en
@@ -47,24 +31,9 @@ reu_transfer:
 reu_transfer_ram:
     php
     sei
-    lda reu_c64
-    sta 0xDF02
-    lda reu_c64 + 1
-    sta 0xDF03
-    lda reu_addr
-    sta 0xDF04
-    lda reu_addr + 1
-    sta 0xDF05
-    lda reu_addr + 2
-    sta 0xDF06
-    lda reu_len
-    sta 0xDF07
-    lda reu_len + 1
-    sta 0xDF08
-    lda #0
-    sta 0xDF0A
     lda reu_cmd
     and #0xEF
+    ora #0x20
     sta 0xDF01
     lda 0x01
     tax
@@ -76,20 +45,8 @@ reu_transfer_ram:
     plp
     rts
 
-.section .bss.bwait, "aw", @nobits
-busy_to:	.zero 1
-
 /* i .data: bruges, foer bss nulstilles (swap.S) */
 .section .data.reuparams, "aw", @progbits
 .globl reu_cmd
 reu_cmd:
     .space 1
-.globl reu_c64
-reu_c64:
-    .space 2
-.globl reu_addr
-reu_addr:
-    .space 3
-.globl reu_len
-reu_len:
-    .space 2

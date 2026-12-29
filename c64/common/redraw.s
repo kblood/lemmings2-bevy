@@ -26,10 +26,6 @@ redraw_dirty: .byte 0
 /* pc hollow: $ff = ikke sat i dette trin; den foerste skrivning gaelder
  * (objects.s loeber linkene bagfra) */
 hollow: .byte 0xff
-/* den forrige krog: hoppets adresse rettes (jmp (prev) gaar galt, hvis prev ligger paa
- * $xxff; overlayets data er ikke paa lige adresser) */
-call_prev: .byte 0x4c       /* jmp */
-prev: .word 0
 /* hovedet: levende dele, alle dele, billedets start */
 head: .space 6, 0
 last: .space 4, 0
@@ -48,6 +44,21 @@ col: .byte 0
 top: .byte 0
 daddr: .space 3, 0
 mbuf: .space 16, 0
+
+/* bliver i RAM, naar resten hentes (ovl.py): en bane uden dele er faerdig her */
+.section ".text.res", "ax", @progbits
+redraw_tick:
+    jsr call_prev
+    lda head+1
+    beq 1f
+    jmp redraw_go
+1:  sta redraw_dirty
+    lda #0xff
+    sta hollow
+    rts
+call_prev:
+    .byte 0x4c           /* jmp; en (vektor) paa $xxff laeser forkert */
+prev: .word 0
 
 .section ".text", "ax", @progbits
 redraw_init:
@@ -119,8 +130,7 @@ obj_dma:
     sta reu_cmd
     jmp reu_transfer
 
-redraw_tick:
-    jsr call_prev
+redraw_go:
     lda #0
     sta moved
     ldx #3
@@ -479,5 +489,7 @@ draw:
     cpx #16
     bne 9b
     lda #0xff
-    sta so_cache_at+1    /* solid_at's ord kan vaere aendret */
+    sta so_cache_at      /* solid_at's ord kan vaere aendret (ulige: passer aldrig) */
+    lda #0
+    sta dig_past         /* og gamle stempler gaelder ikke laengere (terrain.s) */
     rts

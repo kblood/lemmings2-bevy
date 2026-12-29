@@ -19,7 +19,7 @@ trin for trin, og samme faste jord.
 - Effekterne tegnes (se "Effekter"), men ikke alle er set på skærmen, og
   intet er prøvet på rigtig maskine.
 - Evnenavne afkortes til 10 tegn ("FLAME THRO").
-- Ved 1 MHz sakker tunge baner bagud (se "Kodestykker").
+- Ved 1 MHz sakker de tungeste baner stadig bagud (se "Hastighed").
 - Uden Command Interface (VICE) har menuen kun Classic-banerne og den valgte.
 - Ikke prøvet på rigtig maskine efter dette.
 
@@ -100,8 +100,9 @@ kun til aflæsning, hvor intet andet er nævnt.
 
 Kendt fra prøven:
 
-- Efter laser, flammekaster, twister o.l. kan en omgang i hovedløkken tage 4-5 s
-  ved 1 MHz. Tryk kommer frem, men sent; to tryk på samme tast i én omgang tælles
+- Efter laser, flammekaster, twister o.l. kunne en omgang i hovedløkken tage 4-5 s
+  ved 1 MHz (før stemplerne og REU-kaldene blev hurtigere, se "Hastighed"; ikke
+  målt i spillet igen). Tryk kommer frem, men sent; to tryk på samme tast i én omgang tælles
   som ét, og et museklik rammer der, hvor markøren og figuren er, når det læses.
 - "g" ligner "s" eller "o" i forhåndsvisningen og på resultatsiden ("Disser",
   "Lemminos"); ikke sammenlignet med pc.
@@ -249,6 +250,8 @@ Ordene er 16 bit; `hot_x`/`hot_y` er fortegnsbytes.
 | `surface`, `slide` (`common/ice.s`) | vandoverfladen; glid på is |
 | `queue_stamp` (A = maske, Y = billede) | grav med en af pc'ens masker i `t_x/t_y` |
 | `steel_table` (A/X = tabel, Y = antal) | pc `steel()`: A = 1 ved stål |
+| `stamp_frame` | tegn et billede i jorden (skuddenes pæle, planter) |
+| `xrec_need` | hent figurens `xrec`, hvis det ikke er sket (se "Hastighed") |
 | `steel_up` (A = k) | stål i (`t_x`, py − k)? |
 | `prog_fetch` (A/X = adresse, Y = antal) | programmets tabeller `$4000`–`$CFFF` til `prog_buf` (høj byte først) |
 | `kmouse_*`, `fan` | musen og viften (nedenfor) |
@@ -303,6 +306,12 @@ panelet; tildelingerne i resten af filen, eller banens evner på skift, løber
 videre). Kernen har den i `core_state[CORE_NUKE]` (`core.h`, `nuke_one` i `core.s`):
 0, eller 1 + næste lemming, der skal have lunte. Spillet sætter den til 1 mellem to
 trin; så lukkes ingen flere ud, og banen slutter, når ingen er tilbage.
+**Hurtigt uden VICE:** `test/profil.py` tager samme argumenter, kører prøven i
+`test/emu.c` (en lille 6510 med REU; 13 baner a 2500 trin på under et minut) og
+skriver også cyklusser pr. trin. `PROFIL=25` viser de dyreste rutiner, `TRIN=300:310`
+eller `TRIN=max` kun de trin. Tallene er ca. 5 % lavere end VICE's, og emulatoren
+kender kun det, prøven bruger: slut af med `paritet.py`. `JOBS=4` begrænser, hvor
+mange der køres ad gangen.
 
 Meld de evner, du har flyttet, i `SKILLS`. Melder det første trin, der afviger,
 felterne for de lemminger, det gælder, de seneste tildelinger og hvad C64'en
@@ -456,11 +465,10 @@ Regler:
 
 Alle evner er flyttet, og på 31 af de 110 baner kan banens kode ikke være i
 RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
-`ovl.py` lader dér hele filer deles om et vindue i overlayet:
+`ovl.py` lader dér stykker af koden deles om et vindue i overlayet:
 
-- Kun når banen ikke kan være der. Rækkefølgen står i `PAGE_FIRST` (kode, der
-  sjældent kører) og `PAGE_LAST` (tages nødigst); højst 8 stykker på `$28000` +
-  stykke · `$1000` i banens billede.
+- Kun når banen ikke kan være der. Højst 8 stykker på `$28000` + stykke · `$1000`
+  i banens billede.
 - Kald udefra går gennem en tre-linjers trampolin (`jsr seg_call`, stykke,
   adresse); `lib/seg.s` henter stykket med REU-DMA og kalder. A, X, Y og flagene
   går uændret begge veje. Det forrige stykke hentes kun tilbage, hvis kaldet kom,
@@ -469,40 +477,82 @@ RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
   andre filer læser, skal stå i `.data.navn`, ellers hentes de friske hver gang,
   eller de ligger der ikke. Kun absolutte adresser (ADDR16/LO/HI) omdirigeres;
   relative hop må ikke pege ind i en anden fil.
+- Et stykke er normalt en hel fil, men sektioner med navnet `.text.g.<gruppe>.*`
+  samles på tværs af filer (`skud`: skuddene, `sigt`: sigtning og reb), så kode, der
+  kalder hinanden tæt, hentes på én gang. `.text.res*` bliver altid i RAM: brug den
+  til de få linjer, der hvert trin ser, om der er noget at lave.
+- `ovl.py` vælger den kombination, der ventes at koste mindst DMA pr. trin;
+  `LOADS` er skønnet over, hvor tit hvert stykke hentes. Bliver en evne langsom,
+  så se på `seg_load` i profilen og ret tallet.
+- Brug ikke `.balign` i overlaykode: pakningen regner ikke med hullet. En vektor i
+  overlayet må derfor ikke læses med `jmp (vektor)`; ret operanden (`.byte 0x4c`).
+- Et kald til et andet stykke bruger REU'ens registre: sæt dem alle, efter kaldet
+  og ikke før.
 - `build/ovl/map` viser for hver bane, hvad der deles. `OVL_PAGE_ALL=1` tvinger
   så mange filer i vinduet, som der kan være (prisprøve).
 
-Målt i VICE (1 MHz, 800 trin med mus, snit af cyklusser pr. trin): bane 13 (et
-stykke, sjældent i brug) 60600, bane 101 98100, bane 12 (3 stykker) 103900, bane
-46 (3) 100000, bane 96 (5) 113300. Tvinges mest muligt i vinduet, bliver det
-62000–185000, mest på bane 37 (80200 → 184900). Ét trin ved 12,5 Hz er ca.
-78800 cyklusser, så 1 MHz sakker bagud på de tunge baner, også uden deling.
-
 ## Hastighed: hvor tiden går (29/12)
 
-Cyklustal fra `CYKLUS=1 paritet.py` er nu uden prøvens hash, som spillet ikke
-regner (ca. 11 % på en bane med 60 lemminger). Ældre tal i dette dokument er med
-hash og kan derfor ikke sammenlignes. Tallene er kun regelmotoren
-(`core_pass`), ikke tegningen.
+Kun regelmotoren (`core_pass`), ikke tegningen, og uden prøvens hash. Ét trin ved
+12,5 Hz er ca. 78.800 cyklusser. Samme kommando før og efter,
+`CYKLUS=1 python3 c64/test/paritet.py <baner> --passes 2500 --mus`, VICE, 1 MHz:
 
-Jordstemplerne (`terrain.s`) skrev før ét punkt ad gangen (10-12
-REU-overførsler pr. punkt) og skriver nu et 16-punkts ord ad gangen. VICE 1 MHz,
-`--mus`, snit (største) cyklusser pr. trin:
+| Bane | snit før | snit efter | største før | største efter |
+|---|---|---|---|---|
+| 1 (classic 1) | 31.000 | 23.000 | 249.000 | 109.000 |
+| 12 (beach 2) | 314.000 | 83.000 | 1.755.000 | 256.000 |
+| 13 (beach 3) | 139.000 | 48.000 | 1.172.000 | 280.000 |
+| 37 (circus 7) | 81.000 | 32.000 | 602.000 | 184.000 |
+| 46 (egyptian 6) | 198.000 | 83.000 | 1.127.000 | 230.000 |
+| 96 (shadow 6) | 204.000 | 88.000 | 1.087.000 | 222.000 |
+| 101 (space 1) | 147.000 | 73.000 | 701.000 | 314.000 |
+| 34 (circus 4) | 346.000 | 55.000 | 759.000 | 126.000 |
+| 62 (medieval 2) | 307.000 | 75.000 | 700.000 | 253.000 |
+| 71 (outdoor 1) | 441.000\* | 116.000 | 877.000\* | 281.000 |
+| 82 (polar 2) | 206.000 | 82.000 | 995.000 | 224.000 |
+| 99 (shadow 9) | 601.000\* | 122.000 | 1.800.000\* | 365.000 |
+| 112 (sports 2) | 303.000 | 44.000 | 1.365.000 | 184.000 |
 
-| Bane | trin | før | efter | største før | efter |
-|---|---|---|---|---|---|
-| 12 (beach 2) | 2500 | 665.000 | 314.000 | 3,17 mio. | 1,76 mio. |
-| 101 (space 1) | 2500 | 151.000 | 147.000 | 1,83 mio. | 0,70 mio. |
-| 46 (egyptian 6) | 2500 | 203.000 | 198.000 | 1,12 mio. | 1,13 mio. |
-| 96 (shadow 6) | 2500 | 207.000 | 204.000 | 1,09 mio. | 1,09 mio. |
+\* fra emulatoren (`test/profil.py`, ca. 5 % lavt): VICE nåede ikke igennem før.
+Snittet er nu under eller tæt på ét trin ved 12,5 Hz på 11 af de 13 baner; bane 71 og
+99 er det ikke, og de største trin varer stadig 2-5 trin.
 
-Ét trin ved 12,5 Hz er ca. 78.800 cyklusser. Med 50-60 lemminger når tunge
-baner det ikke: alene det faste pr. lemming (hent og gem post og xrec, celle,
-jordprøve) er ca. 1.300 cyklusser. Profilen (VICE 3.9 `profile flat`) viser
-ellers: hældte dråber (`lib/pour.s`, 30-45 % på bane 37 og 101), attractorens
-hørertest (ca. 20 % på bane 46 og 96) og bytning af kodestykker.
-`common/anim.s` fylder i overlayet, så bane 13 nu bytter mere (74.000 → 90.000
-i snit over 800 trin).
+Hvad der gjorde det:
+
+- **REU'ens registre er parametrene.** `reu_c64`, `reu_addr` og `reu_len` er
+  `$DF02`-`$DF08`; autoload-bitten bevarer dem. Før blev
+  hvert felt skrevet to gange (variabel og register) bag et `php`/`sei`.
+- **Stemplerne** tager en cellelinje ad gangen (flag, billede og jord hentes og
+  gemmes samlet), og et sletstempel, der er magen til et af de seneste, springes over
+  (laser, flamme og twister lægger det samme hul mange gange).
+- **Posterne:** væk-figurer springes over, før noget hentes; `xrec` hentes kun, når
+  den bruges, og gemmes ikke, hvis den kun er læst; en figur i samme tomme celle som
+  sidst skal ikke slås op igen.
+- **Dråber** hentes og gemmes otte ad gangen. **Attraktorerne** står på en liste, der
+  kun samles, når der er kommet en ny. **Vindens** rod, gange og division regnes i
+  nulsiden. `load_anim` ganger i stedet for at tælle op.
+- **Kodestykker** hentes sjældnere (grupper, `.text.res`, `LOADS`).
+
+Det, der er tilbage (profil i `test/profil.py`): jordprøver (`solid_at`) 12-18 %,
+hent og gem af poster 17-20 %, attraktorens test ca. 13 % på bane 46 og 96. De
+største trin er mange figurer i luften på én gang (bane 101), en bombe, der kaster
+dem alle (13), og flere twistere i vind (71, 99; ca. 7.000 cyklusser pr. nyt stempel).
+
+Regler, der følger med:
+
+- Skriv REU'ens registre kun, mens I/O er koblet ind (`$01` = `$35`-`$37`), og læs
+  ikke `reu_addr+2` tilbage. En afbrydelse må aldrig bruge REU'en. Den, der ændrer
+  `$DF0A`, sætter den til 0 igen.
+- Kode, der kører i en **gåendes** trin (tilstand 0) og rører `xrec` uden om
+  `enter_state`, `enter_walk` og `load_anim`, kalder `xrec_need` først. Krogene
+  for is, objekter og eksplosion kaldes med `xrec` hentet. Et trin, der kun læser
+  `xrec`, kan sætte `xrec_in` til 2 til sidst, så gemmes den ikke.
+  `test/profil.py` stopper med fejl, hvis et trin bryder reglen.
+- Kode, der skriver i jordplanet uden om `terrain.s`, sætter `dig_past` til 0.
+- Der er plads til 60 lemminger (`MAX_LEMS`), som er en stamme.
+- Kun det faste plan (plan 4) holdes ved lige i `$00000`-`$266FF`; farveplanerne
+  0-3 ændres ikke længere, og intet på C64'en læser dem.
+- `__rc6`-`__rc11` er frie i kode, der kun kaldes fra `core_pass`.
 
 Tegningen er ikke gjort billigere. Effekterne koster mest DMA af selve `fx.c`
 ud og hjem (vokser med dens størrelse). Objekterne tegnes hvert billede oven på

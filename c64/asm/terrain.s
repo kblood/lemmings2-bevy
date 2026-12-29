@@ -1,4 +1,4 @@
-/* PLAN-C64 runde 66/71: M1 step 2a: terrænsondering i asm.
+/* Jorden: sondering, staal og stempler.
  * spejler l2-sim/src/terrain.rs ptr()/word()/bit() for solid-planet:
  *   row(y)  = y*cols*2  naar 0 <= y < 672, ellers 0   (rowtab, tribe.s)
  *   at      = (x>>4)*2 + row          (byte-offset i planet)
@@ -16,10 +16,10 @@
 .section ".text.kern", "ax", @progbits
 
 .globl solid_at
-solid_at:
+solid_at:               /* bevarer Y */
     /* ---- row(y) ---- */
-    lda t_y + 1
-    cmp #2
+    ldx t_y + 1
+    cpx #2
     bcc valid_row
     bne so_norow
     lda t_y
@@ -37,46 +37,45 @@ row_page:
     adc row_stride
     dex
     bne row_page
-row_done:
-    sta t_at + 1
-    jmp so_at
+    beq row_done
 so_norow:
     lda #0
     sta t_at
+row_done:
     sta t_at + 1
-so_at:
     /* ---- at += (x>>4)*2 ---- */
-    lda t_x
-    sta t_rlo
-    lda t_x + 1
-    sta t_rhi
-    ldx #4
-so_shr:
-    lsr t_rhi
-    ror t_rlo
-    dex
-    bne so_shr
-    /* *2 */
-    asl t_rlo
-    rol t_rhi
+    ldx t_x + 1
+    cpx #8
+    bcc so_near
+    txa                 /* langt ude (ogsaa negative tal) */
+    lsr
+    lsr
+    lsr
     clc
-    lda t_at
-    adc t_rlo
-    sta t_at
-    lda t_at + 1
-    adc t_rhi
+    adc t_at + 1
     sta t_at + 1
-    /* ---- ord-cache ---- */
-    lda t_at
+    txa
+    and #7
+    tax
+so_near:
+    lda t_x
+    lsr
+    lsr
+    lsr
+    and #0x1e
+    ora shl5, x
+    clc
+    adc t_at
+    sta t_at
+    bcc 1f
+    inc t_at + 1
+1:  /* ---- ord-cache ---- */
     cmp so_cache_at
     bne so_fetch
     lda t_at + 1
     cmp so_cache_at + 1
-    bne so_fetch
-    jmp so_hit
+    beq so_hit
 so_fetch:
-    lda #0x91
-    sta reu_cmd
     lda #<so_word
     sta reu_c64
     lda #>so_word
@@ -86,10 +85,11 @@ so_fetch:
     lda #0
     sta reu_len + 1
     lda t_at
-    clc
-    adc #<SOLID_PLANE_OFF
-    sta reu_addr
+    sta so_cache_at
+    sta reu_addr        /* planets lave byte er 0 */
     lda t_at + 1
+    sta so_cache_at + 1
+    clc
     adc #>SOLID_PLANE_OFF
     sta reu_addr + 1
     lda #1
@@ -99,44 +99,31 @@ so_fetch:
 positive_offset:
     adc #0
     sta reu_addr + 2
-    jsr reu_transfer
-    lda t_at
-    sta so_cache_at
-    lda t_at + 1
-    sta so_cache_at + 1
+    lda #0xb1
+    sta 0xDF01
 so_hit:
     /* ---- maske = 0x8000 >> (x&15) ---- */
     lda t_x
-    and #0x0f
-    asl
+    and #7
     tax
-    lda masktab, x
-    sta t_mask
-    lda masktab + 1, x
-    sta t_mask + 1
-    /* ---- word & mask ---- */
-    lda so_word
-    and t_mask
-    sta t_rlo
+    lda t_x
+    and #8
+    bne 1f
     lda so_word + 1
-    and t_mask + 1
-    ora t_rlo
-    beq so_zero
+    and bit8, x
+    beq 2f
     lda #1
-    sta so_res
-    rts
-so_zero:
-    lda #0
-    sta so_res
+2:  rts
+1:  lda so_word
+    and bit8, x
+    beq 2b
+    lda #1
     rts
 
-.section ".data", "a", @progbits
-/* masktab: 0x8000 >> n for n i 0..15 (LE) */
-masktab:
-    .byte 0x00, 0x80, 0x00, 0x40, 0x00, 0x20, 0x00, 0x10
-    .byte 0x00, 0x08, 0x00, 0x04, 0x00, 0x02, 0x00, 0x01
-    .byte 0x80, 0x00, 0x40, 0x00, 0x20, 0x00, 0x10, 0x00
-    .byte 0x08, 0x00, 0x04, 0x00, 0x02, 0x00, 0x01, 0x00
+/* 0x80 >> n; n << 5 */
+bit8: .byte 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01
+.globl shl5, bit8
+shl5: .byte 0x00, 0x20, 0x40, 0x60, 0x80, 0xa0, 0xc0, 0xe0
 
 .section ".bss", "aw", @nobits
 .globl t_x
@@ -150,42 +137,55 @@ so_res:
     .space 1
 t_at:
     .space 2
-t_rlo:
-    .space 1
-t_rhi:
-    .space 1
-t_mask:
-    .space 2
 so_word:
     .space 2
 .globl so_cache_at
 so_cache_at:
     .space 2
-/* Mask 8: hot_x=-8, dx=4, three rows of 0xff80. Apply after
- * all steps so every lemming sees the same surface this tick. */
-dig_count: .space 1
+/* Stemplerne, i den raekkefoelge de skal skrives: mask 8 er en firkant paa 9 x 3
+ * punkter (dig_kind 0), en byggesten 6 x 1 (1), Classics masker 2-14 og
+ * stammernes $80 + billede. Koeen er en ring: de feltet dig_past seneste, der alle
+ * slettede, og efter hvilke intet er tegnet, huskes. Et stempel, der er magen til et
+ * af dem, kan ikke aendre noget og springes over (straalen og flammen sletter
+ * det samme 15 trin i traek). */
+.equ RING, 128
+.equ PAST_MAX, 40
+dig_count: .space 1     /* i koe */
+dig_head: .space 1      /* den naeste plads */
 dig_index: .space 1
-dig_kind: .space MAX_LEMS
-paint: .space 1
-dig_x: .space MAX_LEMS
-dig_page: .space MAX_LEMS
-dig_y: .space MAX_LEMS
-dig_ypage: .space MAX_LEMS
-rows_left: .space 1
-plane: .space 1
+.globl dig_past
+dig_past: .space 1
+dig_far: .space 1       /* saa langt tilbage laa den magen til sidst */
+dig_kind: .space RING
+dig_x: .space RING
+dig_page: .space RING
+dig_y: .space RING
+dig_ypage: .space RING
+paint: .space 1         /* 0: slet, ellers tegn */
 .section ".text.kern", "ax", @progbits
+/* A = arten: X = pladsen, som er taget. */
+new_dig:
+    ldx dig_head
+    sta dig_kind,x
+    inc dig_count
+    inc dig_head
+    bpl 1f
+    lda #0
+    sta dig_head
+1:  rts
 .globl queue_dig
 queue_dig:
-    ldx dig_count
     lda #0
-    sta dig_kind,x
+    jsr new_dig
     sec
     lda current
     sbc #4
     sta dig_x,x
+    sta t_x
     lda current+1
     sbc #0
     sta dig_page,x
+    sta t_x+1
     sec
     lda current+2
     sbc #2
@@ -193,17 +193,11 @@ queue_dig:
     lda current+3
     sbc #0
     sta dig_ypage,x
-    inc dig_count
     /* Steel probes at -4, 0, +4 span at most two 16-pixel cells.
      * The two endpoints therefore cover the centre as well. */
-    lda dig_x,x
-    sta t_x
-    lda dig_page,x
-    sta t_x+1
     jsr steel_at
-    beq 1f
-    rts
-1:  clc
+    bne steel_done
+    clc
     lda t_x
     adc #8
     sta t_x
@@ -216,10 +210,10 @@ steel_at:
 /* A = k: proev feltet ved (t_x, py - k); t_y saettes til py - k. */
 .globl steel_up
 steel_up:
-    sta t_rlo
+    sta t_y
     sec
     lda current+2
-    sbc t_rlo
+    sbc t_y
     sta t_y
     lda current+3
     sbc #0
@@ -234,440 +228,58 @@ steel_row:
     lda #0
     tax
 row_in:
-    stx t_rhi
-    lsr t_rhi
-    ror
-    lsr t_rhi
-    ror
-    lsr t_rhi
-    ror
+    lsr
+    lsr
+    lsr
+    ora shl5,x
     tax
-    lda t_x+1
-    asl
-    asl
-    asl
-    asl
-    sta t_rlo
-    lda t_x
-    lsr
-    lsr
-    lsr
-    lsr
-    ora t_rlo
-    clc
-    adc rowlo,x
-    sta reu_addr
-    lda rowhi,x
-    adc #>REU_TILES
-    sta reu_addr+1
-    lda #2
-    sta reu_addr+2
     lda #<so_res
     sta reu_c64
     lda #>so_res
     sta reu_c64+1
     lda #1
-    sta reu_len
-    lda #0
-    sta reu_len+1
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
+    ldy #0
+    jsr steel_get
     lda so_res
 steel_done:
     rts
-.globl flush_digs
-flush_digs:
-    lda dig_count
-    bne stamp
-    rts
-stamp:
-    /* Samme rækkefølge som flush_stamps i Rust. På bane 2 graver
-     * figur 11 i et trin, som figur 10 bygger i samme pass. */
-    ldx #0
-    stx dig_index
-stamp_next:
-    lda dig_y,x
-    sta t_y
-    lda dig_ypage,x
-    sta t_y+1
-    lda dig_kind,x
-    sta paint
-    cmp #2
-    bcc rectangle
-    jmp mask_stamp
-rectangle:
-    cmp #0
-    beq dig_height
-    lda #1
-    bne height
-dig_height:
-    lda #3
-height:
-    sta rows_left
-dig_row:
-    ldx dig_index
-    lda dig_x,x
-    sta t_x
-    lda dig_page,x
-    sta t_x+1
-    lda #0x80           /* 9 punkter */
-    ldx #0xff
-    ldy paint
-    beq width
-    lda #0x00           /* 6 punkter */
-    ldx #0xfc
-width:
-    jsr erase_bits
-    jsr next_row
-    dec rows_left
-    bne dig_row
-stamp_done:
-    inc dig_index
-    ldx dig_index
-    cpx dig_count
-    bne stamp_next
+/* X = raekken, A = antal, Y = 0 ($ff: t_x er negativ): flagene fra feltet ved
+ * t_x til (reu_c64). Bevarer X. */
+steel_get:
+    sta reu_len
     lda #0
-    sta dig_count
-    rts
-next_row:
-    inc t_y
-    bne 1f
-    inc t_y+1
-1:  rts
-/* A/X = lav/hoej byte af en raekke paa 16 punkter fra (t_x, t_y), bit 15
- * laengst til venstre. Punkterne fordeles paa de to ord, de ligger i, og
- * hvert ord skrives i een omgang. t_x bevares. */
-erase_bits:
-    stx row_mask
-    sta row_mask+1
-    /* udenfor banen (ogsaa negative tal): map_h = rows*8, map_w = cols*16 */
-    lda t_y
-    cmp map_h
-    lda t_y+1
-    sbc map_h+1
-    bcs clipped
-    lda #0
-    sta row_mask+2
-    sta row_mask+3
-    lda t_x
-    pha
-    and #15
-    beq 2f
-    tax
-1:  lsr row_mask
-    ror row_mask+1
-    ror row_mask+2
-    ror row_mask+3
-    dex
-    bne 1b
-2:  lda t_x+1
-    pha
-    lda t_x
-    and #0xf0
-    sta t_x
-    lda row_mask+1
-    ldx row_mask
-    jsr erase_word
-    clc
-    lda t_x
-    adc #16
-    sta t_x
-    bcc 3f
-    inc t_x+1
-3:  lda row_mask+3
-    ldx row_mask+2
-    jsr erase_word
-    pla
-    sta t_x+1
-    pla
-    sta t_x
-clipped:
-    rts
-
-/* A/X = lav/hoej maske for ordet ved t_x (delelig med 16). */
-erase_word:
-    sta word_mask
-    stx word_mask+1
-    ora word_mask+1
-    beq clipped
-    lda t_x
-    cmp map_w
+    sta reu_len+1
     lda t_x+1
-    sbc map_w+1
-    bcs clipped
-    /* Rust gendanner stål efter sletning. Bevar det direkte her;
-     * et ord ligger i een celle. */
-    lda paint
-    bne writable
-    lda t_y
-    ldx t_y+1
-    jsr steel_row
-    bne clipped
-writable:
-    lda word_mask+1
-    jsr gfx_byte8
-    lda t_x
-    ora #8
-    sta t_x
-    lda word_mask
-    jsr gfx_byte8
-    lda t_x
-    and #0xf0
-    sta t_x
-    tax
-    ldy #16
-    lda #0
-1:  sta flat_y,x
-    inx
-    dey
-    bne 1b
-    jsr solid_at        /* t_at */
-    lda word_mask
-    sta t_mask
-    lda word_mask+1
-    sta t_mask+1
-    lda #0xff
-    sta so_cache_at
-    sta so_cache_at+1
-    lda #5
-    sta plane
-    lda #<so_word
-    sta reu_c64
-    lda #>so_word
-    sta reu_c64+1
-    lda #2
-    sta reu_len
-    lda #0
-    sta reu_len+1
-    sta reu_addr+2
-    lda t_at
-    sta reu_addr
-    lda t_at+1
-    sta reu_addr+1
-erase_plane:
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
-    ldx #1
-erase_byte:
-    lda t_mask,x
-    eor #0xff
-    and so_word,x
-    ldy paint
-    beq write_byte
-    ldy plane           /* 5..1 = plan 0..4 */
-    cpy #2
-    beq write_byte      /* plan 3 ryddes altid */
-    ldy paint
-    cpy #2              /* 1: farve 7 (plan 0,1,2,4), 2: farve 4 (plan 2,4) */
-    bne set_bit
-    ldy plane
-    cpy #3
-    beq set_bit
-    cpy #1
-    bne write_byte
-set_bit:
-    ora t_mask,x
-write_byte:
-    sta so_word,x
-    dex
-    bpl erase_byte
-    dec reu_cmd
-    jsr reu_transfer
-    clc
-    lda reu_addr+1
-    adc #>PLANE_SIZE
-    sta reu_addr+1
-    bcc next_plane
-    inc reu_addr+2
-next_plane:
-    dec plane
-    bne erase_plane
-    rts
-
-/* Samme pixel i skaermbilledet (view.c viser det): et multicolour-punkt
- * er to pixels bredt. Gravet bliver baggrund (00), bygget bliver %11 med
- * brofarven i farve-RAM. Kaldes kun for t_y < 192. */
-gfx_none:
-    rts
-gfx_byte8:              /* A = 8 punkter fra t_x (delelig med 8) */
-    tax
-    beq gfx_none
-    /* et multicolour-punkt er to punkter: bred hvert bit ud til parret */
-    sta gfx_bits
-    and #0xaa
-    lsr
-    ora gfx_bits
-    sta gfx_bits
-    txa
-    and #0x55
     asl
-    ora gfx_bits
-    sta gfx_bits
-    lda #1
-    sta gfx_dirty
-    /* cellelinjen (t_y >> 3, hoejst 83) */
-    lda t_y+1
-    sta gfx_off
-    lda t_y
-    lsr gfx_off
-    ror
-    lsr gfx_off
-    ror
-    lsr gfx_off
-    ror
-    tax
+    asl
+    asl
+    asl
+    sta so_res
     lda t_x
-    and #0xf8
+    lsr
+    lsr
+    lsr
+    lsr
+    ora so_res
     clc
-    adc cellrow_lo,x
-    sta gfx_off
-    lda cellrow_hi,x
-    adc t_x+1
-    sta gfx_off+1
-    lda t_y
-    and #7
-    ora gfx_off
-    sta gfx_off
-    /* REU_GFX_BITMAP + gfx_off */
+    adc rowlo,x
     sta reu_addr
-    lda gfx_off+1
+    tya
+    adc rowhi,x
     clc
-    adc #>REU_GFX_BITMAP
+    adc #>REU_TILES
     sta reu_addr+1
-    lda #(REU_GFX_BITMAP >> 16)
-    adc #0
+    lda #(REU_TILES >> 16)
     sta reu_addr+2
-    lda #<gfx_byte
-    sta reu_c64
-    lda #>gfx_byte
-    sta reu_c64+1
-    lda #1
-    sta reu_len
-    lda #0
-    sta reu_len+1
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
-    lda gfx_bits
-    ldy paint
-    bne gfx_set
-    eor #0xff
-    and gfx_byte
-    jmp gfx_store
-gfx_set:
-    ora gfx_byte
-gfx_store:
-    sta gfx_byte
-    dec reu_cmd
-    jsr reu_transfer
-    lda paint
-    beq gfx_emptied
-    /* cellens nummer er gfx_off / 8 */
-    ldx #3
-gfx_shift:
-    lsr gfx_off+1
-    ror gfx_off
-    dex
-    bne gfx_shift
-    lda gfx_off
-    sta reu_addr
-    lda gfx_off+1
-    clc
-    adc #>REU_GFX_COLOUR
-    sta reu_addr+1
-    lda #(REU_GFX_COLOUR >> 16)
-    adc #0
-    sta reu_addr+2
-    lda #<gfx_brick
-    sta reu_c64
-    lda #>gfx_brick
-    sta reu_c64+1
-    lda #0x90
-    sta reu_cmd
-    jsr reu_transfer
-gfx_done:
+    lda #0xb1
+    sta 0xDF01
     rts
-/* Er hele cellen nu gravet vaek, faar den lemmingfarverne (bob.s tegner
- * med dem, hvor der ikke er andet). */
-gfx_emptied:
-    lda gfx_byte
-    bne gfx_done
-    lda gfx_off
-    and #0xf8
-    sta reu_addr
-    lda #<gfx_cell
-    sta reu_c64
-    lda #>gfx_cell
-    sta reu_c64+1
-    lda #8
-    sta reu_len
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
-    lda #0
-    ldx #7
-gfx_any:
-    ora gfx_cell,x
-    dex
-    bpl gfx_any
-    tax
-    bne gfx_done
-    ldx #3
-gfx_shift2:
-    lsr gfx_off+1
-    ror gfx_off
-    dex
-    bne gfx_shift2
-    lda gfx_off
-    sta reu_addr
-    lda gfx_off+1
-    clc
-    adc #>REU_GFX_SCREEN
-    sta reu_addr+1
-    lda #(REU_GFX_SCREEN >> 16)
-    adc #0
-    sta reu_addr+2
-    lda #<gfx_lem_screen
-    sta reu_c64
-    lda #>gfx_lem_screen
-    sta reu_c64+1
-    lda #1
-    sta reu_len
-    lda #0x90
-    sta reu_cmd
-    jsr reu_transfer
-    lda reu_addr+1
-    clc
-    adc #>(REU_GFX_COLOUR - REU_GFX_SCREEN)
-    sta reu_addr+1
-    lda #<gfx_lem_colour
-    sta reu_c64
-    lda #>gfx_lem_colour
-    sta reu_c64+1
-    jsr reu_transfer
-    rts
-.section ".bss", "aw", @nobits
-.globl gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
-gfx_brick: .space 1
-gfx_dirty: .space 1
-gfx_lem_screen: .space 1
-gfx_lem_colour: .space 1
-gfx_cell: .space 8
-gfx_off: .space 2
-gfx_byte: .space 1
-gfx_bits: .space 1
-row_mask: .space 4
-word_mask: .space 2
-.section ".text.kern", "ax", @progbits
 
 /* Trinnet fylder seks pixel med farve 7 og fast grund. */
 .globl queue_brick
 queue_brick:
-    ldx dig_count
     lda #1
-    sta dig_kind,x
+    jsr new_dig
     lda current+2
     sec
     sbc #1
@@ -688,14 +300,12 @@ brick_store:
     lda current+1
     sbc #0
     sta dig_page,x
-    inc dig_count
     rts
 
-/* Køen gemmer maskens nummer og føddernes position. */
+/* Koeen gemmer maskens nummer og foeddernes position. */
 .globl queue_mask
 queue_mask:
-    ldx dig_count
-    sta dig_kind,x
+    jsr new_dig
     lda current
     sta dig_x,x
     lda current+1
@@ -704,37 +314,23 @@ queue_mask:
     sta dig_y,x
     lda current+3
     sta dig_ypage,x
-    inc dig_count
     rts
-
-/* En haeldet draabe, der er faldet til ro (pc set_pixel): fast punkt i
- * farve 4 i (t_x, t_y). Udenfor banen sker intet. */
-.globl pour_pixel
-pour_pixel:
-    lda #2
-    sta paint
-    lda #0
-    ldx #0x80
-    jmp erase_bits
 
 /* Et stempel fra stammekoden (PC: queue(x, y, -maske, billede, ERASE)):
  * A = maske (1-12), Y = billede, t_x/t_y = punktet. */
 .globl queue_stamp
 queue_stamp:
     ldx dig_count
-    cpx #MAX_LEMS
+    cpx #RING-1
     bcc 1f
     lda #MISSING_QUEUE
     jmp missing
-1:  sta t_mask
-    sty t_mask+1
-    ldx t_mask
-    lda mask_first,x
+1:  tax
+    tya
     clc
-    adc t_mask+1
+    adc mask_first,x
     ora #0x80
-    ldx dig_count
-    sta dig_kind,x
+    jsr new_dig
     lda t_x
     sta dig_x,x
     lda t_x+1
@@ -743,20 +339,93 @@ queue_stamp:
     sta dig_y,x
     lda t_y+1
     sta dig_ypage,x
-    inc dig_count
     rts
 
-mask_stamp:
-    lda paint           /* N-flaget efter cmp #2 duer ikke for $80/$81 */
-    bpl classic_mask
+.globl flush_digs
+flush_digs:
+    lda dig_count
+    bne 1f
+    rts
+1:  sec
+    lda dig_head
+    sbc dig_count
+    and #RING-1
+    sta dig_index
+    clc                 /* saa mange i koe, at de har skrevet i det huskede? */
+    lda dig_count
+    adc dig_past
+    bpl stamp_next
+    lda #0
+    sta dig_past
+/* Samme raekkefoelge som flush_stamps i Rust. Paa bane 2 graver
+ * figur 11 i et trin, som figur 10 bygger i samme pass. */
+stamp_next:
+    ldx dig_index
+    lda dig_x,x
+    sta t_x
+    lda dig_page,x
+    sta t_x+1
+    lda dig_y,x
+    sta t_y
+    lda dig_ypage,x
+    sta t_y+1
+    ldy #1              /* et ord pr. raekke */
+    sty mask_buf+3
+    dey
+    sty paint
+    lda dig_kind,x
+    bpl 1f
     jmp wide_mask
-classic_mask:
-    lsr
-    lsr
-    clc
-    adc #0xd0
-    sta reu_addr+1
+1:  lsr
+    bne classic_mask    /* 2-14 */
+    bcs brick
+    lda #3              /* mask 8: 9 x 3 */
+    sta mask_buf+2
+    ldx #4
+2:  lda #0x80
+    sta mask_buf+4,x
+    lda #0xff
+    sta mask_buf+5,x
+    dex
+    dex
+    bpl 2b
+    bmi at_corner
+brick:
+    sty mask_buf+4
+    lda #0xfc
+    sta mask_buf+5
+    lda #1
+    sta mask_buf+2
+    sta paint
+at_corner:
+    jsr stamp
+again:
+    inc dig_past        /* huskes, hvis det slettede */
     lda paint
+    beq 1f
+    lda #0
+    sta dig_past
+1:  lda dig_past
+    cmp #PAST_MAX+1
+    bcc 2f
+    dec dig_past
+2:  inc dig_index
+    lda dig_index
+    and #RING-1
+    sta dig_index
+    dec dig_count
+    beq 3f
+    jmp stamp_next
+3:  rts
+
+/* Classic: 64 byte paa $7D000 + 64 * nummer: dx, dy, raekker, saa raekkerne. */
+classic_mask:
+    lda dig_kind,x
+    lsr
+    lsr
+    ora #0xd0
+    sta reu_addr+1
+    lda dig_kind,x
     ror
     ror
     ror
@@ -764,128 +433,633 @@ classic_mask:
     sta reu_addr
     lda #7
     sta reu_addr+2
-    lda #<mask_buf
-    sta reu_c64
-    lda #>mask_buf
-    sta reu_c64+1
-    lda #64
-    sta reu_len
-    lda #0
-    sta reu_len+1
-    sta paint
-    sta mask_index
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
-    jsr add_dy
-mask_row:
-    ldx dig_index
-    clc
-    lda dig_x,x
-    adc mask_buf
-    sta t_x
-    lda dig_page,x
-    ldy mask_buf
-    bpl positive_dx
-    adc #0xff
-    jmp set_page
-positive_dx:
-    adc #0
-set_page:
-    sta t_x+1
-    ldy mask_index
-    lda mask_buf+3,y
-    ldx mask_buf+4,y
-    jsr erase_bits
-    inc mask_index
-    inc mask_index
-    jsr next_row
-    dec mask_buf+2
-    bne mask_row
-    jmp stamp_done
-
-add_dy:
+    lda #<(mask_buf+1)
+    ldx #64
+    jsr mask_fetch
     ldx #0
-    lda mask_buf+1
-    bpl 1f
-    dex
-1:  clc
-    adc t_y
-    sta t_y
-    txa
-    adc t_y+1
-    sta t_y+1
-    rts
+2:  lda mask_buf+1,x
+    sta mask_buf,x
+    inx
+    cpx #3
+    bne 2b
+    lda #1
+    sta mask_buf+3
+    bne masked
 
 /* Stammernes masker: REU_MASKS + 128 * nummer, 16 eller 32 punkter brede.
  * [0] dx, [1] dy, [2] raekker, [3] ord pr. raekke (bit 7: tegn), derefter
  * raekkerne. */
 wide_mask:
+    jsr seen_before
+    bcs again
+    ldx dig_index
+    lda dig_kind,x
     and #0x7f
-    sta reu_addr+1
+    lsr
+    tax
     lda #0
-    lsr reu_addr+1
     ror
     sta reu_addr
-    lda reu_addr+1
+    txa
     clc
     adc #>REU_MASKS
     sta reu_addr+1
     lda #(REU_MASKS >> 16)
     sta reu_addr+2
     lda #<mask_buf
+    ldx #96
+    jsr mask_fetch
+masked:
+    jsr stamp_mask
+    jmp again
+
+mask_fetch:             /* A = lav adresse, X = antal */
     sta reu_c64
-    lda #>mask_buf
+    lda #>mask_buf      /* maa ikke krydse en side: ASSERT nedenfor */
     sta reu_c64+1
-    lda #96
-    sta reu_len
+    stx reu_len
     lda #0
     sta reu_len+1
+    lda #0xb1
+    sta 0xDF01
+    rts
+
+/* C = 1: et af de dig_past seneste stempler er magen til nr. dig_index. */
+seen_before:
+    ldx dig_index
+    lda dig_past
+    beq 8f
+    sta rows_left
+    sec                 /* foerst saa langt tilbage som sidst */
+    txa
+    sbc dig_far
+    and #RING-1
+    tay
+    lda dig_far
+    beq 2f
+    cmp rows_left
+    beq 1f
+    bcs 2f
+1:  jsr same
+    beq 9f
+2:  txa
+    tay
+3:  dey
+    bpl 4f
+    ldy #RING-1
+4:  lda dig_x,y
+    cmp dig_x,x
+    bne 5f
+    jsr same
+    beq 7f
+5:  dec rows_left
+    bne 3b
+8:  clc
+    rts
+7:  sty dig_far
+    sec
+    txa
+    sbc dig_far
+    and #RING-1
+    sta dig_far
+9:  sec
+    rts
+same:                   /* EQ: plads X og Y er ens */
+    lda dig_x,y
+    cmp dig_x,x
+    bne 1f
+    lda dig_y,y
+    cmp dig_y,x
+    bne 1f
+    lda dig_kind,y
+    cmp dig_kind,x
+    bne 1f
+    lda dig_page,y
+    cmp dig_page,x
+    bne 1f
+    lda dig_ypage,y
+    cmp dig_ypage,x
+1:
+same_done:
+    rts
+
+/* En haeldet draabe, der er faldet til ro (pc set_pixel): fast punkt i
+ * farve 4 i (t_x, t_y). Udenfor banen sker intet. */
+.globl pour_pixel
+pour_pixel:
+    lda #0
+    sta dig_past
+    sta mask_buf+4
+    lda #0x80
+    sta mask_buf+5
+    lda #1
+    sta mask_buf+2
+    sta mask_buf+3
     sta paint
-    sta mask_index
-    lda #0x91
-    sta reu_cmd
-    jsr reu_transfer
+    bne stamp
+
+/* Tegn et skudbillede (lib/shot.s): reu_addr er sat til dets 36 byte, der er som
+ * masken nedenfor, og (t_x, t_y) til stedet. */
+.globl stamp_frame
+stamp_frame:
+    lda #<mask_buf
+    ldx #36
+    jsr mask_fetch
+    lda #0x81
+    sta mask_buf+3
+    lda #0
+    sta dig_past
+    lda mask_buf+2
+    beq same_done
+/* mask_buf som stammernes masker, tegnet fra (t_x, t_y). */
+stamp_mask:
     lda mask_buf+3      /* bit 7: masken tegner (pc DRAW) */
-    bpl 1f
+    asl
+    lda #0
+    rol
+    sta paint
+    lda mask_buf+3
     and #0x7f
     sta mask_buf+3
-    inc paint
-1:  jsr add_dy
-wide_row:
-    ldx dig_index
     ldy #0
     lda mask_buf
     bpl 1f
     dey
 1:  clc
-    adc dig_x,x
+    adc t_x
     sta t_x
     tya
-    adc dig_page,x
+    adc t_x+1
     sta t_x+1
-    lda mask_buf+3
-    sta rows_left
-wide_word:
-    ldy mask_index
-    lda mask_buf+4,y
-    ldx mask_buf+5,y
-    jsr erase_bits
+    ldy #0
+    lda mask_buf+1
+    bpl 2f
+    dey
+2:  clc
+    adc t_y
+    sta t_y
+    tya
+    adc t_y+1
+    sta t_y+1
+
+/* Skriver mask_buf+2 raekker a mask_buf+3 ord (1-2) fra mask_buf+4 i det faste
+ * plan og i skaermbilledet, med oeverste venstre hjoerne i (t_x, t_y). paint = 0
+ * sletter (staal bliver staaende; pc'en gendanner det), ellers tegnes.
+ *
+ * Billedet hentes en cellelinje ad gangen (8 raekker, op til tre felter), jorden en
+ * raekke ad gangen, og kun det, der blev aendret, skrives tilbage. De fire
+ * farveplaner i REU'en roeres ikke: intet paa C64'en laeser dem.
+ * Byte nr. 0-5 i st_m, st_word og st_ok staar som i jorden: ordets lave byte, dvs. de
+ * hoejre 8 punkter, foerst. */
+stamp:
+    lda #0xff           /* ulige: ingen adresse passer */
+    sta so_cache_at
+    ldx mask_buf+3
+    lda t_x
+    and #15
+    beq 1f
+    inx
+1:  cmp #8
+    ldy #0
+    bcc 2f
+    iny
+2:  sty st_skip         /* hele byte, masken skydes til hoejre ... */
+    and #7
+    sta st_bits         /* ... og resten */
+    txa
+    asl
+    sta st_n            /* byte pr. raekke */
+    lda t_x
+    and #0xf0
+    sta t_x
+    /* felterne i banen (uden for er t_x ogsaa negativ) */
+    ldx #0
+3:  lda t_x
+    cmp map_w
+    lda t_x+1
+    sbc map_w+1
+    lda #0
+    bcs 5f
+    /* walk.s husker gulve pr. soejle */
+    ldy t_x
+    .irp k, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+    sta flat_y+\k,y
+    .endr
+    lda #0xff
+5:  sta st_in,x
+    sta st_in+1,x
     clc
     lda t_x
     adc #16
     sta t_x
-    bcc 2f
+    bcc 6f
     inc t_x+1
-2:
-    inc mask_index
-    inc mask_index
-    dec rows_left
-    bne wide_word
-    jsr next_row
+6:  inx
+    inx
+    cpx st_n
+    bne 3b
+    /* tilbage til det foerste felt */
+    txa
+    asl
+    asl
+    asl
+    eor #0xff
+    sec
+    adc t_x
+    sta t_x
+    bcs 7f
+    dec t_x+1
+7:  lda #0
+    sta st_at
+    sta st_open
+
+st_row:
+    lda t_y
+    cmp map_h
+    lda t_y+1
+    sbc map_h+1
+    bcc 1f
+    jmp st_skip_row
+1:  lda st_open
+    bne 2f
+    jsr open_line
+2:  /* masken, skudt paa plads */
+    ldy st_at
+    lda st_skip
+    bne 3f
+    lda mask_buf+5,y
+    sta st_m+1
+    lda mask_buf+4,y
+    sta st_m
+    lda #0
+    sta st_m+3
+    sta st_m+2
+    sta st_m+5
+    sta st_m+4
+    lda mask_buf+3
+    lsr
+    bcs 4f              /* et ord */
+    lda mask_buf+7,y
+    sta st_m+3
+    lda mask_buf+6,y
+    sta st_m+2
+    jmp 4f
+3:  lda #0
+    sta st_m+1
+    sta st_m+2
+    sta st_m+5
+    sta st_m+4
+    lda mask_buf+5,y
+    sta st_m
+    lda mask_buf+4,y
+    sta st_m+3
+    lda mask_buf+3
+    lsr
+    bcs 4f
+    lda mask_buf+7,y
+    sta st_m+2
+    lda mask_buf+6,y
+    sta st_m+5
+4:  ldx st_bits
+    beq 7f
+    lda mask_buf+3
+    lsr
+    bcc 6f
+5:  lsr st_m+1
+    ror st_m
+    ror st_m+3
+    ror st_m+2
+    dex
+    bne 5b
+    beq 7f
+6:  lsr st_m+1
+    ror st_m
+    ror st_m+3
+    ror st_m+2
+    ror st_m+5
+    ror st_m+4
+    dex
+    bne 6b
+7:  /* jordens raekke */
+    lda st_ground
+    sta reu_addr
+    lda st_ground+1
+    sta reu_addr+1
+    lda st_ground+2
+    sta reu_addr+2
+    lda #0xb1
+    sta 0xDF01
+    ldx st_n
+    dex
+st_byte:
+    lda st_m,x
+    and st_ok,x
+    beq st_byte_next
+    sta st_m,x
+    /* et multicolour-punkt er to punkter: bred hvert bit ud til parret */
+    and #0xaa
+    lsr
+    ora st_m,x
+    sta st_wide
+    lda st_m,x
+    and #0x55
+    asl
+    ora st_wide
+    sta st_wide
+    lda t_y
+    and #7
+    ora st_cell,x
+    tay
+    lda paint
+    bne st_draw
+    lda st_m,x
+    eor #0xff
+    and st_word,x
+    cmp st_word,x
+    beq 1f
+    sta st_word,x
+    sta st_new
+    inc st_new          /* ikke 0 */
+1:  lda st_wide
+    eor #0xff
+    and st_gfx,y
+    cmp st_gfx,y
+    beq st_byte_next
+    bne 2f
+st_draw:
+    lda st_m,x
+    ora st_word,x
+    sta st_word,x
+    inc st_new
+    lda st_wide
+    ora st_gfx,y
+2:  sta st_gfx,y
+    lda #1
+    sta st_hit,x
+    sta gfx_dirty
+    sta st_open         /* 1: billedet er aendret */
+st_byte_next:
+    dex
+    bpl st_byte
+    lda st_new
+    beq 3f
+    lda #0
+    sta st_new
+    lda #0xb0
+    sta 0xDF01
+3:  clc
+    lda st_ground
+    adc row_stride
+    sta st_ground
+    bcc 4f
+    inc st_ground+1
+    bne 4f
+    inc st_ground+2
+4:  lda t_y
+    and #7
+    cmp #7
+    beq st_close
+    lda mask_buf+2
+    cmp #1
+    bne st_skip_row
+st_close:
+    jsr close_line
+st_skip_row:
+    inc t_y
+    bne 1f
+    inc t_y+1
+1:  lda mask_buf+3
+    asl
+    adc st_at
+    sta st_at
     dec mask_buf+2
-    bne wide_row
-    jmp stamp_done
+    beq 2f
+    jmp st_row
+2:
+    rts
+
+/* I programmet, ikke i kernens omraade: der er mere plads (link.ld). */
+.section ".text.stamp", "ax", @progbits
+/* En ny cellelinje: staalflag, billedets celler og jordens adresse. */
+open_line:
+    lda #0x80
+    sta st_open
+    lda t_y
+    ldx t_y+1
+    lsr
+    lsr
+    lsr
+    ora shl5,x
+    tax
+    stx st_line
+    ldy #5
+1:  lda st_in,y
+    sta st_ok,y
+    lda #0
+    sta st_hit,y
+    dey
+    bpl 1b
+    sta st_new
+    lda paint
+    bne 4f
+    lda #<st_steel
+    sta reu_c64
+    lda #>st_steel
+    sta reu_c64+1
+    ldy #0
+    lda t_x+1
+    bpl 2f
+    dey
+2:  lda st_n
+    lsr
+    jsr steel_get
+    ldy #2
+3:  lda st_steel,y
+    beq 5f
+    tya
+    asl
+    tax
+    lda #0
+    sta st_ok,x
+    sta st_ok+1,x
+5:  dey
+    bpl 3b
+    ldx st_line
+4:  /* billedet: cellrow + t_x */
+    clc
+    lda t_x
+    adc cellrow_lo,x
+    sta st_pic
+    lda t_x+1
+    adc cellrow_hi,x
+    sta st_pic+1
+    lda #0xb1
+    jsr gfx_dma
+    /* jorden: raekken + t_x / 8 */
+    ldy #0
+    lda t_x+1
+    bpl 6f
+    dey
+6:  and #7
+    tax
+    lda t_x
+    lsr
+    lsr
+    lsr
+    ora shl5,x
+    ldx t_y
+    clc
+    adc rowlo,x
+    sta st_ground
+    tya
+    adc rowhi,x
+    ldx t_y+1
+    beq 8f
+7:  clc
+    adc row_stride
+    dex
+    bne 7b
+8:  tax
+    clc
+    adc #>SOLID_PLANE_OFF
+    sta st_ground+1
+    txa                 /* negativ: felterne begynder til venstre for banen */
+    bmi 81f
+    lda #1
+    bne 82f
+81: lda #0
+82: adc #0
+    sta st_ground+2
+    /* DMA'en af jordens raekker */
+    lda #<st_word
+    sta reu_c64
+    lda #>st_word
+    sta reu_c64+1
+    lda st_n
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    rts
+
+/* A = kommandoen: cellelinjens celler mellem REU'en og st_gfx */
+gfx_dma:
+    pha
+    lda #<st_gfx
+    sta reu_c64
+    lda #>st_gfx
+    sta reu_c64+1
+    lda st_pic
+    sta reu_addr
+    lda st_pic+1
+    clc
+    adc #>REU_GFX_BITMAP
+    sta reu_addr+1
+    lda #(REU_GFX_BITMAP >> 16)
+    sta reu_addr+2
+    lda st_n
+    asl
+    asl
+    asl
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    pla
+    sta 0xDF01
+    rts
+
+/* Slut paa cellelinjen: skriv billedet, hvis det er aendret, og cellernes farver:
+ * brofarven, hvor der er tegnet, og lemmingfarverne (bob.s), hvor alt er vaek. */
+close_line:
+    ldx st_open
+    lda #0
+    sta st_open
+    dex
+    bne 9f              /* $80: intet er aendret */
+    lda #0xb0
+    jsr gfx_dma
+    lda #1
+    sta reu_len
+    /* cellens nummer: st_pic / 8 */
+    ldx #3
+1:  lsr st_pic+1
+    ror st_pic
+    dex
+    bne 1b
+2:  /* X = cellen fra venstre */
+    txa
+    eor #1
+    tay
+    lda st_hit,y
+    beq 7f
+    ldy #<gfx_brick
+    lda paint
+    bne 5f
+    txa
+    asl
+    asl
+    asl
+    tay
+    lda #0
+    .irp k, 0, 1, 2, 3, 4, 5, 6, 7
+    ora st_gfx+\k,y
+    .endr
+    bne 7f
+    ldy #<gfx_lem_screen
+    lda #>(REU_GFX_SCREEN & 0xffff)
+    jsr cell_colour
+    ldy #<gfx_lem_colour
+5:  lda #>(REU_GFX_COLOUR & 0xffff)
+    jsr cell_colour
+7:  inx
+    cpx st_n
+    bne 2b
+9:  rts
+/* Y = byten (gfx_...), A = side i billedets bank: skriv for celle X */
+cell_colour:
+    sta st_wide
+    sty reu_c64
+    lda #>gfx_brick     /* de tre ligger paa samme side: ASSERT */
+    sta reu_c64+1
+    clc
+    txa
+    adc st_pic
+    sta reu_addr
+    lda st_pic+1
+    adc #0
+    and #0x1f           /* st_pic var negativ til venstre for foerste celle */
+    clc
+    adc st_wide
+    sta reu_addr+1
+    lda #0xb0
+    sta 0xDF01
+    rts
+/* hvor byte x's celle begynder i st_gfx */
+st_cell: .byte 8, 0, 24, 16, 40, 32
+
+.section ".bss.gap", "aw", @nobits
+.balign 128
+mask_buf: .space 100
+.globl gfx_brick, gfx_dirty, gfx_lem_screen, gfx_lem_colour
+gfx_brick: .space 1
+gfx_lem_screen: .space 1
+gfx_lem_colour: .space 1
 .section ".bss", "aw", @nobits
-mask_buf: .space 96
-mask_index: .space 1
+gfx_dirty: .space 1
+rows_left: .space 1
+st_n: .space 1          /* byte pr. raekke: 2, 4 eller 6 */
+st_skip: .space 1
+st_bits: .space 1
+st_at: .space 1         /* i masken */
+st_line: .space 1       /* cellelinjen */
+st_open: .space 1       /* 0: ingen linje hentet, $80 hentet, 1 aendret */
+st_new: .space 1        /* jordens raekke er aendret */
+st_wide: .space 1
+st_ground: .space 3     /* jordens raekke i REU'en */
+st_pic: .space 2        /* cellelinjen fra billedets start */
+st_in: .space 6         /* $ff: byten er inden for banen */
+st_ok: .space 6         /* ... og ikke staal i denne linje */
+st_hit: .space 6        /* cellen er aendret */
+st_steel: .space 3
+st_m: .space 6
+st_word: .space 6
+st_gfx: .space 48

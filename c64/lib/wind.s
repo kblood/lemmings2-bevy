@@ -11,6 +11,18 @@
  * wind_rise    v2a = decay(bias(wv)); py += v2a >> 8
  * add_px/add_py ligger i lib/move */
 /* needs: lib/move */
+.zeropage __rc6
+.zeropage __rc7
+.zeropage __rc8
+.zeropage __rc9
+.zeropage __rc10
+.zeropage __rc11
+.equ z0, __rc6
+.equ z1, __rc7
+.equ z2, __rc8
+.equ z3, __rc9
+.equ z4, __rc10
+.equ z5, __rc11
 .include "layout.inc"
 .include "tribe.inc"
 
@@ -200,118 +212,139 @@ square_in:
     stx m_a+1
     sta m_b
     stx m_b+1
-/* m_p = m_a * m_b (16 x 16 -> 32; m_b oedelaegges) */
+/* m_p = m_a * m_b (16 x 16 -> 32). __rc6-__rc11 er frie i kernens kald. */
 mul:
-    lda #0
-    sta m_p+2
-    sta m_p+3
+    lda m_a
+    sta z0
+    lda m_a+1
+    sta z1
+    lda m_b+1
+    lsr
+    sta z3
+    lda m_b
+    ror
+    sta z2
     ldx #16
-1:  lsr m_b+1
-    ror m_b
-    bcc 2f
+    lda #0
+    sta z4
+1:  bcc 2f
+    tay
     clc
-    lda m_p+2
-    adc m_a
-    sta m_p+2
-    lda m_p+3
-    adc m_a+1
-    sta m_p+3
-2:  ror m_p+3         /* C: baaret, eller 0 naar der ikke blev lagt til */
-    ror m_p+2
-    ror m_p+1
-    ror m_p
+    lda z4
+    adc z0
+    sta z4
+    tya
+    adc z1
+2:  ror                 /* C: baaret, eller 0 naar der ikke blev lagt til */
+    ror z4
+    ror z3
+    ror z2
     dex
     bne 1b
+    sta m_p+3
+    lda z4
+    sta m_p+2
+    lda z3
+    sta m_p+1
+    lda z2
+    sta m_p
     rts
 
 /* d_n = d_n / (A/X) som motion.rs divu: ved 0 eller for stor kvotient bliver
  * de lave 16 bit staaende. */
 divu:
-    sta d_d
-    stx d_d+1
-    ora d_d+1
+    sta z4
+    stx z5
+    ora z5
     beq 9f
     lda d_n+2
-    cmp d_d
+    cmp z4
     lda d_n+3
-    sbc d_d+1
+    sbc z5
     bcs 9f
-    ldx #16
-1:  asl d_n
-    rol d_n+1
-    rol d_n+2
-    rol d_n+3
-    bcs 2f
+    lda d_n
+    sta z0
+    lda d_n+1
+    sta z1
     lda d_n+2
-    cmp d_d
+    sta z2
     lda d_n+3
-    sbc d_d+1
+    sta z3
+    ldx #16
+1:  asl z0
+    rol z1
+    rol z2
+    rol z3
+    bcs 2f
+    lda z2
+    cmp z4
+    lda z3
+    sbc z5
     bcc 3f
-2:  lda d_n+2
-    sbc d_d
-    sta d_n+2
-    lda d_n+3
-    sbc d_d+1
-    sta d_n+3
-    inc d_n
+2:  lda z2
+    sbc z4
+    sta z2
+    lda z3
+    sbc z5
+    sta z3
+    inc z0
 3:  dex
     bne 1b
+    lda z0
+    sta d_n
+    lda z1
+    sta d_n+1
 9:  rts
 
-/* w_dist = heltalsroden af w_sq (w_sq bevares): bit for bit fra toppen */
+/* w_dist = heltalsroden af w_sq (w_sq bevares). Afstande i en bane er under
+ * 4096, saa resten kan ikke fylde mere end 16 bit; de oeverste byte, der er 0,
+ * springes over. z0/z1 = resten, z2/z3 = 2 * roden */
 isqrt:
+    lda #0
+    sta z0
+    sta z1
+    sta z2
+    sta z3
     ldx #3
 1:  lda w_sq,x
-    sta r_n,x
-    lda #0
-    sta r_rem,x
+    bne 2f
     dex
     bpl 1b
-    sta w_dist
-    sta w_dist+1
-    ldy #16
-2:  /* rem = rem*4 + naeste to bit */
-    ldx #2
-3:  asl r_n
-    rol r_n+1
-    rol r_n+2
-    rol r_n+3
-    rol r_rem
-    rol r_rem+1
-    rol r_rem+2
-    dex
-    bne 3b
-    asl w_dist
-    rol w_dist+1
-    /* proev rem - (rod*2 + 1); rod har allerede faaet sin 0-bit */
-    lda w_dist
-    sta r_try
-    lda w_dist+1
-    sta r_try+1
-    lda #0
-    sta r_try+2
-    sec
-    rol r_try
-    rol r_try+1
-    rol r_try+2
-    sec
-    lda r_rem
-    sbc r_try
-    sta r_try
-    lda r_rem+1
-    sbc r_try+1
-    sta r_try+1
-    lda r_rem+2
-    sbc r_try+2
+    inx
+2:  lda w_sq,x
+    sta z4
+    ldy #4
+3:  asl z4
+    rol z0
+    rol z1
+    asl z4
+    rol z0
+    rol z1
+    asl z2
+    rol z3
+    /* resten - (2 * (2 * roden) + 1) */
+    clc
+    lda z0
+    sbc z2
+    sta z5
+    lda z1
+    sbc z3
     bcc 4f
-    sta r_rem+2
-    lda r_try
-    sta r_rem
-    lda r_try+1
-    sta r_rem+1
-    inc w_dist
+    sta z1
+    lda z5
+    sta z0
+    inc z2
+    inc z2
 4:  dey
-    bne 2b
+    bne 3b
+    dex
+    bpl 2b
+    lda z3
+    lsr
+    sta w_dist+1
+    lda z2
+    ror
+    sta w_dist
     rts
 
 .globl wind_scaled
@@ -461,10 +494,6 @@ w_at: .byte 0
 w_sq: .space 4
 w_dist: .word 0
 w_force: .word 0
-d_d: .word 0
-r_n: .space 4
-r_rem: .space 4
-r_try: .space 3
 w_shift: .byte 0
 w_neg: .byte 0
 w_quarter: .word 0

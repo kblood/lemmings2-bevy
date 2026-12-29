@@ -201,7 +201,7 @@ def main():
         os.environ["PARITET_SKILLS"] = a.skills
     build()
     ok = True
-    with ThreadPoolExecutor(min(8, len(a.levels))) as pool:
+    with ThreadPoolExecutor(min(int(os.environ.get("JOBS", 8)), len(a.levels))) as pool:
         def one(n):
             try:  # en bane, der fejler, maa ikke skjule de andres
                 return run(n, a.passes, a.script)
@@ -214,4 +214,5 @@ def main():
     sys.exit(0 if ok else 1)
 
 
-main()
+if __name__ == "__main__":
+    main()

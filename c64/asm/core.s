@@ -300,6 +300,8 @@ clear_xrec:
     bpl clear_xrec
     lda core_state + ST_COUNT
     sta tick_index
+    lda #1
+    sta xrec_in
     jsr enter_walk
     jsr store_record
     lda tribe
@@ -326,13 +328,34 @@ next_record:
     inc __rc5
 next_done:
     rts
-store_record:
+/* Byte 7 (tilstandens hoeje byte) er altid 0 og springes over. */
+.macro record op
     ldy #15
-    .rept 16
-    lda current, y
-    sta (__rc4), y
+    .irp at, 15, 14, 13, 12, 11, 10, 9, 8
+    \op \at
     dey
     .endr
+    dey
+    .irp at, 6, 5, 4, 3, 2, 1
+    \op \at
+    dey
+    .endr
+    \op 0
+.endm
+.macro put at
+    lda current+\at
+    sta (__rc4), y
+.endm
+.macro get at
+    lda (__rc4), y
+    sta current+\at
+.endm
+store_record:
+    record put
+    rts
+.globl load_record
+load_record:
+    record get
     rts
 
 /* solve.rs assigns a slot before release and movement. */
@@ -353,12 +376,7 @@ plan_next:
     dex
     bne plan_next
 plan_load:
-    ldy #15
-plan_copy:
-    lda (__rc4),y
-    sta current,y
-    dey
-    bpl plan_copy
+    jsr load_record
     lda requested_skill
     jsr assign_skill
     jmp store_record
@@ -445,12 +463,7 @@ flat_candidate:
     inc core_active
     jmp skip_record
 full_record:
-    ldy #15
-    .rept 16
-    lda (__rc4), y
-    sta current, y
-    dey
-    .endr
+    jsr load_record
     lda current + 13
     bne skip_record
     inc changed
@@ -488,12 +501,7 @@ ticks_done:
     sta remaining
     beq hashed_all
 hash_next:
-    ldy #12
-hash_load:
-    lda (__rc4),y
-    sta current,y
-    dey
-    bpl hash_load
+    jsr load_record
     jsr fold
     jsr next_record
     dec remaining
@@ -515,11 +523,7 @@ give_classic:
 1:  jsr next_record
     dex
     bne 1b
-2:  ldy #15
-3:  lda (__rc4),y
-    sta current,y
-    dey
-    bpl 3b
+2:  jsr load_record
     lda requested_skill
     jsr assign_skill
     jmp store_record

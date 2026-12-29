@@ -454,6 +454,7 @@ enter_fall:
     bne load_anim
 .globl enter_walk
 enter_walk:
+    jsr xrec_need
     lda #0
     sta turned
     sta xrec+X_V28
@@ -465,31 +466,37 @@ enter_walk:
 load_anim:
     /* ANIMS[n*20], only frame and state affect walk-only rules. */
     sta anim_index
+    jsr xrec_need
     jsr call_leave       /* bevarer Y */
     /* enhver ny tilstand faar en frisk jordpeger */
     ldx tick_index
     lda #0
     sta stale_dx,x
     sta stale_dy,x
-    lda #<REU_ANIMS
+    /* n * 20 = (n * 4 + n) * 4 */
+    lda #0
+    sta old_y
+    lda anim_index
+    asl
+    rol old_y
+    asl
+    rol old_y
+    clc
+    adc anim_index
+    bcc 1f
+    inc old_y
+1:  asl
+    rol old_y
+    asl
+    rol old_y
+    clc
+    adc #<REU_ANIMS
     sta reu_addr
-    lda #>REU_ANIMS
+    lda old_y
+    adc #>REU_ANIMS
     sta reu_addr + 1
     lda #7
     sta reu_addr + 2
-    ldx anim_index
-    beq fetch_anim
-anim_offset:
-    clc
-    lda reu_addr
-    adc #20
-    sta reu_addr
-    bcc anim_next
-    inc reu_addr + 1
-anim_next:
-    dex
-    bne anim_offset
-fetch_anim:
     lda #0x91
     sta reu_cmd
     lda #<anim_buf
