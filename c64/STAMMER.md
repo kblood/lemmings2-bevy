@@ -20,7 +20,6 @@ trin for trin, og samme faste jord.
   intet er prøvet på rigtig maskine.
 - Evnenavne afkortes til 10 tegn ("FLAME THRO").
 - Ved 1 MHz sakker tunge baner bagud (se "Kodestykker").
-- Uden Command Interface (VICE) har menuen kun Classic-banerne og den valgte.
 - Ikke prøvet på rigtig maskine efter dette.
 
 ## Effekter
@@ -381,12 +380,12 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13274 | **5158**, heraf 256 til stak |
-| kernen, `$5000`–`$77FF` | `.kern` | 7773 | **2467** |
+| program, `$0801`–`$4FFF` | `.text`–`.noinit` | 13585 | **4846**, heraf 256 til stak |
+| kernen, `$5000`–`$77FF` | `.kern` | 7828 | **2412** |
 | effekterne, samme sted | `.fxov` | 6257 | 3983 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 11645 | 2691 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 5245 | 1155 |
-| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3652 + 2377 | 444 + 567 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 11798 | 2538 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 5079 | 1321 |
+| indlæseren, del 1 og 2 | `.loadov`, `.highov` | 3854 + 2684 | 242 + 260 |
 | beskeden, `$E000`–`$EFFF` | `.msgov` | 2435 | 1661 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 944 | 24 + 80 |
 | `$8880`–`$8BFF` | `.gap` | 886 | 10 |
@@ -396,7 +395,8 @@ Hver bane har ca. **11100 byte** til sit overlay; resten deles (se "Kodestykker"
 Før (samme dag) var der 535 fri i programmet med stak og ca. 80 i kernen.
 
 **prg'en** er selv et loft: den ligger på `$0801`–`$CFFF`, og alle stykkerne er med i den,
-ét sted hver (fri i alt: ca. 1700 byte, i to huller: et stykke skal passe i ét af dem). Startstykket ligger i "hullet", hvor bss og stakken er
+ét sted hver (fri i alt: ca. 950 byte, i to huller, ca. 600 under kernen og 350 før `$D000`: et stykke
+skal passe i ét af dem). Startstykket ligger i "hullet", hvor bss og stakken er
 bagefter (`__hole` i `link.ld`), indlæserens 1. del også, når der er plads, og resten efter
 kernen.
 
@@ -408,7 +408,7 @@ programmet eller overlayet. Alt andet skal ikke:
   mens skærmen er sort, og er væk, når første billede tegnes (`view_first`). Det må kalde
   kernen og programmet, men ingen må gemme en adresse herfra, og variablerne i `start.c` er
   friske hver gang. Kernen er inde i `start_core`, menuerne i `boot_first` og `boot_menu`.
-- **Kører kun i menuerne:** `front.c` eller `menu.c`. Deres variable ligger i samme stykke;
+- **Kører kun i menuerne:** `front.c` eller `menu.c` (`-fnonreentrant`: ingen funktion må kalde sig selv). Deres variable ligger i samme stykke;
   `swap_kernel()` gemmer det hele, så de er uændrede efter en bane. De kan ikke læses, mens
   kernen er inde: giv værdier med som argumenter, som `start_level` gør med `total`.
 - **Filer og Command Interface:** `load.c` og `uci.c`. Kald `loader_in()` først, og kun uden
@@ -426,9 +426,8 @@ programmet eller overlayet. Alt andet skal ikke:
   Kaldte funktioner i `main.c`/`view.c` må ikke være `static`. `#include "start.h"`.
 
 Stakken, målt med et fyldmønster i det rigtige spil (menuer, tre baner, effekter, gem og hent,
-40 klik med evner på bane 1 og 96): den bløde stak (ned fra `KERN`) har brugt 119 byte, alle i
-menuerne og indlæseren (de oversættes uden `-fnonreentrant`); hardwarestakken på `$0100` højst
-112. `link.ld` kræver mindst 256 byte til den bløde.
+40 klik med evner på bane 1 og 96): den bløde stak (ned fra `KERN`) har brugt 36 byte, siden menuerne
+også oversættes med `-fnonreentrant` (før 119); hardwarestakken på `$0100` højst 112. `link.ld` kræver mindst 256 byte til den bløde.
 
 Regler:
 

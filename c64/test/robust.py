@@ -608,9 +608,11 @@ def play_about(v, seed):
     """Tilfaeldige evner til tilfaeldige figurer og klik paa banen, saa jord og objekter aendres."""
     pick = random.Random(seed)
     word = lambda at: int.from_bytes(bytes(v.read(at, 2)), "little")
-    for _ in range(40):
+    for i in range(40):
         if v.read("state")[0] == 0:
             raise RuntimeError("banen sluttede undervejs")
+        if i >= 10 and v.read("core_state", 4)[3] == 0:     # warp er hurtig paa en ledig maskine: under et minut tilbage
+            break
         v.click(pick.randrange(8) * 32 + 16, 175)
         time.sleep(0.1)
         n = v.read("core_state", 9)[8]
