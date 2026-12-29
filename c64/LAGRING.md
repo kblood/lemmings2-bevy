@@ -64,6 +64,7 @@ gruppe og del i hex):
 | `101`-`10c` | stammernes melodier, med banen | `0x500000`, `0xB00000`, `0xB80000` |
 | `200`+ | `front.bin` i 32 KB-stykker, efterhånden som skærmene vises | `0x100000` |
 | `300`-`302` | introens hoved og lyd, faste farver, egne farver | `0xC00000` |
+| `308`-`30a`, `310`-`312` | slutningen og talismanen på samme måde, først når de skal vises | `0xC00000` |
 
 En fil har 2 byte loadadresse (spises af `LOAD`), 1 byte "sidste del", 3 byte REU-adresse og
 pakkede stumper (formatet står i `pack.py`, udpakkeren i `unpack.s`). En fil fylder højst 12 KB og
@@ -87,8 +88,8 @@ ny" og kan ikke skrive oven i en fil, der findes.
 1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
    (begge kræver L2_DATA), skærmbillederne med
    `cargo run --release -p l2-app --no-default-features --example c64-front` (`--png <mappe>` gemmer
-   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og introen med
-   `sh c64/intro/build.sh`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
+   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og introen,
+   slutningen og talismanen med `sh c64/intro/build.sh`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
    (`test/plan.sh` kalder `c64-reu`).
 2. `sh c64/build.sh`, og **derefter** `python3 c64/pack.py`: bygningen skriver stammernes overlay ind i
    banebillederne ([STAMMER.md](STAMMER.md)).
@@ -199,12 +200,12 @@ ovenfor). Uden datafiler ligger den kun i REU'en.
 | `0x0A0000` | slutmelodien |
 | `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
 | `0x5E0000`, `0x5E8000` | kernens og menuernes programkode, som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md)) |
-| `0x5D0000` | det, bufferen dækker, mens der hentes |
+| `0x5D0000` | det, bufferen dækker, mens der hentes (og det, scenernes sprites dækker) |
 | `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
 | `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
-| `0xC00000` | introen ([INTRO.md](INTRO.md)) |
+| `0xC00000` | introen; senere slutningen eller talismanen ([INTRO.md](INTRO.md)) |
 
 REU'ens adresse tæller i VICE (og den oprindelige REU) kun inden for 512 KB under en overførsel;
 `front.c` deler derfor overførsler ved grænserne.

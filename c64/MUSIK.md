@@ -23,10 +23,8 @@ låner stemme 3. Højst to minutter af hver melodi er med. På NTSC går det 20 
 ### Slutmelodien
 
 Originalen henter `endtune` ét sted, sammen med `endseq.dat` (programmet på `$1721c`): når alle 120
-baner har mindst 30 reddede og guld. PC-udgaven har ikke den slutsekvens, og det har C64'en heller
-ikke. C64'en spiller derfor melodien på stammekortet, når man går videre dertil fra resultatsiden
-og kravet er opfyldt, indtil kortet forlades. Kun Classic kan spilles i dag, så det kan ikke nås i
-almindeligt spil.
+baner har mindst 30 reddede og guld. C64'en gør det samme: slutningens afspiller ([INTRO.md](INTRO.md))
+spiller den fra REU'en, forfra når den er slut, og i PAL-tempo også på NTSC.
 
 ### Prøve
 
@@ -35,8 +33,7 @@ almindeligt spil.
 
 `test/musik.py` logger hver skrivning til SID'en (`-sounddev dump`, uden vindue og lyd) og finder
 de billeder i `music.bin` og `tunes.bin`, der blev spillet. Banerne 1, 11 ... 111 gav hver deres
-stammes nummer. Slutmelodien er prøvet med en udgave bygget med både `-DSCRIPT` og `-DAUTOTEST`
-(banen spiller sig selv) og `--guld`: den kom på kortet, og ikke når en bane kun havde sølv.
+stammes nummer. `--guld` hørte til, da slutmelodien blev spillet på kortet, og bruges ikke mere.
 
 ## Udgangspunktet
 
