@@ -10,10 +10,10 @@ Der er ét `l2c64.prg`. Det ser selv, hvad maskinen kan:
 - **Egen palet** (`$51` svarer): menu, kort og sider tegnes med billedsættet til egne farver, ellers
   med sættet til C64'ens faste 16.
 - **Turbo**: spillet skriver til `$D031`. Maskiner uden registret mærker intet.
-- **Uden Command Interface**: det, der allerede ligger i REU'en, bruges (`image.py`).
+- **Uden Command Interface** (VICE): banerne hentes fra datamappen `l2data/` på drev 8.
 
-Vi deler derfor ikke programmet i to. Forskellen er pakken, man henter: `.prg` + `.pak` + `.cfg` til
-Ultimate, `.prg` + et 16 MB REU-billede til resten.
+Vi deler derfor ikke programmet i to. Forskellen er det, man henter: `.prg` + `.pak` + `.cfg` til
+Ultimate, `.prg` + datamappen `l2data/` til VICE. Begge dele kræver 16 MB REU ([LAGRING.md](LAGRING.md)).
 
 ## Maskinerne
 
@@ -22,7 +22,7 @@ Ultimate, `.prg` + et 16 MB REU-billede til resten.
 | C64 Ultimate | `.pak` fra USB | egen palet | turbo, op til 64 MHz | prøvet (1.2.1) |
 | Ultimate 64 | `.pak` fra USB/SD | egen palet | turbo | ikke prøvet |
 | Ultimate-II+ i en C64 | `.pak` fra USB | de faste 16 | 1 MHz | ikke prøvet |
-| VICE | REU-billede | de faste 16 | 1 MHz | prøvet; Classic og den valgte bane |
+| VICE | `l2data/` som drev 8 | de faste 16 | 1 MHz | prøvet; alle stammer kan vælges |
 | MiSTer C64-kernen | REU-billede, valgt i menuen | de faste 16 | op til 4x | ikke prøvet |
 
 MiSTer har ifølge [kernens README](https://github.com/MiSTer-devel/C64_MiSTer) REU på 16 MB,

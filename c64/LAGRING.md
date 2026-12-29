@@ -30,31 +30,77 @@ den banedata i REU'en (alle 10 baner tabte i den automatiske gennemspilning).
 
 ## Sådan virker det nu
 
-`l2levels.pak` (77 MB) er de 120 banebilleder a 512 KB i forlængelse af hinanden, derefter titel- og
-slutmelodien (256 KB), menuernes skærmbilleder (`front.bin`, 3,5 MB), introen (`0x4040000`) og
-stammernes melodier (`0x4840000`). Ved hver banestart åbner spillet
-filen, springer til bane * 512 KB og lader Ultimate hente banen direkte ind i REU'en (`uci.c`). Ingen pakning
-og ingen kopiering. Uden Command Interface (fx i VICE) bruges det, der allerede ligger i REU'en.
+Spillet henter selv alt med én indlæser (`load.c`), ens på C64 Ultimate og i VICE. `pack.py` laver
+to udgaver af de samme data:
+
+| udgave | indhold | bruges |
+|---|---|---|
+| `build/l2data/` | 1859 filer, 21 MB, pakket | VICE; C64 Ultimate uden pakken |
+| `build/l2levels.pak` | én fil, 77 MB, upakket, faste pladser | C64 Ultimate |
+
+| vej | hvornår | hvordan |
+|---|---|---|
+| pakken | Command Interface og `l2levels.pak` findes | DOS-målet: søg, og hent direkte ind i REU'en |
+| mappen på USB/SD | Command Interface, ingen pakke | Software IEC-målet `$05`: `LOAD_SU` + `LOAD_EX`, pakkes ud til REU'en |
+| mappen som drev 8 | intet Command Interface (VICE) | KERNAL (egen hurtigere løkke, `kio.s`), pakkes ud til REU'en |
+
+Med Command Interface bruges KERNAL aldrig: på C64U er almindelig `LOAD` ca. 670 byte/s. Spillet
+leder efter `l2levels.pak`, derefter `l2data/`, i `lemmings2/` og `C64/lemmings2/` på SD og USB og
+til sidst i `/Temp/`. Uden filer bruges det, der allerede ligger i REU'en (prøverne, `image.py`).
+
+**Hvorfor pakken er beholdt:** mappevejen virker på C64U, men er langsom, fordi hver fil skal åbnes,
+og indholdet pakkes ud: introen starter efter 137 s mod 1,3 s med pakken, og en bane efter 5,5 s
+mod 1,0 s. Mappen er derfor kun nødvejen på C64U.
+
+### Det, der hentes
+
+En *gruppe* er det, spillet henter på en gang. Filerne hedder `GG/GGGPPP` (mappe = gruppe / 8,
+gruppe og del i hex):
+
+| gruppe | indhold | REU |
+|---|---|---|
+| `000`-`077` | banerne (hullerne fylder næsten intet i pakket form) | `0x000000` |
+| `100`, `10d` | titelmelodien; slutmelodien, først når den bruges | `0x080000`, `0x0A0000` |
+| `101`-`10c` | stammernes melodier, med banen | `0x500000`, `0xB00000`, `0xB80000` |
+| `200`+ | `front.bin` i 32 KB-stykker, efterhånden som skærmene vises | `0x100000` |
+| `300`-`302` | introens hoved og lyd, faste farver, egne farver | `0xC00000` |
+
+En fil har 2 byte loadadresse (spises af `LOAD`), 1 byte "sidste del", 3 byte REU-adresse og
+pakkede stumper (formatet står i `pack.py`, udpakkeren i `unpack.s`). En fil fylder højst 12 KB og
+går gennem en buffer på `$5800`–`$87FF` ([STAMMER.md](STAMMER.md), "RAM"). `pack.py --kontrol` pakker
+alt ud igen og sammenligner.
+
+Kanten blinker sort/grå under hentning. Introens hentning kan springes over med fire, RETURN eller
+mellemrum.
+
+### Fremgangen
+
+`lemmings2.sav` (486 byte + loadadresse ved mappevejen) skrives efter hver vundet bane og ved
+SAVE/LOAD: ved siden af pakken, eller i datamappen. Software IEC skriver med `@250:` og lægger selv
+`.prg` på filnavnet på USB-stikket. Pakkens og mappens gemte filer har ikke samme navn og format.
+
+Til pakken åbnes filen med `0x0A` (skriv + opret altid). `0x0E`, som stod her før, har også "opret
+ny" og kan ikke skrive oven i en fil, der findes.
+
+### Byg og læg på maskinen
 
 1. `cargo run -p l2-sim --example c64-reu -- 120`, så `cargo run --release -p l2-sim --example c64-gfx`
    (begge kræver L2_DATA), skærmbillederne med
    `cargo run --release -p l2-app --no-default-features --example c64-front` (`--png <mappe>` gemmer
-   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og til sidst
-   `python3 c64/pack.py`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
+   prøvebilleder), musikken med `cargo run --release -- reu` i `c64/musik/`, og introen med
+   `sh c64/intro/build.sh`. `c64-reu` skriver filerne forfra, så kør altid `c64-gfx` efter den
    (`test/plan.sh` kalder `c64-reu`).
 2. `sh c64/build.sh`, og **derefter** `python3 c64/pack.py`: bygningen skriver stammernes overlay ind i
    banebillederne ([STAMMER.md](STAMMER.md)).
-3. Læg tre filer i `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik:
-   `build/l2levels.pak`, `build/l2c64.prg` omdøbt til `lemmings2.prg`, og `lemmings2.cfg`.
+3. C64 Ultimate: læg `build/l2levels.pak`, `build/l2c64.prg` omdøbt til `lemmings2.prg`, og
+   `lemmings2.cfg` i `lemmings2/` eller `C64/lemmings2/` på SD-kort eller USB-stik.
 4. Start `lemmings2.prg` fra Ultimatens filoversigt. Firmwaren sætter selv indstillingerne i
    `lemmings2.cfg`, fordi navnet er det samme (C64 Ultimate 1.2.0 og nyere): REU til med 16 MB,
-   "Command Interface" til og "Turbo Control" på "C64U Turbo Registers". Prøvet 28/12 på 1.2.1 med
-   Command Interface og turbo slået fra i forvejen.
+   "Command Interface" til og "Turbo Control" på "C64U Turbo Registers". Uden pakken skal
+   "IEC Drive" (SoftIEC Drive Settings) formentlig være slået til; det er ikke prøvet slået fra.
 
 Prøver på maskinen: `C64U_HOST=<adresse> python3 c64/test/ucitest.py` (load til REU) og
 `... c64/test/u64-play.py <mappe>` (starter spillet, vælger en bane og gemmer skærmbilleder).
-
-Ikke gjort: cartridge-udgave, måling af loadtiden.
 
 ## Kilder
 
@@ -68,20 +114,44 @@ Ikke gjort: cartridge-udgave, måling af loadtiden.
 
 Det samme i bredere form til andre spil: `bevy-retro/docs/C64-STORAGE.md`.
 
-## Fælles indlæser til C64U og VICE (målt 29/12 2026, ikke bygget)
+## Målt (29/12 2026)
 
-Målt på C64 Ultimate (firmware 1.2.1, 1 MHz) med filer i `/Temp/` på Software IEC (drev 11):
+VICE 3.9 med virtuelle drev, PAL 1 MHz (tid på den efterlignede maskine):
 
-| Vej | Målt |
+| hvad | tid |
 |---|---|
-| Command Interface, target `$05`: `LOAD_SU` (`$10`) + `LOAD_EX` (`$11`), DMA til C64-RAM | 12 × 32 KB = 384 KB på 0,6 s, data korrekte |
-| KERNAL `LOAD` fra drev 11 (almindelig seriebus) | 8 KB på 12,2 s (ca. 670 byte/s), data korrekte |
+| en bane (ca. 125 KB pakket) | 9,3-10,6 s |
+| stammens melodi (første gang) | 4,2-4,5 s |
+| titelmelodien ved start | 4,5 s |
+| menuernes skærme, første gang | 0,3-1,3 s pr. stykke; kortet ca. 8 s i alt |
+| introen, hentet af spillet | 115 s (heraf billederne 111 s) |
+| introen, lagt i REU'en af startprogrammet | 0 s |
 
-En bane er ca. 370 KB, så almindelig `LOAD` tager ca. 9 minutter på C64U. Forslaget er de samme filer i
-en mappe begge steder: C64U henter dem med `LOAD_EX`, VICE med `LOAD` fra drev 8 (mappe på pc'en),
-og indlæseren lægger hvert stykke i REU'en. Ikke prøvet: skift til en anden mappe end `/Temp/`,
-tiden i VICE og REU-kopieringen. Et `LOAD`-forsøg lige efter DMA-vejen i samme program gik i stå
-efter 689 byte; årsagen er ikke fundet.
+Grundmålinger: almindelig KERNAL `LOAD` gennem de virtuelle drev ca. 9,7 KB/s; spillets egen løkke
+ca. 27 KB/s. `-kernal`, `-basic` og `-chargen` slår virtuelle drev fra ("device not present"): giv
+ROM'erne med `-directory "<mappe>:$$"`, hvor de ligger i `<mappe>/C64/`.
+
+C64 Ultimate (firmware 1.2.1), hele spillet, tid set fra pc'en gennem REST:
+
+| hvad | pakken | mappen (Software IEC) |
+|---|---|---|
+| fra start til introen spiller | 1,3 s | 137 s |
+| fra fire på forhåndsvisningen til banen vises | 1,0 s | 5,5 s |
+
+Prøvet begge veje: intro, egne farver, kort, banestart, SAVE (også oven i en fil, der findes) og
+hentning efter en nulstilling. Partitionen 250, som mappevejen opretter, bliver stående, til
+maskinen slukkes.
+
+Enkeltdele på C64 Ultimate (Software IEC):
+
+| hvad | tid |
+|---|---|
+| åbning af en fil (`LOAD_SU`) i en lille mappe | ca. 0,14 s |
+| 20 filer a 4 KB | 2,8 s |
+| én fil i en mappe med 2000 filer | 1,3 s |
+| `LOAD_REU` af en bane fra pakken (512 KB) alene | 0,06 s |
+| 384 KB i 32 KB-filer (tidligere måling) | 0,6 s |
+| almindelig KERNAL `LOAD` | ca. 670 byte/s |
 
 ## Menuerne
 
@@ -118,21 +188,21 @@ resultatet tager banen forfra. Alle tolv stammer kan spilles. F eller panelets v
 viften, som så styres med markøren og fire. Banerne åbnes som på pc'en, og en bane starter med
 dem, der blev reddet på banen før. De fire hjørner i hovedmenuen åbner alle baner.
 
-Fremgangen (486 byte: løbende, og det, SAVE har gemt) skrives til `lemmings2.sav` ved siden af
-`l2levels.pak` efter hver vundet bane og ved SAVE/LOAD. Uden Command Interface ligger den i REU'en;
-`vice.sh` gemmer den i `build/lemmings2.sav`. **Skrivning og læsning af filen er ikke prøvet på en
-C64 Ultimate** (VICE har ikke Command Interface).
+Fremgangen (486 byte: løbende, og det, SAVE har gemt) skrives til `lemmings2.sav` (se "Fremgangen"
+ovenfor). Uden datafiler ligger den kun i REU'en.
 
 | REU | indhold |
 |---|---|
 | `0x000000` | banen (se nedenfor) |
-| `0x080000` | titel- og slutmelodien (`music.bin`) |
+| `0x080000` | titelmelodien (`music.bin`) |
 | `0x100000` | `front.bin` |
+| `0x0A0000` | slutmelodien |
 | `0x500000` | stammernes melodier 11 og 12 (`tunes.bin`, [MUSIK.md](MUSIK.md)) |
 | `0x5E0000`, `0x5E8000` | kernens og menuernes programkode, som skiftes i RAM (`swap.S`, se [STAMMER.md](STAMMER.md)) |
+| `0x5D0000` | det, bufferen dækker, mens der hentes |
+| `0x5EC000`, `0x5ED000` | indlæserens kode |
 | `0x5F0000` | fremgangen |
 | `0x5F1000` | farveram til skærm A og B (1 KB hver) |
-| `0x600000` | kun i VICE: de ti Classic-baner, som spillet kopierer til 0 ved banestart |
 | `0xB00000`, `0xB80000` | stammernes melodier 1-5 og 6-10 |
 | `0xC00000` | introen ([INTRO.md](INTRO.md)) |
 
@@ -186,20 +256,22 @@ hastigheden under spil (`$D031`) og går ned på 1 MHz under indlæsning. Takten
 
 ### Spil i VICE
 
-`sh c64/vice.sh [bane]` åbner forhåndsvisningen af en bane (1-120) i VICE (`x64sc`) med en REU på
-16 MB (`image.py`). RETURN er fire, piletasterne og musen flytter. Uden Command Interface har menuen
-kun Classic-banerne og den valgte, og der er ingen turbo, så spillet sakker bagud, når mange
-lemminger er ude.
+`sh c64/vice.sh [intro|menu|bane]` starter spillet i VICE (`x64sc`) med `build/l2data` som drev 8 og
+en REU på 16 MB. Alle 120 baner kan vælges på spillets kort. RETURN er fire, piletasterne og musen
+flytter. Der er ingen turbo, så spillet sakker bagud, når mange lemminger er ude.
 
-`startapp/` er det samme som et lille program med en knap pr. bane (`cargo build --release` i mappen;
-til Windows `--target x86_64-pc-windows-gnu`). Ved siden af programmet lægges `l2c64.prg`,
-`l2levels.pak` og eventuelt `vice/` (med `x64sc`) og `roms/`. `--start N` starter bane N uden vindue.
-Banens nummer skrives i REU `$7F053` (`$B5`, nummer), så spillet åbner dens forhåndsvisning. Dette
-program gemmer ikke fremgangen.
+`startapp/` er det samme som et lille program med knapper til introen, hovedmenuen og hver bane
+(`cargo build --release` i mappen; til Windows `--target x86_64-pc-windows-gnu`). Ved siden af
+programmet lægges `l2c64.prg`, datamappen `l2data/`, `roms/C64/` (kernal, basic og chargen) og
+eventuelt `vice/` (med `x64sc`). `--intro`, `--menu` og `--start N` starter uden vindue. Introen
+pakker programmet ud i REU'en på forhånd og sætter REU `$7F055` = `$49`. En valgt bane skrives i
+`$7F053` (`$B5`, nummer; 255 = hovedmenuen), og så springes introen over. Fremgangen gemmes i
+`l2data/lemmings2.sav`. Windows-udgaven er kun bygget, ikke prøvet.
 
 ### Prøver med styring
 
 `./build.sh script` bygger en udgave, der læser joysticket fra en tabel i REU'en, og
-`test/play.py` kører den i VICE og gemmer et skærmbillede.
+`test/play.py` kører den i VICE og gemmer et skærmbillede. `test/data.py` gør det samme hele vejen
+fra drev 8, som spilleren får det, og udskriver, hvor længe hver hentning varer.
 
 Hvad der ikke tegnes endnu, står i [STAMMER.md](STAMMER.md), "Mangler i spillet".

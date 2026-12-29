@@ -34,6 +34,8 @@ static unsigned char wait_idle(void)
     return 1;
 }
 
+static unsigned char first_status; /* statussens foerste byte, raat */
+
 static unsigned char transfer(const unsigned char *head, unsigned char hlen, const char *name,
                               unsigned char *reply, unsigned char max)
 {
@@ -66,6 +68,7 @@ static unsigned char transfer(const unsigned char *head, unsigned char hlen, con
         if (!wait_not(ACCEPT, ACCEPT)) return TIMEOUT;
         if (state != MORE) break;
     }
+    first_status = ns ? s0 : 0xFE;
     if (ns < 2) return 0; /* ingen statustekst */
     return (unsigned char)((s0 - '0') * 10 + (s1 - '0'));
 }
@@ -74,6 +77,12 @@ unsigned char uci_command(const unsigned char *cmd, unsigned char len,
                           unsigned char *reply, unsigned char max)
 {
     return transfer(cmd, len, 0, reply, max);
+}
+
+unsigned char uci_raw(const unsigned char *cmd, unsigned char len, const char *name)
+{
+    if (transfer(cmd, len, name, 0, 0) == TIMEOUT) return TIMEOUT;
+    return first_status;
 }
 
 unsigned char uci_open(const char *path)
@@ -97,27 +106,32 @@ unsigned char uci_seek(unsigned long pos)
     return transfer(cmd, 6, 0, 0, 0);
 }
 
-unsigned char uci_load_reu(unsigned long reu_addr, unsigned long len)
+/* $21 LOAD_REU og $22 SAVE_REU */
+static unsigned char reu_file(unsigned char op, unsigned long reu_addr, unsigned long len)
 {
-    unsigned char cmd[10] = { DOS, 0x21 };
+    unsigned char cmd[10] = { DOS };
+    cmd[1] = op;
     put32(cmd + 2, reu_addr);
     put32(cmd + 6, len);
     return transfer(cmd, 10, 0, 0, 0);
 }
 
-unsigned char uci_create(const char *path)
+unsigned char uci_load_reu(unsigned long reu_addr, unsigned long len)
 {
-    /* skriv | opret | overskriv */
-    static const unsigned char head[3] = { DOS, 0x02, 0x0E };
-    return transfer(head, 3, path, 0, 0);
+    return reu_file(0x21, reu_addr, len);
 }
 
 unsigned char uci_save_reu(unsigned long reu_addr, unsigned long len)
 {
-    unsigned char cmd[10] = { DOS, 0x22 };
-    put32(cmd + 2, reu_addr);
-    put32(cmd + 6, len);
-    return transfer(cmd, 10, 0, 0, 0);
+    return reu_file(0x22, reu_addr, len);
+}
+
+unsigned char uci_create(const char *path)
+{
+    /* skriv | opret altid. Med "opret ny" ($04) oveni fejler den paa en fil,
+       der findes. */
+    static const unsigned char head[3] = { DOS, 0x02, 0x0A };
+    return transfer(head, 3, path, 0, 0);
 }
 
 void uci_close(void)

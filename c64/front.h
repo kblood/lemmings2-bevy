@@ -24,13 +24,14 @@ extern uint8_t front_ending;
 /* REU-kortet uden for banerne (de har 0-$7FFFF, musikken $80000; stammernes
    melodier $500000 og $B00000, se main.c) */
 #define FRONT_DATA  0x100000ul  /* build/front.bin (examples/c64-front.rs) */
-#define FRONT_SAVE  0x5F0000ul  /* fremgangen; lemmings2.sav paa SD/USB */
+#define FRONT_SAVE  0x5F0000ul  /* fremgangen; lemmings2.sav i datamappen */
 #define FRONT_COLOR 0x5F1000ul  /* farveram til skaerm A og B, 1 KB hver */
-#define VICE_LEVELS 0x600000ul  /* uden Command Interface: Classic-banerne, 512 KB hver */
 
-/* Henter skaermbillederne og fremgangen. pak = stien til l2levels.pak eller 0;
-   offset = hvor front.bin ligger i den. 0 = der er ingen skaermbilleder. */
-uint8_t front_init(const char *pak, unsigned long offset);
+/* Henter fremgangen og goer menuerne klar (datamappen er fundet, data_init).
+   0 = der er ingen skaermbilleder. */
+uint8_t front_init(void);
+/* 1 = maskinen kan skifte de 16 farver (egne paletter). */
+uint8_t front_palettes(void);
 /* Viser hovedmenuen; level >= 0 aabner forhaandsvisningen af den bane. */
 void front_open(int level);
 /* Skifter til resultatet af banen og husker det. */

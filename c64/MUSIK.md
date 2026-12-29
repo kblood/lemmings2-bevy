@@ -14,7 +14,8 @@ numre eller slutmelodien i spillet**, og intet af det her er prøvet på en C64 
 | `build/tunes.bin` (1152 KB) | 12 pladser a $18000: `L2TU`, længden, registrene på +16 | stamme 1-5 `$B00000`, 6-10 `$B80000`, 11-12 `$500000` | `0x4840000` |
 
 Pladserne er delt, så ingen melodi krydser en 512 KB-grænse, og intet af det, der lå der før, er
-flyttet. Alt hentes ved start. En bane spiller sin stammes nummer (banens nummer / 10, samme stil
+flyttet. Titlen hentes ved start, stammens nummer med banen og slutmelodien, når den skal bruges
+(i mappen `l2data/` er de egne grupper, [LAGRING.md](LAGRING.md)). En bane spiller sin stammes nummer (banens nummer / 10, samme stil
 som pc'en bruger). `irq.s` spiller ét billede pr. rasterafbrydelse fra en ring på 64 billeder, som
 hovedløkken fylder fra REU'en. Tempoet holder derfor, også når spillet har travlt. Lydeffekterne
 låner stemme 3. Højst to minutter af hver melodi er med. På NTSC går det 20 % for hurtigt.
@@ -84,6 +85,6 @@ Forskellen på VICE og maskinen er ikke undersøgt. Maskinen har ingen fysiske S
 ## Mangler
 
 - At nogen lytter til numrene, i VICE og på en C64 Ultimate.
-- Målt loadtid: starten henter nu 1,2 MB mere fra pakken.
+- Målt loadtid på C64 Ultimate.
 - Originalens slutsekvens (billederne i `endseq.dat`).
 - Ikke undersøgt: at spille de rigtige samples gennem "Ultimate Audio" fra REU'en.

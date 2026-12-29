@@ -1,4 +1,4 @@
-/* Ultimate Command Interface: henter filer fra SD/USB direkte ind i REU'en.
+/* Ultimate Command Interface: taler med firmwaren.
    Protokol: 1541u-documentation, "Core UCI Architecture" og "Ultimate DOS Target". */
 #ifndef L2UCI_H
 #define L2UCI_H
@@ -9,6 +9,10 @@ unsigned char uci_present(void);
    Svardata laegges i reply (hoejst max byte, nul-afsluttet). */
 unsigned char uci_command(const unsigned char *cmd, unsigned char len,
                           unsigned char *reply, unsigned char max);
+/* Som uci_command, men med navn bagefter; giver statussens foerste byte raat
+   (Software IEC-maalet $05 svarer med en byte, ikke med tekst). */
+unsigned char uci_raw(const unsigned char *cmd, unsigned char len, const char *name);
+/* DOS-maalet: filer paa SD-kort og USB-stik. */
 unsigned char uci_open(const char *path); /* kun laesning */
 unsigned char uci_seek(unsigned long pos);
 unsigned char uci_load_reu(unsigned long reu_addr, unsigned long len);

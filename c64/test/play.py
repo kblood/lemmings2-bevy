@@ -25,7 +25,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, root)
 import image as reu_image
 # banen alene: tabellen ligger i dens billede, og en kopi af banen ville overskrive den
-image = reu_image.image(level, classic=False)
+image = reu_image.image(level, chosen=False)
 image[0x7f052] = total
 if not menu:
     image[0x7f053:0x7f055] = bytes([0xB5, level])   # menuen aabner banens forhaandsvisning
@@ -38,17 +38,21 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(one, "rb") as f:
         image[:0x80000] = f.read()
 table = bytearray()
+before = 0
 for step in steps:
     at, what = step.split(":")
+    # tabellen har tiden siden forrige linje; et mindre tal er en ny bane
+    delta = int(at) - before if int(at) >= before else int(at)
+    before = int(at)
     arg = 0
     if what.startswith("g"):
         slot, lemming = (int(x) for x in what[1:].split("."))
         bits, arg = 0x80, lemming << 3 | slot
     else:
         bits = sum({"u": 1, "d": 2, "l": 4, "r": 8, "f": 16}.get(c, 0) for c in what)
-    table += int(at).to_bytes(2, "little") + bytes([bits, arg])
+    table += delta.to_bytes(2, "little") + bytes([bits, arg])
 table += b"\xff\xff\x00\x00"
-image[0x7f800:0x7f800 + len(table)] = table
+image[0x5b0000:0x5b0000 + len(table)] = table
 with tempfile.NamedTemporaryFile(suffix=".reu", delete=False) as f:
     f.write(image)
 # opstarten tager omkring tre sekunder, foer billedtaelleren gaar i gang

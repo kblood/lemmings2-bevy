@@ -1,7 +1,6 @@
-/* Den del af introen, der bliver i programmet: henter afspilleren til $9000 og kalder den.
+/* Den del af introen, der bliver i programmet: flytter afspilleren til $9000 og kalder den.
    Alt andet ligger i intro.bin (se ../INTRO.md). */
 #include "intro.h"
-#include "../uci.h"
 
 typedef unsigned char u8;
 #define P8(a) (*(volatile u8 *)(a))
@@ -19,16 +18,12 @@ static void fetch(unsigned c64, unsigned long reu, unsigned len)
     P8(0xDF01) = 0x91;
 }
 
-void intro_run(const char *pak)
+void intro_run(uint8_t own)
 {
     static u8 head[6];
-    if (pak && uci_present() && !uci_open(pak)) {
-        if (!uci_seek(INTRO_PAK)) uci_load_reu(INTRO_REU, 0x1500);
-        uci_close();
-    }
     fetch((unsigned)head, INTRO_REU, sizeof head);
     if (head[0] != 'L' || head[1] != '2' || head[2] != 'I' || head[3] != 'N') return;
     fetch(INTRO_CODE, INTRO_REU + 256, 0x1000);
     fetch(INTRO_CODE_HIGH, INTRO_REU + 256 + 0x1000, (head[4] | (unsigned)head[5] << 8) - 0x1000);
-    ((void (*)(const char *))INTRO_CODE)(pak);
+    ((void (*)(uint8_t))INTRO_CODE)(own);
 }

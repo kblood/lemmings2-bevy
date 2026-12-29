@@ -33,7 +33,9 @@ MEMORY {
     tape    (rw) : ORIGIN = 0x033C, LENGTH = 0x00C0
     screen0 (rw) : ORIGIN = 0x0400, LENGTH = 0x0400
     kern    (rw) : ORIGIN = KERN, LENGTH = 0x8800 - KERN
-    image   (r)  : ORIGIN = KERN, LENGTH = 0x5800   /* det, prg'en har fra KERN */
+    load1   (rx) : ORIGIN = 0x9000, LENGTH = 0x1000   /* indlaeseren */
+    load2   (rx) : ORIGIN = 0xC800, LENGTH = 0x0800
+    image   (r)  : ORIGIN = KERN, LENGTH = 0x6C00   /* det, prg'en har fra KERN */
     gap     (rw) : ORIGIN = 0x8880, LENGTH = 0x0380
     underio (rw) : ORIGIN = 0xD000, LENGTH = 0x1000
 }
@@ -56,6 +58,24 @@ SECTIONS {
         .frontov { *front.o(.text .text.* .rodata .rodata.*) }
     } > kern
 }
+/* Indlaeseren koerer kun uden for banetrinene; swap.s gemmer den i REU'en ved
+   start og henter den, foer den bruges. I prg'en ligger den efter menuerne. */
+SECTIONS {
+    .loadov 0x9000 : AT(LOADADDR(.frontov) + SIZEOF(.frontov)) {
+        *load.o(.text .text.load* .text.data_init .text.find .text.pak* .text.borrow .text.give_back
+                .text.fetch .text.hex .text.front_need .text.dma .text.slow .rodata .rodata.*)
+    } > load1
+    .highov 0xC800 : AT(LOADADDR(.loadov) + SIZEOF(.loadov)) {
+        *load.o(.text.*) *unpack.o(.text.*) *kio.o(.text.*)
+    } > load2
+}
+__load_load = LOADADDR(.loadov);
+__load_size = SIZEOF(.loadov);
+__high_load = LOADADDR(.highov);
+__high_size = SIZEOF(.highov);
+ASSERT(SIZEOF(.loadov) <= 0x1000, "indlaeserens 1. del er for stor");
+ASSERT(SIZEOF(.highov) <= 0x800, "indlaeserens 2. del er for stor");
+
 __kern_size = SIZEOF(.kern);
 __front_load = LOADADDR(.frontov);
 __front_size = SIZEOF(.frontov);

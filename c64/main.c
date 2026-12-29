@@ -5,7 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "front.h"
-#include "uci.h"
+#include "load.h"
 #include "intro/intro.h"
 #include "core.h"
 #include "reu.h"
@@ -74,74 +74,13 @@ static void turbo(u8 on)
     P8(0xD031) = on ? 15 : 0;
 }
 
-/* ---------- banedata fra SD/USB (pack.py, uci.c) ---------- */
-#define LEVEL_BYTES 0x80000ul
-
-static const char *pak_path;    /* den pakke, der sidst blev aabnet */
-
-static u8 open_pak(void)
-{
-    static const char *const paks[] = {
-        "/SD/lemmings2/l2levels.pak",        "/SD/C64/lemmings2/l2levels.pak",
-        "/USB0L0/lemmings2/l2levels.pak",    "/USB0L0/C64/lemmings2/l2levels.pak",
-        "/USB0L1/lemmings2/l2levels.pak",    "/USB0L1/C64/lemmings2/l2levels.pak",
-        "/Usb0/lemmings2/l2levels.pak",      "/Usb1/lemmings2/l2levels.pak",
-        "/Temp/l2levels.pak",
-    };
-    u8 i;
-    for (i = 0; i < sizeof paks / sizeof paks[0]; ++i)
-        if (!uci_open(paks[i])) break;
-    if (i == sizeof paks / sizeof paks[0]) return 0;
-    pak_path = paks[i];
-    return 1;
-}
-
-/* Uden Command Interface (VICE): banen kopieres fra VICE_LEVELS, hvis den er
-   lagt dertil (vice.sh). Ellers bruges det, der ligger i REU'en, medmindre den
-   er maerket som en anden bane ($7F053). */
-static u8 copy_level(u8 level)
-{
-    static u8 b[4];
-    u32 from = VICE_LEVELS + level * LEVEL_BYTES, o;
-    reu(FETCH, b, from + 0x30000ul, 4);
-    /* kun Classic-banerne ligger paa VICE_LEVELS; laengere oppe er der andet */
-    if (level >= 10 || memcmp(b, "L2GF", 4)) {
-        reu(FETCH, b, 0x7f053ul, 2);
-        return (u8)(b[0] != 0xB5 || b[1] == level);
-    }
-    for (o = 0; o < LEVEL_BYTES; o += 0x200) {
-        reu(FETCH, (u8 *)0x9e00, from + o, 0x200);
-        reu(STASH, (u8 *)0x9e00, o, 0x200);
-    }
-    return 1;
-}
-
-/* Henter banens REU-billede. 0 = filen eller banen mangler. */
-static u8 load_level(u8 level)
-{
-    u8 ok;
-    if (!uci_present()) {
-        turbo(1);
-        ok = copy_level(level);
-        turbo(0);
-        return ok;
-    }
-    if (!open_pak()) return 0;
-    ok = (u8)(!uci_seek(level * LEVEL_BYTES) && !uci_load_reu(0, LEVEL_BYTES));
-    uci_close();
-    return ok;
-}
-
 /* ---------- musik ---------- */
 /* REU $80000 (build/music.bin): "L2MU", u16 billeder i titel- og slutmelodien;
    melodierne paa +$10 og +$20000 med 16 byte pr. billede. Stammernes tolv
    (build/tunes.bin) har hver en plads a $18000 med "L2TU", u16 billeder og
-   registrene fra +16. Pladserne krydser ingen 512 KB-graense. I l2levels.pak
-   ligger music.bin efter banerne og tunes.bin paa TUNES_PAK; uden Command
-   Interface skal begge vaere lagt i REU'en (image.py). */
+   registrene fra +16. Pladserne krydser ingen 512 KB-graense. load.c henter
+   dem: titlen ved start, en stammes melodi foer dens foerste bane. */
 #define MUSIC 0x80000ul
-#define TUNES_PAK 0x4840000ul
-#define TUNE_SLOT 0x18000ul
 #define TRIBES 12
 #define TITLE TRIBES            /* 0..11 er stammerne */
 #define ENDING (TRIBES + 1)
@@ -159,14 +98,7 @@ static u8 tune_head[8];
 
 static void music_load(void)
 {
-    if (uci_present() && open_pak()) {
-        u32 at = TUNES_PAK;
-        u8 i;
-        if (!uci_seek(120 * LEVEL_BYTES)) uci_load_reu(MUSIC, 0x40000ul);
-        for (i = 0; i < TRIBES; ++i, at += TUNE_SLOT)
-            if (!uci_seek(at)) uci_load_reu((u32)tune_slot[i] << 8, TUNE_SLOT);
-        uci_close();
-    }
+    load_group(G_MUSIC);
     reu(FETCH, tune_head, MUSIC, 8);
     if (memcmp(tune_head, "L2MU", 4)) return;
     title_len = (u16)(tune_head[4] | (u16)tune_head[5] << 8);
@@ -200,6 +132,11 @@ static void music_select(u8 t)
         tune_at = MUSIC + 0x10ul;
         tune_len = title_len;
     } else if (t == ENDING) {
+        static u8 fetched;
+        if (!fetched) {         /* menuerne ligger der: indlaeseren maa kaldes */
+            loader_in();
+            fetched = (u8)(load_group(G_ENDING) != LOAD_FAILED);
+        }
         tune_at = MUSIC + 0x20000ul;
         tune_len = ending_len;
     } else if (t < TRIBES) {
@@ -242,7 +179,7 @@ static void frame_timer(u8 pal)
 
 /* ---------- joystick port 2 og tastatur ---------- */
 #ifdef SCRIPT
-static u16 script_zero;      /* tabellens tider taeller fra banens start */
+static u16 script_zero;      /* tabellens tider taeller fra forrige linje (og banens start) */
 static u8 script_give;       /* 1 + (lemming << 3 | evnens plads) fra tabellen */
 #endif
 
@@ -275,19 +212,25 @@ static u16 read_input(void)
     P8(0xDC01) = 0xFF;
     joy = (u8)(~P8(0xDC00) & 0x1F);
 #ifdef SCRIPT
-    /* Proever uden joystick: tabel i REU af {u16 billede, u8 joystick}. */
+    /* Proever uden joystick: tabel i REU af {u16 billeder efter forrige linje,
+       u8 joystick, u8}. Den ligger uden for banens billede. */
     {
         static u8 row[4];
         static u16 at;
         static u8 held;
-        reu(FETCH, row, 0x7f800ul + (u32)at * 4, 4);
+        reu(FETCH, row, 0x5b0000ul + (u32)at * 4, 4);
         if ((u16)(frame_count() - script_zero) >= (row[0] | (u16)row[1] << 8)) {
             held = row[2];
             if (held & 0x80) {          /* byte 3: giv en evne uden at sigte */
                 script_give = (u8)(row[3] + 1);
                 held = 0;
+            } else if (held & 0x60) {   /* saet markoeren: x (bit 0 er bit 8) / y */
+                if (held & 0x40) curx = (u16)((held & 1) << 8 | row[3]);
+                else cury = row[3];
+                held = 0;
             }
             ++at;
+            script_zero = frame_count();
         }
         joy = held;
     }
@@ -391,15 +334,25 @@ static void no_data(void)
     front_no_data();
 }
 
+static u8 many;                 /* startprogrammets antal lemminger (REU $7F052) */
+
 static void start_level(void)
 {
     u8 b[2];
     turbo(0);
-    if (!load_level(level)) {
-        no_data();
-        state = S_FRONT;
-        return;
+#ifdef AUTOTEST
+    if (core_fast != 1)         /* autoplay: banen ligger i REU'en */
+#endif
+    {
+        swap_front();           /* indlaeseren bruger menuernes plads som buffer */
+        loader_in();
+        if (!load_level(level)) {
+            no_data();
+            state = S_FRONT;
+            return;
+        }
     }
+    if (many) reu(STASH, &many, 0x7f052ul, 1);      /* banefilen har overskrevet det */
     swap_kernel();
     reu(FETCH, b, 0x7f000ul, 1);
     g_minutes = b[0];
@@ -568,6 +521,8 @@ int main(void)
 {
     u16 last, previous = 0, stable = 0;
     u8 pal, front_on = 1;
+    u8 device = P8(0xBA);       /* drevet, prg'en kom fra */
+    static u8 chosen[2];
     if (!reu_ok()) {
         /* smaa bogstaver vises som store i tegnsaettet */
         puts("lemmings 2 kraever en reu\npaa mindst 8 mb.");
@@ -582,7 +537,6 @@ int main(void)
     P8(0xDD02) |= 3;
     view_off(vic11, vic16);
     P8(0xD011) = 0x0B;          /* sort skaerm mens der hentes */
-    music_load();
     curx = 144;                 /* paa PLAY, og ved siden af forhaandsvisningens pile, */
     cury = 152;                 /* saa to tryk paa fire starter banen */
     irq_install();
@@ -603,27 +557,34 @@ int main(void)
     }
     core_fast = 0;
 #endif
-    /* skaermbillederne ligger efter de 120 baner og 256 KB musik i pakken */
     swap_front();
-    if (!front_init(pak_path, 120 * LEVEL_BYTES + 0x40000ul)) {
+    loader_in();
+    data_init(device);          /* mappen med datafiler (load.c) */
+    /* startprogrammet kan skrive en valgt banes nummer i REU $7F053-54: saa
+       aabnes den, og introen springes over */
+    reu(FETCH, chosen, 0x7f053ul, 2);
+    if (chosen[0] == 0xB5) reu(FETCH, &many, 0x7f052ul, 1);
+    if (!front_init()) {
         view_off(vic11, vic16);
-        puts("mangler skaermbillederne (front.bin)\ni reu'en. se c64/lagring.md.");
+        puts("mangler datafilerne (mappen l2data).\nse c64/lagring.md.");
         for (;;) ;
     }
-#if !defined(AUTOTEST) && !defined(SCRIPT)
-    intro_run(pak_path);        /* springes over med fire eller RETURN (intro/) */
+#ifndef AUTOTEST
+    /* springes over med fire eller RETURN, ogsaa mens den hentes (intro/) */
+    loader_in();
+    if (chosen[0] != 0xB5 && load_intro(front_palettes()))
+        intro_run(front_palettes());
 #endif
+    loader_in();
+    music_load();               /* efter introen, som har sin egen lyd */
     front_show();
     front_open(-1);
-    /* uden Command Interface (VICE) ligger kun nogle baner i REU'en; startprogrammet
-       skriver den valgtes nummer i $7F053-54, og saa aabnes den */
-    {
-        static u8 chosen[2];
-        reu(FETCH, chosen, 0x7f053ul, 2);
-        if (chosen[0] == 0xB5 && chosen[1] < 120) front_open(chosen[1]);
-    }
+    if (chosen[0] == 0xB5 && chosen[1] < 120) front_open(chosen[1]);
     turbo(1);
     last = frame_count();
+#ifdef SCRIPT
+    script_zero = last;
+#endif
     for (;;) {
         u16 now, raw, held, pressed;
         u8 frames;

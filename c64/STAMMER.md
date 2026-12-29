@@ -251,29 +251,33 @@ overlayenes assertions skrives af `ovl.py`).
 | `$8800`–`$887F` | sigtekorn | hånden |
 | `$8880`–`$8BFF` | fremgangen, kernens blokeringstabeller | samme (fremgangen overlever spillet) |
 | `$8C00`–`$8FFF` | skærm A | skærm A |
-| `$9000`–`$9FFF` | overlay, del 1: 4096 byte | banekopien i VICE (`$9E00`), før overlayet hentes |
+| `$9000`–`$9FFF` | overlay, del 1: 4096 byte | indlæseren, del 1 (3360 byte) |
 | `$A000`–`$BF3F` | bitmap A | bitmap A |
 | `$C000`–`$C47F` | skærm B, sigtekorn | skærm B, hånden |
-| `$C480`–`$CFFF` | overlay, del 2: 2944 byte | kortets buffere (`$C500`–`$C7FF`) |
+| `$C480`–`$CFFF` | overlay, del 2: 2944 byte | kortets buffere (`$C500`–`$C7FF`), indlæseren, del 2 (`$C800`, 1781 byte) |
 | `$D000`–`$DFFF` | RAM under I/O: `bob.s`' tabeller, musikkens ring | samme |
 | `$E000`–`$FF3F` | bitmap B | bitmap B |
 
 Hver bane har ca. **10100 byte** til sit overlay; resten deles (se
-"Kodestykker"). Spillet har ca. 670 byte til stak og ny
-resident kode (`script` ca. 580, testudgaven ca. 370). Den bløde stak bruges ikke i dag (llvm-mos
+"Kodestykker"). Spillet har 1068 byte til stak og ny
+resident kode (målt 29/12 efter den fælles indlæser; ca. 670 før). Den bløde stak bruges ikke i dag (llvm-mos
 giver funktionerne faste pladser); `link.ld` kræver mindst 256 byte.
 
 Regler:
 
 - **Kerne og menuer** ligger på samme adresser. `swap.S` gemmer begge i REU'en
-  (`$5E0000`, `$5E8000`), før bss nulstilles; `main.c` kalder `swap_front()` og
+  (`$5E0000`, `$5E8000`, og indlæserens to dele på `$5EC000` og `$5ED000`), før bss nulstilles; `main.c` kalder `swap_front()` og
   `swap_kernel()`, før den anden bruges. Intet i kernen må kaldes, mens menuerne
   ligger der (heller ikke `core_status`), og omvendt.
+- **Indlæseren** (`load.c`, `unpack.s`, `kio.s`) ligger dér, hvor banens overlay ligger under
+  spillet. `loader_in()` henter den fra REU'en og skal kaldes, før den bruges; overlayet hentes
+  først bagefter. Under hentning fra mappen låner den `$5800`–`$87FF` som buffer (gemt i REU
+  `$5D0000` og lagt tilbage) og siden `$0700` til udpakningen. `uci.c` er altid i programmet.
 - En funktion i `front.c`, der skal kaldes under spillet, skal omdøbes til
   `LOWCODE` i `build.sh` ligesom `front_total`. `front.c` oversættes derfor uden LTO.
 - Kernens kode skal stå i `.text.kern`; almindelig `.text` bliver i programmet.
 - Vokser kernen forbi `$7C00`, eller menuerne forbi `$8800`: sænk `KERN` i `link.ld`.
-- prg'en fylder ca. 37 KB, for stak og bss er nuller i filen, og menuerne ligger
+- prg'en fylder ca. 44 KB, for stak og bss er nuller i filen, og menuerne ligger
   efter kernen (op til ca. `$9C00`). Efter en reset skal den hentes igen; `RUN`
   alene virker ikke.
 - Programmet linkes ikke længere med Rust-biblioteket (kun `memcpy`, `memcmp` og

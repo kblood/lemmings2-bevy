@@ -26,7 +26,7 @@ import image as reu_image
 prg = prg or str(root / "build/l2c64-script.prg")
 
 n = int(level) if level is not None else 0
-image = reu_image.image(n, classic=False)
+image = reu_image.image(n, chosen=False)
 if level is not None:
     image[0x7f053:0x7f055] = bytes([0xB5, n])
 if gold:
@@ -37,11 +37,14 @@ if gold:
     save[126:246] = bytes([3]) * 120
     image[0x5F0000:0x5F0000 + len(save)] = save
 table = bytearray()
+before = 0
 for step in args:
     at, what = step.split(":")
+    delta = int(at) - before if int(at) >= before else int(at)     # som play.py
+    before = int(at)
     bits = sum({"u": 1, "d": 2, "l": 4, "r": 8, "f": 16}.get(c, 0) for c in what)
-    table += int(at).to_bytes(2, "little") + bytes([bits, 0])
-image[0x7f800:0x7f804 + len(table)] = table + b"\xff\xff\x00\x00"
+    table += delta.to_bytes(2, "little") + bytes([bits, 0])
+image[0x5b0000:0x5b0004 + len(table)] = table + b"\xff\xff\x00\x00"
 
 # melodierne: et billede som de seks frekvenser og bredde/kontrol, der skrives
 def frames(data, start, count):

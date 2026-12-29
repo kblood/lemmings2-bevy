@@ -13,6 +13,7 @@
 #include <string.h>
 #include "reu.h"
 #include "uci.h"
+#include "load.h"
 #include "front.h"
 
 typedef uint8_t u8;
@@ -76,12 +77,11 @@ static u8 screen, redraw;
 static u8 tribe, level_no;      /* banen paa forhaandsvisningen */
 static u8 res_saved, res_medal, res_total, res_complete;
 static int res_gold;
-static u8 hidden_ab;            /* 0 = tegn i A, 1 = tegn i B */
+static u8 front_hidden;         /* 0 = tegn i A, 1 = tegn i B */
 static u8 hover;                /* stammen, kortet viser navnet paa */
 static u8 look[2][2];           /* skaerm A og B: baggrund og $D016 */
 static u8 corners, speed, no_data;
 uint8_t front_ending;
-static const char *sav_path;    /* lemmings2.sav ved siden af pakken */
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
@@ -111,7 +111,21 @@ __attribute__((noinline)) static void dma(u8 cmd, const void *c64, u32 addr, u16
     }
     chunk(cmd, (unsigned)c64, addr, len);
 }
-#define FETCH(to, from, len) dma(0x91, (const void *)(to), from, len)
+/* Skaermbillederne hentes efter behov, i stykker paa 32 KB (load.c). */
+static u8 have(u16 block) { return loaded_front[(u8)block >> 3] & (u8)(1 << (block & 7)); }
+
+__attribute__((noinline)) static void get(const void *c64, u32 addr, u16 len)
+{
+    if (addr >= FRONT_DATA && addr < FRONT_DATA + 0x400000ul) {
+        u32 at = addr - FRONT_DATA;
+        if (!have((u16)(at >> 15)) || !have((u16)((at + len - 1) >> 15))) {
+            loader_in();
+            front_need(addr, len);
+        }
+    }
+    dma(0x91, c64, addr, len);
+}
+#define FETCH(to, from, len) get((const void *)(to), from, len)
 #define STASH(from, to, len) dma(0x90, from, to, len)
 #define COLOR(ab) (FRONT_COLOR + (u16)(ab) * 1024u)
 
@@ -220,31 +234,22 @@ uint8_t front_total(uint8_t n)
     return t ? t : FULL;
 }
 
-/* Skriver fremgangen til REU'en og, med Command Interface, til SD/USB. */
+/* Skriver fremgangen til REU'en og til lemmings2.sav i datamappen. */
 static u8 store(void)
 {
-    u8 ok = 1;
     STASH(SAVE, FRONT_SAVE, sizeof *SAVE);
-    if (sav_path) {
-        P8(0xD031) = 0;         /* uci.c taeller sin ventetid ved 1 MHz */
-        ok = 0;
-        if (!uci_create(sav_path)) {
-            ok = (u8)!uci_save_reu(FRONT_SAVE, sizeof *SAVE);
-            uci_close();
-        }
-        P8(0xD031) = 15;
-    }
-    return ok;
+    loader_in();
+    return save_file(SAVE, sizeof *SAVE);
 }
 
 /* ---------- skaermen ---------- */
 static void load_screen(u16 n)
 {
-    u32 at = entry(n), to = COLOR(hidden_ab);
+    u32 at = entry(n), to = COLOR(front_hidden);
     u16 left;
-    FETCH(bitmap_at[hidden_ab], at, 8000);
-    FETCH(screen_at[hidden_ab], at + 8000, 1000);
-    FETCH(look[hidden_ab], at + 10000, 2);
+    FETCH(bitmap_at[front_hidden], at, 8000);
+    FETCH(screen_at[front_hidden], at + 8000, 1000);
+    FETCH(look[front_hidden], at + 10000, 2);
     for (at += 9000, left = 1000; left; at += 64, to += 64) {
         u8 len = left > 64 ? 64 : (u8)left;
         FETCH(ROW, at, len);
@@ -272,7 +277,7 @@ static void patch(u16 n, u8 ab)
         FETCH(screen_at[ab] + o + (u16)r * 40, at, h[2]);
     for (r = 0; r < h[3]; ++r, at += h[2]) {
         u16 c = o + (u16)r * 40;
-        if (ab != hidden_ab) {
+        if (ab != front_hidden) {
             FETCH(0xD800u + c, at, h[2]);
         } else {
             FETCH(ROW, at, h[2]);
@@ -284,7 +289,7 @@ static void patch(u16 n, u8 ab)
 /* Viser det tegnede billede. */
 static void flip(void)
 {
-    u8 ab = hidden_ab;
+    u8 ab = front_hidden;
     while (P8(0xD012) != 251) ;
     if (ab) {
         P8(0xDD00) = P8(0xDD00) & 0xfc;         /* bank 3 */
@@ -298,7 +303,7 @@ static void flip(void)
     P8(0xD011) = 0x3B;
     P8(0xD020) = 0;
     FETCH(0xD800u, COLOR(ab), 1000);
-    hidden_ab ^= 1;
+    front_hidden ^= 1;
 }
 
 /* ---------- stammekortet ---------- */
@@ -353,7 +358,7 @@ static void cell_out(u16 c, u8 ab, u32 stuck)
     for (i = 0; i < 32; i += 4)
         *bits++ = (u8)(code[CELL[i]] << 6 | code[CELL[i + 1]] << 4 | code[CELL[i + 2]] << 2 | code[CELL[i + 3]]);
     P8(screen_at[ab] + c) = (u8)(set[1] << 4 | set[2]);
-    if (ab != hidden_ab) P8(0xD800u + c) = set[3];
+    if (ab != front_hidden) P8(0xD800u + c) = set[3];
     else STASH(&set[3], COLOR(ab) + c, 1);
 }
 
@@ -407,7 +412,7 @@ static void draw_map(void)
     }
     record(&shown[TRIBES], (u8)(NAMES + hover));
     touch(&shown[TRIBES]);
-    compose(hidden_ab);
+    compose(front_hidden);
 }
 
 /* Markoeren er flyttet til en anden stamme: kun navneskiltet tegnes om. */
@@ -417,7 +422,7 @@ static void rename_map(u8 t)
     record(&shown[TRIBES], (u8)(NAMES + t));
     memset(touched, 0, sizeof touched);
     touch(&shown[TRIBES]);
-    compose(hidden_ab ^ 1);
+    compose(front_hidden ^ 1);
 }
 
 /* ---------- forhaandsvisning og resultat ---------- */
@@ -425,12 +430,12 @@ static void draw_preview(void)
 {
     u8 n = level_no;
     load_screen(E_PREVIEW + n);
-    patch((u16)(E_COUNT + tribe * FULL + front_total(n) - 1), hidden_ab);
+    patch((u16)(E_COUNT + tribe * FULL + front_total(n) - 1), front_hidden);
     if (SAVE->now.medal[n])
-        patch((u16)(E_LEVEL_PATCH + n * 5 + SAVE->now.medal[n] - 1), hidden_ab);
+        patch((u16)(E_LEVEL_PATCH + n * 5 + SAVE->now.medal[n] - 1), front_hidden);
     if (n % LEVELS != LEVELS - 1 && level_open((u8)(n + 1)))
-        patch((u16)(E_LEVEL_PATCH + n * 5 + 3), hidden_ab);
-    if (no_data) patch(E_NOTICE + N_NODATA, hidden_ab);
+        patch((u16)(E_LEVEL_PATCH + n * 5 + 3), front_hidden);
+    if (no_data) patch(E_NOTICE + N_NODATA, front_hidden);
 }
 
 /* Programmets fjorten kommentarer (menus.rs: comment). */
@@ -453,7 +458,7 @@ static void draw_result(void)
         return;
     }
     load_screen((u16)(E_RESULT + (comment() - 1) * 2 + res_complete));
-    patch((u16)(E_SAVED + res_saved - 1), hidden_ab);
+    patch((u16)(E_SAVED + res_saved - 1), front_hidden);
 }
 
 static void pointer_place(void)
@@ -527,7 +532,7 @@ void front_result(uint8_t n, uint8_t saved, uint8_t total, int gold_loss)
 
 static void notice(u8 n)
 {
-    patch((u16)(E_NOTICE + n), hidden_ab ^ 1);
+    patch((u16)(E_NOTICE + n), front_hidden ^ 1);
 }
 
 /* Et klik, som front.rs: click. Returnerer en bane, der skal spilles, eller -1. */
@@ -666,35 +671,18 @@ void front_no_data(void)
     no_data = 1;
 }
 
-uint8_t front_init(const char *pak, unsigned long offset)
+uint8_t front_palettes(void) { return set_base != 0; }
+
+uint8_t front_init(void)
 {
     static u8 head[8];
-    if (pak && !uci_open(pak)) {
-        if (!uci_seek(offset) && !uci_load_reu(FRONT_DATA, 16)) {
-            FETCH(head, FRONT_DATA, 8);
-            if (!memcmp(head, "L2FE", 4) && !uci_seek(offset))
-                uci_load_reu(FRONT_DATA, head[4] | (u32)head[5] << 8 | (u32)head[6] << 16);
-        }
-        uci_close();
-    }
     FETCH(head, FRONT_DATA, 8);
     if (memcmp(head, "L2FE", 4)) return 0;
     palette_init();
     map_data = entry(E_MAP_DATA);
-    if (pak) {
-        /* lemmings2.sav ligger ved siden af pakken */
-        static char path[40];
-        u8 n = (u8)strlen(pak);
-        memcpy(path, pak, n + 1);
-        while (n && path[n - 1] != '/') --n;
-        strcpy(path + n, "lemmings2.sav");
-        sav_path = path;
-        if (!uci_open(path)) {
-            uci_load_reu(FRONT_SAVE, sizeof *SAVE);
-            uci_close();
-        }
-    }
-    FETCH(SAVE, FRONT_SAVE, sizeof *SAVE);
+    /* filen gaar forud for det, der ligger i REU'en */
+    loader_in();
+    if (!load_save(SAVE, sizeof *SAVE)) FETCH(SAVE, FRONT_SAVE, sizeof *SAVE);
     if (memcmp(SAVE->magic, "L2S1", 4)) {
         memset(SAVE, 0, sizeof *SAVE);
         memcpy(SAVE->magic, "L2S1", 4);

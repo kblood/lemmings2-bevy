@@ -1,26 +1,26 @@
-//! Vælg en bane, og den startes i VICE. Ved siden af programmet ligger
-//! `l2c64.prg`, `l2levels.pak` (120 banebilleder a 512 KB) og eventuelt
-//! `vice/` og `roms/`. Ellers bruges `x64sc` fra PATH eller `L2_VICE`.
-//! `--start N` starter bane N (1-120) uden vindue; resten gives videre til VICE.
+//! Start spillet i VICE: introen, hovedmenuen eller en valgt bane. Ved siden af
+//! programmet ligger `l2c64.prg`, datamappen `l2data/` (pack.py), som VICE får
+//! som drev 8, og eventuelt `vice/` og `roms/C64/`. Ellers bruges `x64sc` fra
+//! PATH eller `L2_VICE`. `--intro`, `--menu` og `--start N` (bane 1-120) starter
+//! uden vindue; resten gives videre til VICE.
 #![windows_subsystem = "windows"]
 
 use eframe::egui;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
-const LEVEL_BYTES: usize = 512 * 1024;
 const REU_BYTES: usize = 16 * 1024 * 1024;
-const MUSIC: usize = 0x80000;
-const MUSIC_BYTES: usize = 0x40000;
-/// Stammernes melodier: pladsen i pakken og i REU'en (main.c, image.py).
-const TUNES_PAK: usize = 0x484_0000;
-const TUNE_SLOT: usize = 0x18000;
-const FRONT: usize = 0x100000;
-const CLASSIC: usize = 0x600000;
+/// Grupperne med introens hoved og lyd og med dens faste farver (load.h).
+const INTRO_GROUPS: [u16; 2] = [0x300, 0x301];
 const TRIBES: [&str; 12] = ["Classic", "Beach", "Cavelem", "Circus", "Egyptian", "Highland",
     "Medieval", "Outdoor", "Polar", "Shadow", "Space", "Sports"];
+
+#[derive(Clone, Copy)]
+enum Start {
+    Intro,
+    Menu,
+    Level(usize),
+}
 
 fn here() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default()
@@ -39,66 +39,103 @@ fn reu_file() -> PathBuf {
     std::env::temp_dir().join(format!("l2c64-{}.reu", std::process::id()))
 }
 
-/// Banens billede skrives til en midlertidig REU-fil, og VICE startes med den.
-fn start(level: usize, hundred: bool, full: bool, mouse: bool, extra: &[String]) -> Result<Child, String> {
+/// Pakker en datafil ud i REU-billedet, som unpack.s gør (formatet: pack.py).
+fn unpack(file: &[u8], reu: &mut [u8]) -> Option<()> {
+    let mut at = u32::from_le_bytes([*file.get(3)?, *file.get(4)?, *file.get(5)?, 0]) as usize;
+    let mut i = 6;
+    loop {
+        let t = *file.get(i)? as usize;
+        i += 1;
+        if t == 0 {
+            return Some(());
+        }
+        if t < 0x80 {
+            reu.get_mut(at..at + t)?.copy_from_slice(file.get(i..i + t)?);
+            i += t;
+            at += t;
+        } else if t >= 0xe0 {
+            let n = ((t & 31) << 8 | *file.get(i)? as usize) + 1;
+            reu.get_mut(at..at + n)?.fill(*file.get(i + 1)?);
+            i += 2;
+            at += n;
+        } else {
+            let mut n = (t & 63) + 4;
+            if t >= 0xc0 {
+                n = ((t & 31) << 8 | *file.get(i)? as usize) + 4;
+                i += 1;
+            }
+            let off = u16::from_le_bytes([*file.get(i)?, *file.get(i + 1)?]) as usize;
+            i += 2;
+            if off == 0 || off > at || at + n > reu.len() {
+                return None;
+            }
+            // byte for byte: kilden må gerne overlappe målet
+            for k in at..at + n {
+                reu[k] = reu[k - off];
+            }
+            at += n;
+        }
+    }
+}
+
+/// Introen i REU'en på forhånd: hentet gennem drevet tager den knap to
+/// minutter. Mangler filerne, henter spillet den selv (eller springer den over).
+fn preload_intro(data: &Path, reu: &mut [u8]) -> Option<()> {
+    for group in INTRO_GROUPS {
+        let folder = data.join(format!("{:02x}", group >> 3));
+        for part in 0.. {
+            let file = std::fs::read(folder.join(format!("{group:03x}{part:03x}"))).ok()?;
+            unpack(&file, reu)?;
+            if file[2] & 1 != 0 {
+                break;
+            }
+        }
+    }
+    reu[0x7f055] = 0x49; // load.h: INTRO_READY
+    Some(())
+}
+
+/// REU'en skrives til en midlertidig fil, og VICE startes med den og datamappen.
+fn start(what: Start, hundred: bool, full: bool, mouse: bool, extra: &[String]) -> Result<Child, String> {
     let dir = here();
     let prg = dir.join("l2c64.prg");
-    let pak = dir.join("l2levels.pak");
-    if !prg.is_file() {
-        return Err(format!("Mangler {}", prg.display()));
+    let data = dir.join("l2data");
+    for (path, found) in [(&prg, prg.is_file()), (&data, data.is_dir())] {
+        if !found {
+            return Err(format!("Mangler {}", path.display()));
+        }
     }
-    // Som image.py: banen paa 0, musikken paa $80000, skaermbillederne paa $100000 og de ti
-    // Classic-baner paa $600000, saa spillets menu selv kan skifte bane. I pakken ligger
-    // musikken efter de 120 baner og skaermbillederne efter musikken.
     let mut image = vec![0; REU_BYTES];
-    File::open(&pak)
-        .and_then(|mut f| {
-            let mut read = |from: usize, to: &mut [u8]| {
-                f.seek(SeekFrom::Start(from as u64))?;
-                f.read_exact(to)
-            };
-            read(level * LEVEL_BYTES, &mut image[..LEVEL_BYTES])?;
-            read(120 * LEVEL_BYTES, &mut image[MUSIC..MUSIC + MUSIC_BYTES])?;
-            for n in 0..10 {
-                read(n * LEVEL_BYTES, &mut image[CLASSIC + n * LEVEL_BYTES..][..LEVEL_BYTES])?;
-            }
-            let at = 120 * LEVEL_BYTES + MUSIC_BYTES;
-            let mut head = [0; 8];
-            read(at, &mut head)?;
-            let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
-            if &head[..4] != b"L2FE" || size > CLASSIC - FRONT {
-                return Err(std::io::Error::other("pakken har ingen skærmbilleder (kør pack.py igen)"));
-            }
-            read(at, &mut image[FRONT..FRONT + size])?;
-            for n in 0..12 {
-                let to = match n {
-                    0..5 => 0xB0_0000 + n * TUNE_SLOT,
-                    5..10 => 0xB8_0000 + (n - 5) * TUNE_SLOT,
-                    _ => 0x50_0000 + (n - 10) * TUNE_SLOT,
-                };
-                read(TUNES_PAK + n * TUNE_SLOT, &mut image[to..to + TUNE_SLOT])?;
-            }
-            Ok(())
-        })
-        .map_err(|e| format!("Kan ikke læse bane {} i {}: {e}", level + 1, pak.display()))?;
-    if hundred {
-        image[0x7f052] = 100; // antal lemminger; 0 = stammens eget
+    match what {
+        Start::Intro => {
+            preload_intro(&data, &mut image);
+        }
+        // $B5 = ingen intro; banens nummer, eller 255 for hovedmenuen
+        Start::Menu => image[0x7f053..0x7f055].copy_from_slice(&[0xb5, 255]),
+        Start::Level(level) => image[0x7f053..0x7f055].copy_from_slice(&[0xb5, level as u8]),
     }
-    // banens nummer, saa spillets menu viser den rigtige
-    image[0x7f053] = 0xB5;
-    image[0x7f054] = level as u8;
+    if hundred {
+        // antal lemminger; 0 = stammens eget. Spillet læser det kun sammen med $B5.
+        image[0x7f052] = 100;
+        if matches!(what, Start::Intro) {
+            image[0x7f053..0x7f055].copy_from_slice(&[0xb5, 255]);
+        }
+    }
     let reu = reu_file();
     std::fs::write(&reu, image).map_err(|e| format!("Kan ikke skrive {}: {e}", reu.display()))?;
 
     let program = vice();
     let mut cmd = Command::new(&program);
     cmd.arg("-default");
-    for (option, file) in [("-kernal", "kernal-901227-03.bin"), ("-basic", "basic-901226-01.bin"), ("-chargen", "chargen-901225-01.bin")] {
-        let rom = dir.join("roms").join(file);
-        if rom.is_file() {
-            cmd.arg(option).arg(rom);
-        }
+    // Med -kernal og lignende slår VICE de virtuelle drev fra, så ROM'erne
+    // findes gennem -directory (roms/C64/...). "$$" er VICE's egne mapper.
+    let roms = dir.join("roms");
+    if roms.join("C64").is_dir() {
+        let mut list = roms.into_os_string();
+        list.push(if cfg!(windows) { ";$$" } else { ":$$" });
+        cmd.arg("-directory").arg(list);
     }
+    cmd.args(["-device8", "1", "-fs8"]).arg(&data).args(["+drive8truedrive", "-virtualdev8"]);
     cmd.args(["-reu", "-reusize", "16384", "-reuimage"]).arg(&reu).args(["-autostartprgmode", "1"]);
     if mouse {
         cmd.args(["-controlport1device", "3", "-mouse"]);
@@ -121,16 +158,20 @@ struct App {
 }
 
 impl App {
-    fn play(&mut self, level: usize) {
-        // en bane ad gangen: den forrige lukkes
+    fn play(&mut self, what: Start) {
+        // et spil ad gangen: den forrige lukkes
         if let Some(mut old) = self.running.take() {
             let _ = old.kill();
             let _ = old.wait();
         }
-        match start(level, self.hundred, self.full, !self.no_mouse, &[]) {
+        match start(what, self.hundred, self.full, !self.no_mouse, &[]) {
             Ok(child) => {
                 self.running = Some(child);
-                self.message = format!("{} bane {} starter. Tryk RETURN på forhåndsvisningen.", TRIBES[level / 10], level % 10 + 1);
+                self.message = match what {
+                    Start::Intro => "Introen starter. RETURN springer den over.".into(),
+                    Start::Menu => "Hovedmenuen starter.".into(),
+                    Start::Level(n) => format!("{} bane {} starter. Tryk RETURN på forhåndsvisningen.", TRIBES[n / 10], n % 10 + 1),
+                };
             }
             Err(e) => self.message = e,
         }
@@ -147,6 +188,15 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.heading("Lemmings 2 på C64");
             ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.add_sized([180.0, 34.0], egui::Button::new("Intro og hovedmenu")).clicked() {
+                    self.play(Start::Intro);
+                }
+                if ui.add_sized([120.0, 34.0], egui::Button::new("Hovedmenu")).clicked() {
+                    self.play(Start::Menu);
+                }
+            });
+            ui.add_space(8.0);
             egui::ComboBox::from_label("Stamme")
                 .selected_text(TRIBES[self.tribe])
                 .show_ui(ui, |ui| {
@@ -158,7 +208,7 @@ impl eframe::App for App {
             egui::Grid::new("levels").spacing([8.0, 8.0]).show(ui, |ui| {
                 for lev in 0..10 {
                     if ui.add_sized([86.0, 34.0], egui::Button::new(format!("Bane {}", lev + 1))).clicked() {
-                        self.play(self.tribe * 10 + lev);
+                        self.play(Start::Level(self.tribe * 10 + lev));
                     }
                     if lev % 5 == 4 {
                         ui.end_row();
@@ -196,9 +246,17 @@ impl eframe::App for App {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|a| a == "--start") {
-        let level = args.get(1).and_then(|a| a.parse::<usize>().ok()).filter(|n| (1..=120).contains(n)).unwrap_or(1);
-        match start(level - 1, false, false, true, args.get(2..).unwrap_or(&[])) {
+    let chosen = match args.first().map(String::as_str) {
+        Some("--intro") => Some((Start::Intro, 1)),
+        Some("--menu") => Some((Start::Menu, 1)),
+        Some("--start") => {
+            let level = args.get(1).and_then(|a| a.parse::<usize>().ok()).filter(|n| (1..=120).contains(n)).unwrap_or(1);
+            Some((Start::Level(level - 1), 2))
+        }
+        _ => None,
+    };
+    if let Some((what, rest)) = chosen {
+        match start(what, false, false, true, args.get(rest..).unwrap_or(&[])) {
             Ok(mut child) => {
                 let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
                 let _ = std::fs::remove_file(reu_file());
@@ -211,7 +269,7 @@ fn main() {
         }
     }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([500.0, 540.0]).with_title("Lemmings 2 på C64"),
+        viewport: egui::ViewportBuilder::default().with_inner_size([500.0, 590.0]).with_title("Lemmings 2 på C64"),
         ..Default::default()
     };
     if let Err(e) = eframe::run_native("l2-c64-start", options, Box::new(|_| Ok(Box::<App>::default()))) {

@@ -252,7 +252,7 @@ static void clear(u16 at, u16 len)
     P8(0xDF0A) = 0;
 }
 
-__attribute__((section(".text.entry"), used)) void intro_player(const char *pak)
+__attribute__((section(".text.entry"), used)) void intro_player(u8 with_own)
 {
     u8 flags, saved[6], port, ddr_a, ddr_b, own = 0, buffer = 0, dur, i;
     u8 irq_mask;
@@ -291,17 +291,8 @@ __attribute__((section(".text.entry"), used)) void intro_player(const char *pak)
         offset[i][0] = d[0] | (u32)d[1] << 8 | (u32)d[2] << 16;
         offset[i][1] = d[4] | (u32)d[5] << 8 | (u32)d[6] << 16;
     }
-    /* egne farver kun, naar maskinen kan skifte palet, og pakken er ved haanden */
-    if (pak && uci_present() && offset[2][1] && !palette_command(0x51, 0, machine)) own = 1;
-    if (pak && uci_present() && !uci_open(pak)) {
-        u8 set = own ? 2 : 1;
-        uci_seek(INTRO_PAK + offset[0][0]);
-        uci_load_reu(INTRO_REU + offset[0][0], offset[0][1]);
-        /* billedsaettet laegges altid paa de faste farvers plads */
-        uci_seek(INTRO_PAK + offset[set][0]);
-        uci_load_reu(INTRO_REU + offset[1][0], offset[set][1]);
-        uci_close();
-    }
+    /* egne farver: indlaeseren har lagt det saet paa de faste farvers plads */
+    if (with_own && uci_present() && !palette_command(0x51, 0, machine)) own = 1;
     sounds = INTRO_REU + offset[0][0];
     sounds_end = sounds + offset[0][1];
     pictures = INTRO_REU + offset[1][0];

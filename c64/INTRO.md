@@ -83,10 +83,13 @@ holdes ved start, skal slippes først. Uden `intro.bin` sker der ingenting.
 | hvor | hvad |
 |---|---|
 | `l2levels.pak` `0x4040000` | `intro.bin`, 4 MB efter skærmbillederne (`pack.py`) |
+| `l2data/60/300*`-`302*` | det samme, pakket: hoved og lyd, faste farver, egne farver |
 | REU `$C00000` | hoved, afspiller, lyd og det valgte billedsæt |
 | `$8C00`/`$A000`, `$C000`/`$E000` | skærm og bitmap, to buffere |
 
-På Ultimate henter afspilleren selv lyd og billedsæt fra pakken. Pakken vokser fra 63 til 70 MB.
+Spillets indlæser henter lyd og billedsæt, før afspilleren startes ([LAGRING.md](LAGRING.md)). I VICE
+tager det knap to minutter, så startprogrammet og `vice.sh` lægger de faste farver i REU'en på
+forhånd (REU `$7F055` = `$49`). Pakken vokser fra 63 til 70 MB.
 
 ## Sådan bygges og prøves den
 
@@ -100,13 +103,12 @@ Alle rammer kan kontrolleres mod data (i `c64`, efter `L2_INTRO_DUMP=1 sh intro/
     python3 intro/ramme.py ud.reu rammer 0 10000          # hver ramme fra VICE, gennem monitoren
     python3 intro/tjek.py rammer build/intro/fast.dump    # hvilke afviger, og hvor (kræver PIL)
 
-I VICE uden test-scriptet: `python3 c64/image.py 0 ud.reu --intro`. Uden `--intro` (og i `vice.sh`)
-opfører alt sig som før.
+I VICE: `sh c64/vice.sh` spiller introen og derefter hovedmenuen.
 
 ## Ikke afklaret eller ikke prøvet
 
-- **C64 Ultimate:** hentning fra pakken, egne paletter, tiden det tager at hente 2,7-3,3 MB, og
-  skiftet mellem hires og multicolour på rigtig hardware. Sættet med egne farver er kun set på pc'en.
+- **C64 Ultimate:** hentning fra pakken (1,3 s) og egne farver virker (29/12), men kun de første
+  billeder er set; hele forløbet og skiftet mellem hires og multicolour er ikke gennemgået på maskinen.
 - **Imod originalen:** efterligningen er ikke cyklusnøjagtig (blitterens tid er skønnet), og vi har
   ikke sammenlignet med en rigtig Amiga eller en fuld emulator. Scener, hvor en rigtig Amiga ikke
   kan følge med, kan derfor have et lidt andet tempo. Diskettens ventetider er ikke med.

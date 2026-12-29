@@ -5,8 +5,10 @@
 
 .equ REU_SWAP_KERN,  0x5e0000
 .equ REU_SWAP_FRONT, 0x5e8000
+.equ REU_SWAP_LOAD,  0x5ec000
+.equ REU_SWAP_HIGH,  0x5ed000
 
-.global swap_front, swap_kernel
+.global swap_front, swap_kernel, loader_in
 
 ; .init.050 koeres foer stak og bss (.init.100 og frem)
 .section .init.050,"ax",@progbits
@@ -40,7 +42,9 @@ swap_save:
 	swap 0x91, swap_probe, 0x7f040, 1
 	lda swap_probe
 	cmp #1
-	beq 1f
+	bne 2f			; for langt til en betinget gren
+	rts
+2:
 #endif
 	lda $01			; billedet kan naa ind under BASIC
 	pha
@@ -49,9 +53,18 @@ swap_save:
 	sta $01
 	swap 0x90, KERN, REU_SWAP_KERN, __kern_size
 	swap 0x90, __front_load, REU_SWAP_FRONT, __front_size
+	swap 0x90, __load_load, REU_SWAP_LOAD, __load_size
+	swap 0x90, __high_load, REU_SWAP_HIGH, __high_size
 	pla
 	sta $01
 1:	rts
+
+; indlaeseren (load.c) paa $9000 og $C800: hent den, foer den kaldes. Overlayene
+; og introens afspiller bruger de samme omraader.
+loader_in:
+	swap 0x91, 0x9000, REU_SWAP_LOAD, __load_size
+	swap 0x91, 0xc800, REU_SWAP_HIGH, __high_size
+	rts
 
 swap_front:
 	lda front_in

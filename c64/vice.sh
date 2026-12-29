@@ -1,19 +1,29 @@
 #!/bin/sh
-# Spil en bane i VICE i et vindue: sh c64/vice.sh [bane 1-120] [flere x64sc-valg]
-# Kraever banebilleder, musik og front.bin i c64/build (se LAGRING.md) og C64-ROM'er (VICE_ROMS).
-# Banens forhaandsvisning aabnes. Uden Command Interface ligger kun Classic-banerne i REU'en
-# (image.py). Fremgangen gemmes i build/lemmings2.sav.
+# Spil i VICE i et vindue, med datafilerne fra c64/build/l2data som drev 8:
+#   sh c64/vice.sh [intro|menu|bane 1-120] [flere x64sc-valg]
+# Uden valg spilles introen og derefter hovedmenuen; et banenummer aabner dens
+# forhaandsvisning. Kraever en bygget c64/build (LAGRING.md) og C64-ROM'er
+# (VICE_ROMS). Fremgangen gemmes i build/l2data/lemmings2.sav.
 set -e
 cd "$(dirname "$0")"
-bane=${1:-1}
+valg=${1:-intro}
 [ $# -gt 0 ] && shift
-both=$(mktemp --suffix=.reu)
-trap 'rm -f "$both"' EXIT
-python3 image.py $((bane - 1)) "$both"
 [ -f build/l2c64.prg ] || sh build.sh
+[ -d build/l2data ] || python3 pack.py
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+case $valg in
+    intro) python3 image.py --start "$tmp/start.reu" --intro ;;
+    menu) python3 image.py --start "$tmp/start.reu" ;;
+    *) python3 image.py --start "$tmp/start.reu" --bane $((valg - 1)) ;;
+esac
+# ROM'erne gennem -directory: med -kernal slaar VICE de virtuelle drev fra
 ROMS=${VICE_ROMS:-/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64}
-x64sc -default \
-    -kernal "$ROMS/kernal-901227-03.bin" -basic "$ROMS/basic-901226-01.bin" -chargen "$ROMS/chargen-901225-01.bin" \
-    -reu -reusize 16384 -reuimage "$both" -reuimagerw -controlport1device 3 -mouse -autostartprgmode 1 "$@" -autostart build/l2c64.prg
-# fremgangen gemmes til naeste gang
-python3 image.py --gem "$both"
+mkdir "$tmp/C64"
+for f in kernal-901227-03.bin basic-901226-01.bin chargen-901225-01.bin; do
+    [ -f "$ROMS/$f" ] && cp "$ROMS/$f" "$tmp/C64/"
+done
+x64sc -default -directory "$tmp:\$\$" \
+    -device8 1 -fs8 build/l2data +drive8truedrive -virtualdev8 \
+    -reu -reusize 16384 -reuimage "$tmp/start.reu" \
+    -controlport1device 3 -mouse -autostartprgmode 1 "$@" -autostart build/l2c64.prg
