@@ -40,7 +40,8 @@ struct Options {
     no_intro: bool,
 }
 
-/// The words of the command line; for a page those of its address, `?level=3&no-intro`.
+/// The words of the command line; for a page those of its address, `?level=3&no-intro`. An address may
+/// carry words that are not for us, and a page has nowhere to say what is wrong: those are left out.
 fn words() -> Vec<String> {
     #[cfg(not(target_arch = "wasm32"))]
     return std::env::args().skip(1).collect();
@@ -49,9 +50,12 @@ fn words() -> Vec<String> {
         let search = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
         let mut out = Vec::new();
         for part in search.trim_start_matches('?').split('&').filter(|p| !p.is_empty()) {
-            let (name, value) = part.split_once('=').map_or((part, None), |(n, v)| (n, Some(v)));
-            out.push(format!("--{name}"));
-            out.extend(value.filter(|v| !v.is_empty()).map(String::from));
+            let (name, value) = part.split_once('=').unwrap_or((part, ""));
+            match name {
+                "no-intro" | "mute" => out.push(format!("--{name}")),
+                "level" if value.parse().is_ok_and(|n: usize| n < 124) => out.extend(["--level".into(), value.into()]),
+                _ => {}
+            }
         }
         out
     }
@@ -175,7 +179,11 @@ fn main() -> AppExit {
         .insert_resource(options)
         .init_resource::<Waiting>()
         .add_systems(Startup, setup)
-        .add_systems(RunFixedMainLoop, collect_input.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop))
+        // Not before the game is there: a click while a page still loads would end the intro unseen.
+        .add_systems(
+            RunFixedMainLoop,
+            collect_input.run_if(resource_exists::<Game>).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+        )
         .add_systems(FixedUpdate, tick.run_if(resource_exists::<Game>))
         .add_systems(
             Update,
