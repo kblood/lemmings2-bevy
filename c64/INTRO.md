@@ -105,7 +105,7 @@ det er på plads. Et klik fører til kortet.
 
 Er alle tolv stammer færdige, tager kortet ikke mod klik, og efter 150 billeder afgøres resten
 (`$1721c`): slutningen, hvis alle 120 baner har mindst 30 reddede og guld, ellers en side med sten og
-teksten "Congratulations, you have rescued Lemmings from every tribe ..." (`$1777c`).
+en besked (`$1777c`).
 
 ### På C64
 
@@ -166,7 +166,7 @@ Talismanens data er beskrevet øverst i `src/award.rs`.
 | REU `$C00000` | den scene, der spilles, på introens plads (højst 0,5 MB) |
 | REU `$5D0000`-`$5D187F` | det, spritene dækker (`$8000`-`$887F`, `$D000`-`$DFFF`), mens scenen kører |
 
-Scenerne hentes først, når de skal vises. `front.c` husker kun, hvilken der er på vej; afspilleren selv regner
+Scenerne hentes først, når de skal vises: fra drev 8 i VICE 14 s hver. `front.c` husker kun, hvilken der er på vej; afspilleren selv regner
 metallerne ud af fremgangen i REU'en og svarer, om alt er klaret.
 
 ### Afvigelser fra originalen, og hvad der er valgt
@@ -210,6 +210,10 @@ I VICE: `sh c64/vice.sh` spiller introen og derefter hovedmenuen.
 - **Lyden** er ikke hørt af nogen: den er kun regnet. Om SID-udgaven minder om originalen, skal
   afgøres med ørerne. Fire Amiga-kanaler bliver til tre stemmer.
 - **Toninger** med de faste farver sker i spring.
-- **NTSC:** kører, men billederne er beregnet til PAL-takt; hver sjette ramme tælles ikke.
+- **NTSC:** hver sjette ramme tælles ikke. Målt i VICE: 20510 cykler pr. tick mod PAL's 19656, altså
+  20,05 ms mod 19,95 ms (0,5 % langsommere). Alle rammer af introen er rigtige også dér.
+- **Slutningen og talismanen** er kun set med de faste farver i VICE; det egne sæt er kun set som
+  prøvebilleder. De er ikke prøvet på en C64 Ultimate, og pakkens to pladser er kun kontrolleret som fil.
+  I prøven kaldes `front_result` fra monitoren i stedet for at spille en stammes sidste bane færdig.
 - Anden handling ved tryk i originalen end at afslutte, og hvad der sker, når introen kaldes fra
   spillets hovedprogram, er ikke undersøgt.

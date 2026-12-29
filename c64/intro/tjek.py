@@ -42,12 +42,16 @@ def learn(raw, pic):
 
 raws = [load(f) for f in files]
 step = max(1, len(raws) // 200)
+# kun billeder med lige saa mange punkter af hver farve kan vaere det samme
+like = {}
+for pic in pictures:
+    like.setdefault(tuple(sorted(filter(None, map(pic.count, range(16))))), []).append(pic)
 for raw in raws[::step]:
-    n = len({raw[i:i + 3] for i in range(0, len(raw), 3)})
-    if n < 3:
+    counts = tuple(sorted(n for n, _ in Image.frombytes("RGB", (320, 200), raw).getcolors(256)))
+    if len(counts) < 3:
         continue
-    for pic in pictures:
-        if len(set(pic)) == n and learn(raw, pic):
+    for pic in like.get(counts, []):
+        if learn(raw, pic):
             break
     if len(table) == 16:
         break

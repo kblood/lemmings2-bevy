@@ -4,15 +4,17 @@ en kampagne, der er spillet faerdig, laegges i lemmings2.sav, resultatsiden for 
 bane vises, og der klikkes paa "Award me!". Alt hentes fra build/l2data som drev 8.
 
   scene.py UD [--stamme N] [--guld | --metal N] [--stammer N,N..] [--ntsc] [--hver N]
-           [--tryk AFSPILLER:TICK ...] [--sider N] [--kun award|slut] [--ur]
+           [--tryk AFSPILLER:TICK ...] [--kun award|slut] [--ur]
 
   --guld      alle baner 60 reddet og guld (saa kommer slutningen); ellers er stamme n's metal n % 3 + 1
   --stammer   kun de stammer er klaret (ellers alle tolv)
   --hver N    gem hver N'te ramme (0: ingen) som UD/award-00012.png osv.; tallet er afspillerens ur
   --tryk      tryk paa det tidspunkt (award:200); ellers trykkes der, naar scenen venter
+  --tast A:TICK:TAST:N   holder en rigtig tast (xdotool i vores egen Xvfb) nede i N ticks, f.eks.
+              slut:400:Escape:4 (RUN/STOP) eller award:100:Return:60; saa trykkes der ikke ellers
   --ur        maal maskincyklerne pr. tick
 
-Koer fra c64 efter intro/build.sh, build.sh og pack.py. Billederne kontrolleres med scenetjek.py
+Koer fra c64 efter intro/build.sh, build.sh og pack.py; kraever xvfb og til --tast xdotool. Billederne kontrolleres med scenetjek.py
 (talismanen) og tjek.py (slutningen)."""
 import argparse
 import os
@@ -23,6 +25,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 c64 = pathlib.Path(__file__).resolve().parent.parent
@@ -36,6 +39,7 @@ ap.add_argument("--stammer")
 ap.add_argument("--ntsc", action="store_true")
 ap.add_argument("--hver", type=int, default=1)
 ap.add_argument("--tryk", nargs="*", default=[])
+ap.add_argument("--tast", nargs="*", default=[])
 ap.add_argument("--kun")
 ap.add_argument("--ur", action="store_true")
 args = ap.parse_args()
@@ -84,8 +88,12 @@ with socket.socket() as s:
     port = s.getsockname()[1]
 env = dict(os.environ, GDK_BACKEND="x11")
 env.pop("WAYLAND_DISPLAY", None)
+read, write = os.pipe()     # egen skaerm uden vindue
+xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "1024x768x24", "-ardelay", "1000000"], pass_fds=[write],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+env["DISPLAY"] = ":" + os.read(read, 16).decode().strip()
 vice = subprocess.Popen(
-    ["xvfb-run", "-a", "x64sc", "-default", "-warp", "+sound", "-directory", tmp.name + ":$$",
+    ["x64sc", "-default", "-warp", "+sound", "-directory", tmp.name + ":$$",
      "-device8", "1", "-fs8", str(folder), "+drive8truedrive", "-virtualdev8", "-reu", "-reusize", "16384",
      "-reuimage", tmp.name + "/start.reu", "-autostartprgmode", "1", "+autostart-delay-random",
      *(["-ntsc"] if args.ntsc else []), "-remotemonitor", "-remotemonitoraddress", f"ip4://127.0.0.1:{port}",
@@ -126,7 +134,7 @@ def peek(at, n):
 
 
 def clock():
-    return int(re.search(rb"(\d+)\s*\r?\n\(C:", send("r"))[1])
+    return int(re.search(rb"(\d+)\s*\r?\n\(C:", send("r"))[1])      # maskincykler
 
 
 def watch(at):
@@ -135,6 +143,7 @@ def watch(at):
 
 
 def until(at, same=None):
+    """Koer til adressen; med `same` til den kode ligger der."""
     n = watch(at)
     while True:
         run()
@@ -143,6 +152,14 @@ def until(at, same=None):
     send(f"del {n}")
 
 
+def xdotool(*what):
+    subprocess.run(["xdotool", *what], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+keys = {}
+for p in args.tast:
+    who, at, key, n = p.split(":")
+    keys.setdefault(who, []).extend([(int(at), "keydown", key), (int(at) + int(n), "keyup", key)])
 press = {}
 for p in args.tryk:
     who, at = p.split(":")
@@ -157,6 +174,7 @@ def scene(who):
     back = watch(main["front_tick"])
     quiet, before, hold = 0, None, list(press.get(who, []))
     first = last = 0
+    late = []
     while True:
         text = run()
         if re.search(rb"#%d " % back, text):
@@ -167,9 +185,28 @@ def scene(who):
             first = first or last
             count += 1
         if args.hver and now % args.hver == 0:
+            line = int(re.search(rb"(\d+) +\d+ +\d+\s*\r?\n\(C:", send("r"))[1])
+            if line < 240:      # afspilleren naaede foerst uret inde i naeste billede: vent, til det er tegnet
+                late.append(now)
+                n = watch(sym["position"])
+                send(f"cond {n} if RL > $fa")
+                while not re.search(rb"#%d " % n, run()):
+                    pass
+                send(f"del {n}")
             send(f'screenshot "{out}/{who}-{now:05d}.png" 2')
         frames += 1
-        if hold:
+        if who in keys:
+            while keys[who] and now >= keys[who][0][0]:
+                _, what, key = keys[who].pop(0)
+                window = subprocess.check_output(["xdotool", "search", "--onlyvisible", "--class", "x64sc"], env=env, text=True).split()[-1]
+                xdotool("windowfocus", window)
+                xdotool(what, key)
+                # afspilleren slutter foerst, naar tasten er sluppet, og saa er dens ur gaaet i staa
+                if what == "keydown":
+                    slip = threading.Timer(10, xdotool, ("keyup", key))
+                    slip.daemon = True
+                    slip.start()
+        elif hold:
             if now >= hold[0]:
                 hold.pop(0)
                 send(f"> {sym['hit']:04x} 01")
@@ -184,7 +221,8 @@ def scene(who):
                 quiet = 0
     send(f"del {stop}")
     send(f"del {back}")
-    print(f"{who}: {frames} ticks", f"; {(last - first) / max(count - 1, 1):.1f} cykler pr. tick" if args.ur else "", flush=True)
+    print(f"{who}: {frames} ticks", f"; {(last - first) / max(count - 1, 1):.1f} cykler pr. tick" if args.ur else "",
+          f"; uret kom inde i billedet {len(late)} gange" if late else "", flush=True)
 
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))    # saa VICE lukkes i finally
@@ -202,9 +240,7 @@ try:
         text += conn.recv(4096)
     conn.settimeout(900)
     tick, result = main["front_tick"], main["front_result"]
-    # menuerne er hentet: to gange, saa koden ligger der
-    until(tick, None)
-    entry = peek(tick, 8)
+    until(tick)
     # som main.c, naar banen er slut: front_result(bane, 60, 60, 0) kaldt herfra
     sp = int(re.search(rb"\.;[0-9a-f]{4} [0-9a-f]{2} [0-9a-f]{2} [0-9a-f]{2} ([0-9a-f]{2})", send("r"))[1], 16)
     send(f"> {0x100 + sp - 1:04x} {tick - 1 & 255:02x} {tick - 1 >> 8:02x}")
@@ -223,29 +259,28 @@ try:
     send(f'screenshot "{out}/resultat.png" 2')
     for name, v in (("curx", 0x30), ("cury", 0xA0), ("mouse_click", 0x10)):
         send(f"> {main[name]:04x} {v:02x}")
-    until(0x9000, None)
-    low = (build / "award-player.bin").read_bytes()[:16]
-    while peek(0x9000, 16) != low:
-        until(0x9000, None)
+    begin = clock()
+    until(0x9000, (build / "award-player.bin").read_bytes()[:16])
+    print(f"talismanen hentet paa {(clock() - begin) / 985248:.1f} s")
     scene("award")
     for _ in range(3):
         until(tick)
     send(f'screenshot "{out}/kort.png" 2')
     if len(list(tribes)) == 12 and args.kun != "award":
         who = "slut" if args.guld else "besked"
-        low = (build / ("intro-player.bin" if who == "slut" else "award-player.bin")).read_bytes()[:16]
-        until(0x9000, None)
-        while peek(0x9000, 16) != low:
-            until(0x9000, None)
+        begin = clock()
+        until(0x9000, (build / ("intro-player.bin" if who == "slut" else "award-player.bin")).read_bytes()[:16])
+        print(f"{who}: hentet {(clock() - begin) / 985248:.1f} s efter kortet")
         scene(who)
         for _ in range(3):
             until(tick)
         send(f'screenshot "{out}/kort2.png" 2')
     conn.sendall(b"quit\n")
     try:
-        vice.wait(60)
+        vice.wait(10)
     except subprocess.TimeoutExpired:
         pass
 finally:
     if vice.poll() is None:
         os.killpg(vice.pid, signal.SIGKILL)
+    xvfb.kill()

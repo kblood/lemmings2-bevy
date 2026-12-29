@@ -270,15 +270,22 @@ static void plan_splits(const u8 *mask)
     split_at[n + 1] = 0;
 }
 
-/* DMA til RAM under I/O: overfoerslen begynder ved en skrivning til $FF00 (den er bitmap B's). */
-__attribute__((noinline, section(".text.high.under"))) static void under(u16 c64, u32 reu, u16 len, u8 cmd)
+/* DMA til RAM under I/O: overfoerslen begynder ved en skrivning til $FF00 (den er bitmap B's).
+   En side ad gangen, saa baandenes afbrydelse kan komme til; REU'en taeller selv adresserne op. */
+__attribute__((noinline, section(".text.high.under"))) static void under(u16 c64, u32 reu, u8 pages, u8 cmd)
 {
-    __asm__ volatile("php\n\tsei");
-    transfer_reu(c64, reu, len, cmd);
-    P8(0x01) = 0x34;
-    P8(0xFF00) = P8(0xFF00);
-    P8(0x01) = 0x35;
-    __asm__ volatile("plp");
+    transfer_reu(c64, reu, 256, cmd);
+    for (;;) {
+        __asm__ volatile("php\n\tsei");
+        P8(0x01) = 0x34;
+        P8(0xFF00) = P8(0xFF00);
+        P8(0x01) = 0x35;
+        __asm__ volatile("plp");
+        if (!--pages) break;
+        P8(0xDF07) = 0;
+        P8(0xDF08) = 1;
+        P8(0xDF01) = cmd;
+    }
 }
 
 /* Tekstblokken: farve, antal baand, antal sprites; baandene; spritene. Hentes under billedet. */
@@ -291,19 +298,20 @@ __attribute__((noinline, section(".text.high.text"))) static void text(u8 both)
     text_end = (u8)(col[1] * 8);
     len = (u16)col[2] * 64;
     read(bands, &pictures, text_end);
-    under(TEXT_HIGH, pictures, len, 0x81);
-    if (both) dma(TEXT_LOW, pictures, len, 0x91);
-    pictures += len;
     for (i = 0; i < 7; ++i) {
         P8(0xD000 + i * 2) = x[i];
         P8(0xD027 + i) = col[0];
     }
     P8(0xD010) = 0x78;
     P8(0xD017) = P8(0xD01B) = P8(0xD01C) = P8(0xD01D) = 0;
+    /* spritene i den raekkefoelge, de vises: de foerste baand naar det, selv om det varer 70 linjer */
+    under(TEXT_HIGH, pictures, (u8)((col[2] + 3) >> 2), 0x81);
+    if (both) dma(TEXT_LOW, pictures, len, 0x91);
+    pictures += len;
 }
 
 /* Skifter mellem de to afbrydelser; kaldes under billedet. */
-__attribute__((noinline, section(".text.high.mode"))) static void text_mode(u8 on)
+__attribute__((noinline)) static void text_mode(u8 on)
 {
     __asm__ volatile("php\n\tsei");
     P8(0xD015) = on ? 0x7F : 0;
@@ -371,12 +379,12 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
         jump_buffer = d[3];
         tune_wait = (u16)(dir[33] | (u16)dir[34] << 8);
         dma((u16)head, TUNE, 8, 0x91);
-        if (head[0] == 'L' && head[1] == '2' && head[2] == 'M' && head[3] == 'U')
+        if (head[2] == 'M')     /* L2MU */
             tune_len = (u16)(head[6] | (u16)head[7] << 8);
         P8(0xD418) = 15;
         /* spritenes plads tilhoerer menuerne og musikken */
         dma(TEXT_LOW, SAVED, SAVED_LOW, 0x90);
-        under(TEXT_HIGH, SAVED + SAVED_LOW, 0x1000, 0x80);
+        under(TEXT_HIGH, SAVED + SAVED_LOW, 16, 0x80);
     }
 
     clear(0xA000, 8000);
@@ -421,6 +429,13 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
         }
         target += dur;
         while ((short)(target - ticks) > 0 && !skip && !hit) poll();
+        if (flags & F_TEXT) {
+            /* fra linje 218 er alle baand sat op, og text() naar foerst spritene efter det sidste: paa
+               NTSC er der ellers ikke tid til en hel side, foer den vises */
+            while (position() < lines - 33) poll();
+            if (flags & F_SAME) text(0);
+            if (!text_on) text_mode(1);
+        }
         /* vend billedet i starten af en ramme */
         now = ticks;
         while (ticks == now && !skip) poll();
@@ -433,8 +448,6 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
             split_page ^= 32;   /* tages i brug oeverst i billedet */
             colours();
         }
-        else if (flags & F_TEXT) text(0);
-        if (flags & F_TEXT && !text_on) text_mode(1);
         if (flags & F_TEXTOFF) text_mode(0);
         if (flags & F_PALETTE && own) palette_command(0x52, palette, 0);
         if (flags & F_WAIT) {
@@ -456,7 +469,7 @@ __attribute__((section(".text.entry"), used)) u8 intro_player(u8 with_own)
     if (film) {
         P8(0xD015) = 0;
         dma(TEXT_LOW, SAVED, SAVED_LOW, 0x91);
-        under(TEXT_HIGH, SAVED + SAVED_LOW, 0x1000, 0x81);
+        under(TEXT_HIGH, SAVED + SAVED_LOW, 16, 0x81);
     }
     if (own) palette_command(0x52, machine, 0);
     while (pressed()) ;         /* trykket maa ikke ogsaa ramme menuen */

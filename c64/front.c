@@ -606,6 +606,10 @@ static int click(u16 x, u8 y)
 /* Spiller en scene (intro/), der ligger dér, hvor indlaeseren ogsaa hoerer til. */
 static u8 play_scene(u16 group, u8 what)
 {
+#ifdef AUTOTEST                 /* proeven kommer aldrig hertil, og dens program er stoerre */
+    (void)group, (void)what;
+    return 0;
+#else
     u8 was = P8(0xD031), own = front_palettes(), next = 0;
     loader_in();
     if (load_scene(group, own)) {
@@ -616,6 +620,7 @@ static u8 play_scene(u16 group, u8 what)
     }
     redraw = 1;
     return next;
+#endif
 }
 
 /* Kaldes, mens en scene er paa vej: tryk paa kortet gaelder ikke. */
