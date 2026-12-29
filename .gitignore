@@ -27,9 +27,7 @@
 *.map
 /.pi/
 /out
-/c64/trial/rust6502/build/
 /c64/build/
-/c64/rs/src/data/
 /c64/musik/target/
 /c64/startapp/target/
 # proevefiler og udtraek af spillets data
