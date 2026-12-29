@@ -103,13 +103,21 @@ static u8 pak_whole(void)
     return ok;
 }
 
+/* Ligger det hele allerede i REU'en (samlet/)? */
+static u8 in_reu(void)
+{
+    static u8 mark[4];
+    fetch((u16)mark, STORE, 4);
+    return (u8)!memcmp(mark, "L2PK", 4);
+}
+
 /* Finder datamappen. device = $BA ved start (drevet, prg'en kom fra). */
 static void data_init(u8 device)
 {
     kdev = device >= 8 ? device : 8;
     load_reset();
     if (!uci_present()) {
-        load_by = BY_DRIVE;
+        load_by = in_reu() ? BY_REU : BY_DRIVE;
         return;
     }
     /* Med Command Interface bruges KERNAL aldrig: paa C64 Ultimate er LOAD
@@ -117,6 +125,7 @@ static void data_init(u8 device)
     turbo(0);                   /* uci.c taeller sin ventetid ved 1 MHz */
     if (find("l2levels.pak")) load_by = BY_PAK;
     else if (find("l2data/20/100000")) load_by = BY_UCI;    /* musikkens foerste fil */
+    else if (in_reu()) load_by = BY_REU;
 }
 
 uint8_t boot_first(void)
@@ -153,7 +162,11 @@ uint8_t boot_first(void)
 #ifndef AUTOTEST
     /* springes over med fire eller RETURN, ogsaa mens den hentes (intro/) */
     loader_in();
-    if (chosen[0] != 0xB5 && load_intro(front_palettes())) return intro_in();
+    if (chosen[0] != 0xB5 && load_intro(front_palettes()) && intro_in()) {
+        /* i det samlede billede kan slutningen ligge der fra foer en nulstilling */
+        fetch((u16)chosen, INTRO_REU + 32, 1);
+        return (u8)!chosen[0];
+    }
 #endif
     return 0;
 }

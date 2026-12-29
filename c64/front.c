@@ -189,14 +189,16 @@ static u8 cmd[50];
 
 static u8 palette_command(u8 op, const u8 *rgb, u8 *reply)
 {
-    u8 speed_was = P8(0xD031), status;
+    u8 speed_was = P8(0xD031), speed30 = P8(0xD030), status;
     cmd[0] = 4;
     cmd[1] = op;
     if (rgb) memcpy(cmd + 2, rgb, 48);
     loader_in();                /* uci.c ligger dér */
+    P8(0xD030) = 0;
     P8(0xD031) = 0;             /* uci.c taeller sin ventetid ved 1 MHz */
     status = uci_command(cmd, rgb ? 50 : 2, reply, reply ? 49 : 0);
     P8(0xD031) = speed_was;
+    P8(0xD030) = speed30;
     return status;
 }
 
@@ -242,6 +244,7 @@ static void palette_init(void)
 {
     static u8 now[49];
     u8 i;
+    if (load_by == BY_REU) return;      /* det samlede billede har kun de faste farver */
     loader_in();
     if (!uci_present() || palette_command(0x51, 0, now)) return;
     set_base = ENTRIES;
@@ -742,16 +745,16 @@ static u8 play_scene(u16 group, u8 what)
     (void)group, (void)what;
     return 0;
 #else
-    u8 was = P8(0xD031), own = front_palettes(), next = 0;
+    u8 own = front_palettes(), next = 0;
     loader_in();
     if (load_scene(group, own)) {
         while (P8(0xD012) != 251) ;
         P8(0xD011) = 0x0B;      /* startstykket, som laegger afspilleren paa plads, bruger bitmap A */
         start_in();
         intro_in();
-        P8(0xD031) = 0;         /* afspilleren regner med 1 MHz */
+        turbo(0);               /* afspilleren regner med 1 MHz */
         next = intro_run(own ? (u8)(what | 0x80) : what);
-        P8(0xD031) = was;
+        turbo(1);
         front_show();
     }
     mouse_click = 0;            /* klik, mens der blev hentet, gaelder ikke kortet */

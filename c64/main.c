@@ -41,6 +41,18 @@ void reu(u8 cmd, const void *c64, u32 addr, u16 len)
     reu_set(cmd, c64, addr, len);
     reu_transfer();
 }
+/* C64 Ultimate kan koere hurtigere end 1 MHz, naar "Turbo Control" staar
+   paa "C64U Turbo Registers". Paa andre maskiner sker der ingenting.
+   Under indlaesning koeres der 1 MHz: uci.c taeller sin ventetid.
+   MiSTer ("Turbo mode: C128") og Ultimate 64 ("TurboEnable Bit") har C128'erens
+   bit 0 i $D030. Efter et 0 laeses dér $FE; en almindelig C64 giver $FF, og en
+   rigtig C128 $FC: dér ville 2 MHz oedelaegge billedet, saa den roeres ikke. */
+__attribute__((noinline)) void turbo(u8 on)
+{
+    P8(0xD031) = on ? 15 : 0;
+    P8(0xD030) = 0;
+    if (on && P8(0xD030) == 0xFE) P8(0xD030) = 1;
+}
 
 /* ---------- musik ---------- */
 /* Hver melodi har sin plads i REU'en: "L2TU", u16 billeder, u16 billedet, den

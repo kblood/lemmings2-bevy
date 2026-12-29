@@ -34,6 +34,10 @@ void unpack(const u8 *src);
 #define BRIEF __attribute__((section(".rodata.brief")))
 #define PARTITION 250
 
+/* Udpakkeren i det samlede REU-billede (expand.s) ligger i billedet og koeres her, i enden
+   af bufferen. */
+#define STORE_CODE 0x8200u
+
 #define LEVELS 120
 #define LEVEL_BYTES 0x80000ul
 #define PAK_MUSIC (LEVELS * LEVEL_BYTES)
@@ -60,7 +64,7 @@ uint8_t load_by, load_why, load_kept;
 #define why load_why
 #define seen load_seen
 uint8_t load_seen;                 /* noget er hentet: nu skal alt det andet ogsaa vaere der */
-static u8 speed;                /* $D031, som den var */
+static u8 speed, speed30;       /* $D031 og $D030, som de var */
 uint8_t loaded_front[16];       /* et bit pr. 32 KB-stykke af front.bin (front.c) */
 /* "250:" foran er partitionen; KERNAL faar kun navnet (undermappe/fil) */
 static char name[24] = "250:";
@@ -84,7 +88,15 @@ static void dma(u8 cmd, const void *c64, u32 addr, u16 len)
 static void slow(void)
 {
     speed = P8(0xD031);
+    speed30 = P8(0xD030);       /* MiSTer og Ultimate 64 (main.c: turbo) */
     P8(0xD031) = 0;
+    P8(0xD030) = 0;
+}
+
+static void quick(void)
+{
+    P8(0xD031) = speed;
+    P8(0xD030) = speed30;
 }
 
 /* strcpy og strlen, uden for programmet */
@@ -126,7 +138,7 @@ static u8 pak_group(u16 group)
     slow();
     text(path + path_len, "l2levels.pak");
     if (uci_open(path)) {
-        P8(0xD031) = speed;
+        quick();
         why = WHY_PAK;
         return LOAD_MISSING;
     }
@@ -177,7 +189,7 @@ static u8 pak_group(u16 group)
     }
     if (len) ok = pak_pages(at, reu, len);
     uci_close();
-    P8(0xD031) = speed;
+    quick();
     why = WHY_BROKEN;
     if (!ok) return LOAD_FAILED;
     seen = 1;
@@ -187,14 +199,14 @@ static u8 pak_group(u16 group)
 /* ---------- mappen: filer gennem bufferen ---------- */
 static void borrow(void)
 {
-    speed = P8(0xD031);
+    slow();
     dma(0x90, BUFFER, SCRATCH, BUFFER_PAGES * 256u);
 }
 
 static void give_back(void)
 {
     dma(0x91, BUFFER, SCRATCH, BUFFER_PAGES * 256u);
-    P8(0xD031) = speed;
+    quick();
 }
 
 /* Henter filen til bufferen (uden de to byte loadadresse): name for Software
@@ -302,6 +314,20 @@ static u8 pressed(void)
     return down;
 }
 
+/* ---------- det samlede billede ---------- */
+/* Pakker en bane ud; det meste andet ligger paa sin plads i forvejen. */
+HIGH static u8 store_group(u16 group)
+{
+    u8 r, border = P8(0xD020);
+    borrow();
+    P8(0xD031) = 15;
+    dma(0x91, (void *)STORE_CODE, STORE + 0x800, 0x600);
+    r = ((u8 (*)(u16))STORE_CODE)(group);    /* 0 = LOAD_OK, 1 = LOAD_MISSING */
+    give_back();
+    P8(0xD020) = border;
+    return r;
+}
+
 uint8_t load_group(uint16_t group)
 {
     u16 part;
@@ -309,6 +335,7 @@ uint8_t load_group(uint16_t group)
     why = WHY_NODATA;
     if (by == BY_NONE) return LOAD_MISSING;
     if (by == BY_PAK) return pak_group(group);
+    if (by == BY_REU) return store_group(group);
     border = P8(0xD020);
     borrow();
     for (part = 0;; ++part) {
@@ -356,7 +383,7 @@ uint8_t load_group(uint16_t group)
     return result;
 }
 
-uint8_t load_intro(uint8_t own)
+HIGH uint8_t load_intro(uint8_t own)
 {
     /* mangler filerne, spilles det, der maatte ligge i REU'en (image.py) */
     static u8 b[4];
@@ -419,7 +446,7 @@ uint8_t write_save(const void *from, uint16_t len)
             uci_save_reu(FRONT_SAVE, len);      /* front.c har gemt den der */
             uci_close();
         }
-        P8(0xD031) = speed;
+        quick();
     } else if (by == BY_UCI) {
         BRIEF static u8 save[8] = { 5, 0x12, 0, 1 };
         u16 end = (u16)from + len;
@@ -427,10 +454,10 @@ uint8_t write_save(const void *from, uint16_t len)
         save[5] = (u8)((u16)from >> 8);
         save[6] = (u8)end;
         save[7] = (u8)(end >> 8);
-        speed = P8(0xD031);
+        slow();
         /* "@250:" overskriver filen (firmwaren kalder den lemmings2.sav.prg) */
         if (partition(255)) uci_raw(save, 8, "@250:LEMMINGS2.SAV");
-        P8(0xD031) = speed;
+        quick();
     } else {
         kname = "@0:LEMMINGS2.SAV";
         klen = 16;

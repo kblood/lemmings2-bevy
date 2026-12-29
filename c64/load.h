@@ -5,6 +5,9 @@
      ind i C64'ens RAM, fra mappen l2data paa SD-kort eller USB-stik
    - uden: KERNAL fra det drev, programmet kom fra (kio.s); i VICE en mappe
      paa pc'en som drev 8
+   - eller intet: et samlet REU-billede (c64/samlet), lagt ind af maskinens
+     egen menu (MiSTer); banerne pakkes ud af REU'en selv (expand.s), og kun
+     fremgangen gaar gennem KERNAL
 
    Koden har sit eget omraade ($9000 og $C480, som overlayene og introen ogsaa
    bruger): kald loader_in(), foer noget herfra kaldes. En fil hentes ind i
@@ -38,6 +41,8 @@
 #define BY_PAK 1                /* Command Interface, l2levels.pak */
 #define BY_UCI 2                /* Command Interface, mappen (Software IEC) */
 #define BY_DRIVE 3              /* KERNAL, mappen */
+#define BY_REU 4                /* alt ligger i REU-billedet (samlet/); fremgangen gaar til drevet */
+#define STORE 0x600000ul        /* det begynder med "L2PK" */
 extern uint8_t load_by;
 extern char load_path[56];      /* mappen, og fra load_path_len filen; ved drevet dets besked */
 extern uint8_t load_path_len;

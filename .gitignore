@@ -38,3 +38,4 @@
 *.lz
 *.o
 __pycache__/
+/c64/samlet/target/

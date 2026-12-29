@@ -49,12 +49,6 @@ extern uint16_t gold_loss;
 #define STASH 0x90
 void reu(uint8_t cmd, const void *c64, uint32_t addr, uint16_t len);
 
-/* C64 Ultimate kan koere hurtigere end 1 MHz, naar "Turbo Control" staar
-   paa "C64U Turbo Registers". Paa andre maskiner sker der ingenting.
-   Under indlaesning koeres der 1 MHz: uci.c taeller sin ventetid. */
-static inline void turbo(uint8_t on)
-{
-    *(volatile uint8_t *)0xD031 = on ? 15 : 0;
-}
+void turbo(uint8_t on);         /* fuld fart, hvor maskinen kan; ellers 1 MHz */
 
 #endif

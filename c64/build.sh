@@ -43,6 +43,9 @@ done
 for f in unpack kio; do
     "$MOS/bin/mos-c64-clang" -c $f.s -I. -o build/asm/$f.o
 done
+# udpakkeren til det samlede REU-billede (samlet/): ligger i billedet, ikke i prg'en
+"$MOS/bin/mos-c64-clang" -c expand.s -I. -o build/asm/expand.o
+"$MOS/bin/ld.lld" --image-base=0x8000 -Ttext=0x8200 -e start --oformat binary -o build/expand.bin build/asm/expand.o
 "$MOS/bin/mos-c64-clang" $flags -c swap.S -Iasm -o build/asm/swap.o
 
 # (--no-check-sections: indlaeseren og overlayene deler adresser)
