@@ -85,8 +85,9 @@ Målt 29/12 i VICE (`test/lyd.sh`, reSID 8580, alle 54 effekter gennem spillets 
 - Styrkens forløb: korrelation 0,70-1,00.
 - Længden passer for 53. `$36` måles til 0,74 s mod 0,94 s: halen er under målingens grænse på 5 %.
 
-Paritet på 31 baner (400-3040 trin): samme lyde i samme trin som pc'en. Alle de numre, pc-reglerne gav i en søgning
-over alle baner, er dermed prøvet. `$20` og `$33` kom aldrig i søgningen og er ikke prøvet i spillet. I spillet selv
+Paritet på 31 baner (400-3040 trin): samme lyde i samme trin som pc'en. De sjældne er prøvet for sig: `$20`
+(fælden på bane 17 og 19) med et script på bane 19, og `$33` og `$30` (bålet på bane 6, bane 109 og 110) med
+indgangen flyttet hen over dem i både pc og C64 (en midlertidig ændring af prøven). Bålet på bane 6 og 7 manglede helt i kernen indtil da. I spillet selv
 (bane 20, PAL og NTSC) kom menuklik, "let's go", klap og udgang med de rette registre, melodien begyndte efter dem,
 og en effekt varede 0,45-0,47 s på NTSC mod 0,46 s på PAL.
 

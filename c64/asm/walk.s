@@ -45,10 +45,10 @@ check_exit:
     bne water_contact
     lda px
     cmp door
-    bne no_exit
+    bne water_contact
     lda px+1
     cmp door+1
-    bne no_exit
+    bne water_contact
     lda state
     cmp #0x42
     beq no_exit
@@ -63,6 +63,7 @@ check_exit:
 no_exit:
     rts
 water_contact:
+    lda py
     ldx door+13
     beq no_exit
     cmp door+13
@@ -76,12 +77,60 @@ water_contact:
     beq no_exit
     lda px
     jsr water_at
-    bcc no_exit
+    bcc fire_contact
     lda py
     and #0xf8
     sta py
     lda #0x5d
     jmp load_anim
+
+/* Baalet paa bane 6 og 7 (pc touch_kind, link-art 8): dets celler staar blandt vandets
+ * med raekken 7 mindre (image.rs), og det braender kun paa billederne fra..til. */
+fire_contact:
+    lda door+61
+    beq no_exit
+    lda state
+    cmp #0x5f
+    beq no_exit
+    lda py
+    and #0xf8
+    sec
+    sbc #7
+    ldx #0
+    jsr water_run
+    bcc no_exit
+    lda door+58             /* postens billedtaeller */
+    sta reu_addr
+    lda door+59
+    sta reu_addr+1
+    lda #(REU_OBJECTS >> 16)
+    sta reu_addr+2
+    lda #<fire_frame
+    sta reu_c64
+    lda #>fire_frame
+    sta reu_c64+1
+    lda #1
+    sta reu_len
+    lda #0
+    sta reu_len+1
+    lda #0x91
+    sta reu_cmd
+    jsr reu_transfer
+    lda fire_frame
+    cmp door+60
+    bcc no_fire
+    lda door+61
+    cmp fire_frame
+    bcc no_fire
+    lda #0x5f
+    jmp load_anim
+burning:
+    jsr advance_frame
+    bne no_fire
+    inc gone
+no_fire:
+    rts
+fire_frame: .byte 0
 
 /* A = low x, X = high x (from px for contact). */
 water_at:
@@ -208,6 +257,8 @@ res_states:
     .word drown, 0
     .byte 0x5e
     .word splat, 0
+    .byte 0x5f
+    .word burning, 0
     .byte 0x6b
     .word trapped, 0
     .byte 0x7b
@@ -962,6 +1013,8 @@ burst_state:
     cmp #0x16
     beq air_burst
     cmp #0x5d
+    beq air_burst
+    cmp #0x5f
     beq air_burst
     lda #0x21
     jsr snd

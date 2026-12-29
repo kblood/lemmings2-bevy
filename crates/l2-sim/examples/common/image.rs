@@ -244,7 +244,9 @@ fn swings(s: &Sim) -> u32 {
     n
 }
 
-/// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen.
+/// $7f000: minutter, udgangen, evnerne, vandet og gold-graensen. Classics baal (link-art 8)
+/// staar mellem vandet med raekken 7 mindre, og $7f03b: u16 billedtaellerens plads fra
+/// OBJECTS, foerste og sidste billede, der braender (walk.s).
 fn record(s: &Sim, reu: &mut [u8]) {
     let level = &s.level;
     reu[0x7f000] = s.minutes as u8;
@@ -257,6 +259,16 @@ fn record(s: &Sim, reu: &mut [u8]) {
     for y in (0..720).step_by(8) {
         for x in (0..s.cols * 16).step_by(16) {
             let c = s.cell(x as i16, y as i16);
+            let link = LINKS + (c >> 22 & 63) * 6;
+            if s.a.classic() && c & 0x1800 == 0x800 && s.m.l(link) != 0 && s.m.w(link + 4) == 8 {
+                let r = s.m.l(link);
+                assert!(y >= 8 && c >> 20 & 3 == 0 && s.m.w(r + 10) == 0x5f && water + 3 < 0x7f03b);
+                let col = (x / 16) as u8;
+                reu[water..water + 3].copy_from_slice(&[y as u8 - 7, col, col + 1]);
+                water += 3;
+                reu[0x7f03b..0x7f03d].copy_from_slice(&((r - OBJECTS + 0x1c) as u16).to_le_bytes());
+                reu[0x7f03d..0x7f03f].copy_from_slice(&[s.m.w(r + 6) as u8, s.m.w(r + 8) as u8]);
+            }
             // Store contiguous runs of water cells as (row, first, end).
             if c & 0x0fc0_1800 == 0x401000 {
                 let col = (x / 16) as u8;
