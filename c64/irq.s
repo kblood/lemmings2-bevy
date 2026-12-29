@@ -125,14 +125,14 @@ irq_kernal:			; KERNAL har allerede gemt A, X og Y
 ; flip kaldes af view.c, naar flip_to er sat; er linje 120 forbi, stiller den selv om.
 flip:	php
 	sei
+	bit $d011
+	bmi 2f
+	lda $d012		; linjen laeses foer flaget: med turbo kan afbrydelsen
+	cmp #120		; ved linje 120 allerede vaere faerdig paa samme linje
+	bcc 1f			; (linje 0-50 kunne skifte nu; det goer 251 ogsaa)
 	lda $d019		; linje 120 er lige naaet: afbrydelsen klarer det
 	lsr
 	bcs 1f
-	bit $d011
-	bmi 2f
-	lda $d012
-	cmp #122
-	bcc 1f			; (linje 0-50 kunne skifte nu; det goer 251 ogsaa)
 2:	jsr flip_ask
 1:	plp
 	rts

@@ -814,6 +814,7 @@ edge:   .byte 10, 0, 6
 
 /* Den naeste figur efter nummer near_i (posten near_l) med x i near_x + 0-12 og y i
  * near_y + 0-15 (view_pick). A = 0: ikke flere. */
+.section ".text.bob", "ax", @progbits
 .globl bob_near, near_i, near_l, near_x, near_y
 bob_near:
     lda near_l
