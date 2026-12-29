@@ -13,6 +13,8 @@ trin for trin, og samme faste jord.
   skærmen", men kun bane 1, 6 og 7 er kørt om siden).
 - `test/stammer.sh` (110 baner, 800 trin, alle evner på skift): 110/110 både
   uden og med `PARITET_MUS=1`.
+- Ingen kendte regelafvigelser fra pc'en. `test/regler.sh` kører tilfældige
+  forløb, hvor de sjældne regler kommer i brug (se "Paritet").
 
 ## Mangler i spillet
 
@@ -136,17 +138,8 @@ Objektposterne og linkene læses og ændres i `0x40000` og `0x41000`.
 **Banebilleder og pakken skal laves forfra** (`c64-reu`, `c64-gfx`, `build.sh`,
 `pack.py`).
 
-Ikke flyttet:
-
-1. **Gynger** (link-art 14, `swing.rs`, `catch()`): fanger figurer i luften.
-   Banerne med dem melder F1 fra første trin.
-2. **Kontakter** (art 10, én bane) og **hælderen** (art 13, én bane): F1.
-3. **Kanoner, der flyttes med musen** (art 0, 1, 3, 4: `touch_object`), viftens
-   vind og alt andet, der følger musen. Kernen og paritetsprøven har musen (se
-   "Musen"), men ingen kode bruger den endnu.
-4. **Objektanimationens ændring af jorden** (`redraw`, kun i billedudsnittet).
-5. **Spillet selv:** `./build.sh script` åbner alle baner til `test/play.py`.
-   Ingen af stammernes evner er afprøvet i selve spillet.
+Alle linkarter, banerne har, er flyttet. Den eneste, der melder F1, er
+**hælderen** (art 13), og ingen af de 120 baner har den.
 
 ## Opbygning
 
@@ -267,7 +260,7 @@ Kernen har musen som pc'en (`game.rs` `take_input`, uden panelet):
 | Variabel (`tribe.s`) | Indhold | pc |
 |---|---|---|
 | `kmouse_x`, `kmouse_y` | musens sted i banens punkter, sat før `core_pass` | `mouse` |
-| `kmouse_keys` | 1 venstre knap holdes, 2 viften er valgt, sat før `core_pass` | `left`, `mode` |
+| `kmouse_keys` | 1 venstre knap holdes, 2 viften er valgt, 4 trykket ramte en figur, sat før `core_pass` | `left`, `mode` |
 | `kmouse_held`, `kmouse_click` | knappen; 1 i det trin, den går ned | `held`, `clicked` |
 | `kmouse_px`, `kmouse_py` | stedet i forrige trin (cellen til `touch_object`) | `pointed` |
 | `fan` | viftens styrke 0–8, gælder fra næste trin | `fan` |
@@ -276,8 +269,10 @@ Trinnene ser stedet og knappen fra samme trin. Holdes knappen på banen (og
 viften ikke er valgt), kaldes rutinerne i `.ovl.input` efter trin og tildeling;
 `kmouse_click` skiller klik fra hold. Et klik giver ikke en figur en evne; det
 gør spillet med `core_give`. Flere filer kan stå på listen: hver ser selv, om
-klikket er dens. `fan_force` (pc'ens tabel `$1c264`) og vindtabellerne er
-ikke i banebilledet endnu.
+klikket er dens. Gynger og kanoner spørger `click_link` (`lib/click.s`), som
+ikke ser et nyt tryk, når nogen sigter, sigtet er låst, eller tast 4 er sat;
+holdes knappen, virker det i næste trin (pc'ens `click`). Classic har også
+musen, viften og billedets sted: jorden animeres kun i billedet.
 
 ## Paritet
 
@@ -288,8 +283,17 @@ python3 c64/test/paritet.py circus:4 --skills 08,0f     # kun disse
 python3 c64/test/paritet.py 34 35 36 --passes 2000      # flere baner på én gang
 python3 c64/test/paritet.py circus:4 --script fil       # linjer: trin evne [lemming]
 python3 c64/test/paritet.py circus:4 --mus              # en mus, der selv flytter sig
+python3 c64/test/paritet.py 20 69 --seed 3 --passes 2500  # tilfældige tildelinger og mus
 c64/test/stammer.sh                                     # alle 110 (SKILLS, PASSES)
+c64/test/regler.sh                                      # de sjældne regler (22 forløb)
 ```
+
+`--seed N` vælger evner, figurer, tider, mus, vifte og tryk tilfældigt; samme tal
+giver samme forløb. Musen går efter figurer og objekter, og billedet følger den.
+En tildeling kommer aldrig i samme trin som et nyt tryk (på pc'en giver trykket
+selv evnen væk). Afviger noget, sammenlignes jorden og objekterne også lige før
+det første trin, der afviger. `JOBS` er antallet af samtidige VICE (8), og
+prøveprg'en bygges kun, når kilderne er ændret.
 
 I et script styres musen med `trin mus x y [taster]` (banens punkter; 1 knap,
 2 vifte), og den bliver stående til næste linje:
@@ -323,7 +327,7 @@ om uden grafik: kør `c64-gfx` og `build.sh` bagefter.
 kanonløb og katapulter. `view.c` kalder den (`call_view`, krogen `hook_view`),
 når udsnittet er hentet ind i den skjulte skærm og før figurerne. Den kommer med
 i alle stammebaners overlay, og **Classic har fået sit eget overlay** med kun
-den (1,3 KB). Mangler overlayet på en Classic-bane, står objekterne bare stille.
+den og `common/redraw.s` (3,2 KB). Mangler overlayet på en Classic-bane, står objekterne bare stille.
 
 `c64-gfx` (`examples/common/anim.rs`) regner alt ud på forhånd og lægger det
 øverst i lemmingbillederne på REU (hoved på `0x30c00`, højst ca. 15 KB):
@@ -409,7 +413,8 @@ RAM på en gang (bane 96 kræver ca. 15900 byte, og overlayet har ca. 10100).
 
 - Kun når banen ikke kan være der. Rækkefølgen står i `PAGE_FIRST` (kode, der
   sjældent kører) og `PAGE_LAST` (tages nødigst); højst 8 stykker på `$28000` +
-  stykke · `$1000` i banens billede.
+  stykke · `$1000` i banens billede. Bliver det flere, deles de mindste filer om
+  et stykke, som ikke er større end vinduet (bane 70 og 96).
 - Kald udefra går gennem en tre-linjers trampolin (`jsr seg_call`, stykke,
   adresse); `lib/seg.s` henter stykket med REU-DMA og kalder. A, X, Y og flagene
   går uændret begge veje. Det forrige stykke hentes kun tilbage, hvis kaldet kom,
@@ -578,8 +583,11 @@ flugten, det prikkede reb og sprøjt tegnes af `fx.c` (se "Effekter").
 - **Superlem og ballon (luft):** `free_shot`, `drop_shot`, `special_shot`,
   `shots` i `lib/shot.s`; `fly_straight` i `lib/aim.s`. `aim_lock` (lib/aim) skal
   `touch_object` ved klik se på.
-- Hældte dråber og skud i samme trin kan komme i en anden rækkefølge end på
-  pc'en (rækkefølgen i `.ovl.tick`); det er ikke set.
+- Hvem holder en post: figuren har mærket 8 i `stat` og postens nummer i `v26`.
+  `hook_leave` (`leave_shot`) slipper den, når figuren får en ny tilstand eller
+  forsvinder, og ellers sigtet (`leave_aim`). Superlemmen tager også en plads.
+- Hældte dråber kommer før skud i samme trin som på pc'en; `.ovl.tick` kører i
+  filernes rækkefølge, og `ovl.py` standser, hvis den er forkert.
 - **Ingen `jmp (vektor)` i overlayfiler:** ligger vektoren på `$xxFF`, læser
   6502'eren højbyten forkert (bane 102 resattede, da overlayet voksede 4 byte).
   Ret i stedet operanden: `.byte 0x4c` og så `vektor: .word ...`.
@@ -598,32 +606,26 @@ Ikke begyndt.
 - **Hælderen:** ingen af de 120 baner har en link af art 13, så pc'ens `run_pourer`
   kører aldrig. "Hælderen" på bane 115 er en kontakt (link-art 10).
 - Kernen har `hook_pre` (før lemmingerne), `hook_draw` (efter stemplerne),
-  `hook_catch` (i faldet og i `glide_on`) og billedudsnittet `kview_x/y`. Det sidste
-  sættes til banens start; spillet skal sætte det, før animeret jord passer under
-  scrolling.
+  `hook_catch` (i faldet og i `glide_on`) og billedudsnittet `kview_x/y`, som
+  spillet (`main.c` `pointer`) og prøven sætter før hvert trin.
 - REU: `$7B200` gyngernes tabeller, `$7B600`-`$7CFFF` jordens animation
   (`image.rs`). Banebilleder og pakke skal laves forfra.
-- **Mangler:** viftens vind på gyngerne (`swing_wide` i `swing.s` melder F1, når
-  viften blæser). `paritet.c` sender ikke billedudsnittet til C64'en, så `--mus` og
-  `mus`-linjer kan afvige i jorden, når pc'en scroller. Ved et krater i stål
-  tegner pc'en også ventende celler uden for billedet; det gør C64'en ikke.
+- **Krater i stål** (`redraw.s` `steel_scan`): rammer et stempel, der sletter,
+  stål eller baggrund, tegnes alle ventende celler i hele banen i samme trin.
+  Stålceller med huller i billedet (17 baner, højst 8 pr. bane) får deres billede
+  igen; andet stål graver kernen aldrig i. Feltflagene står i anden halvdel af
+  hver række i `REU_TILES` (`examples/common/skills.rs`): 0 ingen, 1 stål eller
+  baggrund, 2 stål med huller. Classic har også `redraw.s` i sit overlay.
 
 Flyttet: 04, 25, 2b, 28, 32, 31, 0e, og vinden i surferen (26) og twisteren
 (2e). `lib/wind.s` (kraften i et punkt og `wind_push`), `lib/drift.s` (maal,
 `height`, `drift`), `lib/move.s`; tabellerne paa REU `$53900`-`$53CB5`.
 Paa stammebaner med `--mus` stemmer alle syv; surferen med et script, der
-graver figurer i vandet. `stammer.sh` har 04, 2b, 28, 32, 31, 0e, men ikke 25:
-uden mus staar pc'ens mus paa `scroll + 16` og C64'ens paa (0, 0), saa
-superlemmen flyver forskellige steder hen (9 baner; med mus stemmer de).
-Retningen er at skrive `scroll + 16` i `mouse.bin` i `c64-paritet.rs`, naar der
-ingen mus er.
+graver figurer i vandet. `stammer.sh` har dem alle, ogsaa 25: uden mus staar
+begge musene paa billedets sted + 16. Pile, skud og superlemmens arm prikker hul
+paa ballonen. Skaerm, ballon og roeg tegnes af `fx.c`.
 
-Mangler: pile og skud prikker ikke hul paa ballonen; superlemmen taeller ikke de
-andres skud blandt de seks pladser; skaerm, ballon og roeg tegnes af `fx.c`; spillet
-saetter stadig ikke `kmouse_*` og har ingen vifteknap. Gynger, kontakter og
-kanoner: ikke i denne omgang.
-
-**Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) og tegning af faldende dråber mangler.
+**Flyttet 28/12, byggere:** 22, 1f, 03, 2f, 30, 27. `lib/pour.s` bruger REU `$5B000`-`$5BA00`. Hælderen (link-art 13) findes ikke på nogen bane.
 
 **Flyttet 28/12, fart og vægge:** 02, 20, 09, 2a, 29, 2c. `lib/run.s`, `lib/air.s`, `lib/column.s`, `lib/slide.s`; stangspringets punktbaner på REU `$53100`-`$5385A`, `xrec` byte 13-14. Stangen tegnes af `fx.c`.
 
