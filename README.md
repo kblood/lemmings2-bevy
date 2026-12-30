@@ -145,3 +145,10 @@ Ikke prøvet eller ikke klar endnu (se også loggen i `PLAN-C64.md`):
 - `build.sh test`-autoplay spiller alle ti baner med indlejret handlingsplan og melder sejre
   (7 af 10 ved 250M cyklus pr. bane); baner 4, 7 og 9 vindes ikke inden for budgettet
 - kriterie 62/63/66 venter på fysisk test på C64 Ultimate (matrix-injektion og ægte 6502)
+
+## Licence
+
+The code in this repository is available under the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the Apache
+License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), whichever you prefer. This covers the code only.
+Lemmings 2: The Tribes, with its graphics, levels, music and names, belongs to its owners; none of it is
+here, and you need your own copy.
