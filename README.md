@@ -130,3 +130,10 @@ practice levels, all 51 skills, the menus, the map, the scenes, the music and th
 rules checked pass by pass against `l2-sim`. It runs in VICE, and is made for the C64 Ultimate, the
 Ultimate 64, the Ultimate-II+ and the MiSTer. You build it from your own copy of the game. What you
 need, how to start it and what has not been tried on real hardware is in [c64/README.md](c64/README.md).
+
+## Licence
+
+The code in this repository is available under the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the Apache
+License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), whichever you prefer. This covers the code only.
+Lemmings 2: The Tribes, with its graphics, levels, music and names, belongs to its owners; none of it is
+here, and you need your own copy.
