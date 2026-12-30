@@ -19,8 +19,11 @@ programmet; spillerens vejledning er [README.md](README.md). De andre emner:
 
 Kendt og ikke rettet. Fundet noget nyt? Så skriv det her og ingen andre steder.
 
-- **Rigtig maskine:** lyd, mus, farver, turbo og hentning er ikke prøvet på C64 Ultimate,
-  Ultimate 64, Ultimate-II+ eller MiSTer med denne udgave, og ingen har lyttet til musikken i spillet.
+- **Rigtig maskine:** på C64 Ultimate (firmware 1.2.1, PAL) er set 30/12: hentning fra pakken på USB,
+  introens start, hovedmenuen, en banes side og bane 11 i eget farvesæt, hvor uret gik 44 s på 45 s.
+  Set gennem videostrømmen, som kun giver farvenumre: at skærmen har spillets palet, er ikke set.
+  Mus, lyd, gem, tunge baner og resten af banerne er ikke prøvet dér, og intet på Ultimate 64,
+  Ultimate-II+ eller MiSTer. Ingen har lyttet til musikken i spillet.
 - **Fart ved 1 MHz:** med over ca. 40 lemminger ude falder tempoet fra 12,5 til 9-10 trin i sekundet, og
   mere, når mange evner er i gang (se "Hastighed"). Uret sakker med, så reglerne er de samme.
 - **Hurtig fart (tre trin pr. omgang):** pc'en animerer objekterne samlet efter de tre trin, C64'en

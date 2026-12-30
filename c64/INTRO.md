@@ -3,7 +3,7 @@
 Status 29/12 2026. Introen fra spillet spiller på C64 før hovedmenuen, talismanen vises efter
 "Award me!", og når alle 120 baner er klaret, kommer slutningen eller originalens besked. Alt laves ved byggetid ud
 fra brugerens egen kopi (`L2_DATA`); hverken billeder, tekst, lyd eller koreografi ligger i repoet.
-Prøvet i VICE (`x64sc`, uden vindue og lyd). **Ikke prøvet på en C64 Ultimate eller MiSTer.**
+Prøvet i VICE (`x64sc`, uden vindue og lyd). På en C64 Ultimate er kun de første 20 sekunder set, uden lyd; ikke prøvet på MiSTer.
 
 ## Introen i originalen
 

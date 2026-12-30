@@ -122,7 +122,7 @@ Tiderne er mit eget arbejde (skøn) uden ventetid på prøver på maskinen.
 | # | hvad | arbejde | risiko |
 |---|---|---|---|
 | 1 | Egen palet på menu, kort, baneside, resultat | ca. 1 time | lille; VICE viser andre farver |
-| 2 | Egen palet pr. bane i spillet (lavet 29/12, ikke prøvet på maskinen) | ca. 1 time | panel og lemmingfarver skal se rigtige ud |
+| 2 | Egen palet pr. bane i spillet (lavet 29/12; bane 11 set på maskinen 30/12, kun som farvenumre) | ca. 1 time | panel og lemmingfarver skal se rigtige ud |
 | 3 | Lille prøveprogram: 320×200 med 16 farver + markør | ca. 1 time + justering på maskinen | timing, sprite-DMA |
 | 4 | Hvis 3 virker: baneside og resultat, derefter menu og kort | ca. 2-3 timer | RAM-planen |
 | 5 | Sprite-lag | springes over | – |
