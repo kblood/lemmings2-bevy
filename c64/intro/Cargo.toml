@@ -5,7 +5,7 @@ name = "l2-c64-intro"
 version = "0.1.0"
 edition = "2024"
 publish = false
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 [dependencies]
 l2-data = { path = "../../crates/l2-data" }
