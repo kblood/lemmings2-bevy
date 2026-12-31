@@ -148,7 +148,6 @@ Ikke prøvet eller ikke klar endnu (se også loggen i `PLAN-C64.md`):
 
 ## Licence
 
-The code in this repository is available under the MIT licence ([LICENSE-MIT](LICENSE-MIT)) or the Apache
-License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)), whichever you prefer. This covers the code only.
+The code in this repository is available under the MIT licence ([LICENSE](LICENSE)). This covers the code only.
 Lemmings 2: The Tribes, with its graphics, levels, music and names, belongs to its owners; none of it is
 here, and you need your own copy.
