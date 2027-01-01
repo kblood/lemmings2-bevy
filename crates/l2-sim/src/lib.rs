@@ -29,6 +29,8 @@ mod motion;
 mod objects;
 pub mod cells;
 pub mod planes;
+#[cfg(feature = "std")]
+pub mod plan;
 
 use crate::cells::Cells;
 #[cfg(not(feature = "thin"))]

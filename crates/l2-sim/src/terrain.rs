@@ -141,6 +141,18 @@ impl Sim {
         }
     }
 
+    /// The picture planes as the screen would show them with the view at another scroll position. Cells are
+    /// drawn, and made solid, only in view, so a demo that is to end as planned leaves the simulation's own
+    /// view alone and shows this instead.
+    #[cfg(feature = "std")]
+    pub fn picture(&self, scroll: (i16, i16)) -> Vec<u16> {
+        let mut s = self.clone();
+        s.scroll = scroll;
+        s.redraw();
+        s.planes.copy_to(&mut s.shown, 0, (4 * PLANE) as u32);
+        s.shown
+    }
+
     /// Applies the tick's drawing into the terrain (`$394`).
     pub(crate) fn flush_stamps(&mut self) {
         for s in core::mem::take(&mut self.stamps) {

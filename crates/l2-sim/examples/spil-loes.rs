@@ -105,12 +105,16 @@ fn step(s: &mut Sim, give: Option<(usize, u16)>, click: bool) -> bool {
 /// den sidste redning og banens slutning. Kan figuren ikke tage evnen, proeves
 /// der igen i de naeste trin, som spil.py goer.
 fn play(start: &Sim, plan: &Plan, limit: usize, click: bool) -> (usize, usize, usize, usize) {
-    let mut s = start.clone();
+    follow(&mut start.clone(), plan, limit, click)
+}
+
+/// Det samme i banen selv, saa den kan ses efter bagefter (crates/l2-app/tests/demo.rs).
+pub fn follow(s: &mut Sim, plan: &Plan, limit: usize, click: bool) -> (usize, usize, usize, usize) {
     let (mut at, mut given, mut tries, mut last, mut pass) = (0, 0, 0, 0, 0);
     while pass < limit && !s.over {
         let give = plan.get(at).filter(|p| p.0 <= pass).map(|p| (p.1, p.2));
         let before = s.saved;
-        let ok = step(&mut s, give, click);
+        let ok = step(s, give, click);
         pass += 1;
         if give.is_some() {
             tries += 1;
@@ -432,17 +436,13 @@ fn polish(full: &Sim, plan: Plan, until: Instant, random: &mut Random) -> ((usiz
     best
 }
 
-fn load(prog: &Arc<Program>, src: &impl l2_data::source::Source, n: usize, total: usize) -> Sim {
+pub fn load(prog: &Arc<Program>, src: &impl l2_data::source::Source, n: usize, total: usize) -> Sim {
     let level = Arc::new(Level::load(prog, n - 1).unwrap());
     Sim::new(Arc::new(Assets::load(src, prog.clone(), level.style).unwrap()), level, total)
 }
 
-fn parse(text: &str) -> Plan {
-    text.lines()
-        .map(|l| l.split('#').next().unwrap().split_whitespace().collect::<Vec<_>>())
-        .filter(|w| w.len() == 3)
-        .map(|w| (w[0].parse().unwrap(), w[2].parse().unwrap(), u16::from_str_radix(w[1], 16).unwrap()))
-        .collect()
+pub fn parse(text: &str) -> Plan {
+    l2_sim::plan::Plan::parse(text).unwrap().steps.iter().map(|s| (s.pass, s.lemming, s.skill)).collect()
 }
 
 fn main() {
