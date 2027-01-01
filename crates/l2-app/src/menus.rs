@@ -358,6 +358,23 @@ impl Practice {
     }
 }
 
+/// A few words in the panel's letters on a dark ground, over any screen: in the brightest and the darkest
+/// colour it has on that line.
+pub fn label(art: &Art, c: &mut Canvas, x: i32, y: i32, words: &str) {
+    let Some((_, colours)) = c.palettes.iter().rev().find(|p| p.0 as i32 <= y) else { return };
+    let light = |i: &usize| (0..12).step_by(4).map(|s| colours[*i] >> s & 15).sum::<u16>();
+    // Those of the frame around a skill take turns.
+    let steady = || (0..32).filter(|i| !(25..28).contains(i));
+    let (Some(dark), Some(bright)) = (steady().min_by_key(light), steady().max_by_key(light)) else { return };
+    c.px.blit(&Image::new(words.len() * 8 + 4, 12, dark as u8), x - 2, y - 2);
+    let Some(ground) = art.panel_font.first().map(|space| space.px[0]) else { return };
+    for (i, b) in words.bytes().enumerate() {
+        if let Some(img) = (b as usize).checked_sub(32).and_then(|n| art.panel_font.get(n)) {
+            c.px.blit_map(img, x + i as i32 * 8, y, |v| if v == ground { dark as u8 } else { bright as u8 });
+        }
+    }
+}
+
 /// A notice in the panel's letters, for errors.
 pub fn notice(art: Option<&Art>, message: &str) -> Canvas {
     let mut c = Canvas::default();

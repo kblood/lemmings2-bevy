@@ -181,6 +181,21 @@ try {
   console.log(`     ${rate.toFixed(0)} pictures a second in this browser`);
   await page.close();
 
+  // A demo from the address, which keeps nothing.
+  page = await open("?demo=1&demo=999");
+  const kept = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const before = await kept();
+  await page.click("#play");
+  await page.waitForSelector("#start", { state: "hidden", timeout: 120_000 });
+  await wait(12);
+  const demo = await shot(page, "demo");
+  check("the demo runs", await different(page, demo, 20));
+  await page.keyboard.press("Escape");
+  await wait(3);
+  await shot(page, "demo-left");
+  check("the demo has kept nothing", before === await kept());
+  await page.close();
+
   // A page without the files, given the player's folder.
   const picked = await context.newPage();
   // That the page looks for the files and does not find them is no fault, but all after that is.
