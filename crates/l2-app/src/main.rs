@@ -27,6 +27,7 @@ const HELP: &str = "Lemmings 2 (Amiga) in Bevy
 
   --data FOLDER   the game's folder (default: the variable L2_DATA, then known places)
   --level N       start at level 0-119 (ten per tribe) or 120-123 (practice)
+  --demo[=N]      show how all levels with a solution are done, or only level N (1-120)
   --shot FILE     save the window's picture as PNG after three seconds and leave
   --mute          without sound
   --no-intro      begin with the main menu; a click or a key ends the intro too";
@@ -35,12 +36,14 @@ const HELP: &str = "Lemmings 2 (Amiga) in Bevy
 struct Options {
     data: Option<String>,
     level: Option<usize>,
+    /// All levels, or one of 0-119.
+    demo: Option<Option<usize>>,
     shot: Option<String>,
     mute: bool,
     no_intro: bool,
 }
 
-/// The words of the command line; for a page those of its address, `?level=3&no-intro`. An address may
+/// The words of the command line; for a page those of its address, `?level=3&no-intro` or `?demo=3`. An address may
 /// carry words that are not for us, and a page has nowhere to say what is wrong: those are left out.
 fn words() -> Vec<String> {
     #[cfg(not(target_arch = "wasm32"))]
@@ -53,12 +56,19 @@ fn words() -> Vec<String> {
             let (name, value) = part.split_once('=').unwrap_or((part, ""));
             match name {
                 "no-intro" | "mute" => out.push(format!("--{name}")),
+                "demo" if value.is_empty() => out.push("--demo".into()),
+                "demo" if demo_level(value).is_some() => out.push(format!("--demo={value}")),
                 "level" if value.parse().is_ok_and(|n: usize| n < 124) => out.extend(["--level".into(), value.into()]),
                 _ => {}
             }
         }
         out
     }
+}
+
+/// Counted from 1, as the files in `demo/`.
+fn demo_level(number: &str) -> Option<usize> {
+    number.parse().ok().filter(|n| (1..=120).contains(n)).map(|n: usize| n - 1)
 }
 
 fn options() -> Result<Options, String> {
@@ -69,10 +79,14 @@ fn options() -> Result<Options, String> {
         match a.as_str() {
             "--data" => o.data = Some(value()?),
             "--level" => o.level = Some(value()?.parse().ok().filter(|n| *n < 124).ok_or("--level needs a number, 0-123")?),
+            "--demo" => o.demo = Some(None),
             "--shot" => o.shot = Some(value()?),
             "--mute" => o.mute = true,
             "--no-intro" => o.no_intro = true,
-            _ => return Err(HELP.into()),
+            a => match a.strip_prefix("--demo=") {
+                Some(n) => o.demo = Some(Some(demo_level(n).ok_or("--demo needs a number, 1-120, or none")?)),
+                None => return Err(HELP.into()),
+            },
         }
     }
     Ok(o)
@@ -254,7 +268,9 @@ fn begin(commands: &mut Commands, options: &Options, src: Arc<dyn Source>) {
         let prog = Arc::new(Program::load(&*src)?);
         let sounds = if options.mute { None } else { Some(Sounds::load(src.clone(), &prog)?) };
         let mut front = Front::new(src.clone(), prog, store())?;
-        if let Some(n) = options.level {
+        if let Some(which) = options.demo {
+            front.play_demo(which);
+        } else if let Some(n) = options.level {
             front.jump(n)?;
         } else if !options.no_intro
             && let Err(e) = front.play_intro(RATE)
@@ -306,7 +322,7 @@ fn fetch(
     }
 }
 
-const KEYS: [(KeyCode, Key); 18] = {
+const KEYS: [(KeyCode, Key); 19] = {
     use KeyCode::*;
     const fn b(b: Button) -> Key {
         Key::Level(b)
@@ -327,6 +343,7 @@ const KEYS: [(KeyCode, Key); 18] = {
         (KeyX, b(Button::Turn(1))),
         (KeyM, Key::Music),
         (KeyS, Key::LockScroll),
+        (KeyD, Key::Demo),
         (Escape, Key::Escape),
         (F10, Key::Leave),
         (Backspace, Key::Leave),

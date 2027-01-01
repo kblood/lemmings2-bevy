@@ -3,6 +3,7 @@
 use crate::{
     art::Art,
     canvas::{Canvas, Fade},
+    demo::{self, Demo},
     level_view,
     menus::{self, Map, Outcome, Practice},
     save::{LEVELS, Results, Store},
@@ -35,7 +36,13 @@ pub enum Key {
     Music,
     /// Stops scrolling up and down.
     LockScroll,
+    /// Shows how levels are solved. An addition.
+    Demo,
 }
+
+const NO_DEMO: &str = "No demo of this level";
+/// Ticks that a short notice stays.
+const NOTICE: u16 = 150;
 
 /// Steps of the map with the whole talisman before the ending.
 const WHOLE: u16 = 0x96;
@@ -80,6 +87,17 @@ pub enum Place {
     Award,
     Ending,
     Brave,
+    Demo,
+}
+
+/// What comes after a demo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum After {
+    /// The preview of its level, where it began.
+    Preview,
+    Main,
+    /// The next level, until the player stops it; then the main menu.
+    Next,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,6 +114,8 @@ enum Goal {
     Result,
     Practice,
     PracticeLevel(usize),
+    /// Level 0-119.
+    Demo(usize, After),
 }
 
 struct Run {
@@ -132,6 +152,7 @@ enum Screen {
     Level,
     Result(Outcome),
     Practice(Practice),
+    Demo(Box<Demo>, After),
 }
 
 pub struct Front {
@@ -160,6 +181,8 @@ pub struct Front {
     pub canvas: Canvas,
     /// The last thing that went wrong, shown until the next click.
     pub error: Option<String>,
+    /// A line over the menus, and its ticks.
+    notice: Option<(&'static str, u16)>,
 }
 
 impl Front {
@@ -187,6 +210,7 @@ impl Front {
             film: Vec::new(),
             canvas: Canvas::default(),
             error: None,
+            notice: None,
         };
         f.play(Some(Tune::Main));
         Ok(f)
@@ -213,11 +237,62 @@ impl Front {
             Screen::Level => Place::Level,
             Screen::Result(_) => Place::Result,
             Screen::Practice(_) => Place::Practice,
+            Screen::Demo(..) => Place::Demo,
         }
     }
 
     pub fn sim(&self) -> Option<&Sim> {
         self.run.as_ref().map(|r| &r.sim)
+    }
+
+    /// The demo that is playing.
+    pub fn demo(&self) -> Option<&Demo> {
+        if let Screen::Demo(d, _) = &self.screen { Some(d) } else { None }
+    }
+
+    /// Goes straight to the demo of a level (0-119), or of all. A single one ends in the level's preview, if
+    /// the player may play it: a demo opens nothing.
+    pub fn play_demo(&mut self, level: Option<usize>) {
+        let goal = match level {
+            Some(n) if demo::plan(n).is_some() => {
+                let open = self.results.open(n / LEVELS, n % LEVELS);
+                Some(Goal::Demo(n, if open { After::Preview } else { After::Main }))
+            }
+            Some(_) => None,
+            None => demo::next(None).map(|n| Goal::Demo(n, After::Next)),
+        };
+        match goal {
+            Some(goal) => {
+                self.play(None);
+                self.enter(goal);
+            }
+            // Twice as long, for the window has only just opened.
+            None => self.notice = Some((NO_DEMO, NOTICE * 2)),
+        }
+    }
+
+    /// The key for demos: on a preview that level's, on the main menu all.
+    fn ask_demo(&mut self) -> Option<Goal> {
+        let goal = match self.screen {
+            Screen::Main => demo::next(None).map(|n| Goal::Demo(n, After::Next)),
+            Screen::Preview => {
+                let n = self.tribe * LEVELS + self.level;
+                demo::plan(n).map(|_| Goal::Demo(n, After::Preview))
+            }
+            _ => return None,
+        };
+        if goal.is_none() {
+            self.notice = Some((NO_DEMO, NOTICE));
+        }
+        goal
+    }
+
+    /// The level of a demo. It touches nothing of the player's game.
+    fn open_demo(&mut self, n: usize) -> Result<Demo> {
+        let plan = demo::plan(n).ok_or_else(|| l2_data::Error(NO_DEMO.into()))?;
+        let level = Level::load(&self.art.prog, n)?;
+        let assets = self.assets(level.style)?;
+        Ok(Demo::new(n, Sim::new(assets, Arc::new(level), demo::TOTAL), plan))
     }
 
     /// For tests and screenshots: the level on screen may be changed from outside.
@@ -286,6 +361,16 @@ impl Front {
     fn enter(&mut self, goal: Goal) {
         self.fade = 0;
         self.goal = None;
+        if let Goal::Demo(n, after) = goal {
+            self.screen = match self.open_demo(n) {
+                Ok(d) => Screen::Demo(Box::new(d), after),
+                Err(e) => {
+                    self.error = Some(e.to_string());
+                    Screen::Main
+                }
+            };
+            return;
+        }
         let opened = match goal {
             Goal::Preview(t, l) => self.open(t, l),
             Goal::PracticeLevel(n) => {
@@ -328,6 +413,7 @@ impl Front {
                 Screen::Level
             }
             Goal::Practice => Screen::Practice(Practice::default()),
+            Goal::Demo(..) => return,
             Goal::Result => match self.finish() {
                 Some(o) => Screen::Result(o),
                 None => Screen::Main,
@@ -363,8 +449,9 @@ impl Front {
         self.ticks += 1;
         let clicked = pad.left && !self.was_left;
         self.was_left = pad.left;
+        self.notice = self.notice.and_then(|(s, n)| Some((s, n.checked_sub(1)?)));
         let low = match self.screen {
-            Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) => {
+            Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) | Screen::Demo(..) => {
                 self.scene_tick(pad, clicked);
                 return;
             }
@@ -445,6 +532,15 @@ impl Front {
                     }
                 }
             }
+            Screen::Demo(d, after) => {
+                let over = d.tick(pad, clicked, &mut cues);
+                d.draw(&self.art, &mut self.canvas);
+                over.then(|| match *after {
+                    After::Preview => Goal::Preview(d.level / LEVELS, d.level % LEVELS),
+                    After::Next if !d.stopped() => demo::next(Some(d.level)).map_or(Goal::Main, |n| Goal::Demo(n, After::Next)),
+                    _ => Goal::Main,
+                })
+            }
             _ => None,
         };
         for c in cues {
@@ -486,6 +582,8 @@ impl Front {
         self.fade = self.fade.min(16);
         let goal = if pad.keys.contains(&Key::Escape) && !matches!(self.screen, Screen::Main) {
             Some(Goal::Main)
+        } else if pad.keys.contains(&Key::Demo) {
+            self.ask_demo()
         } else if clicked {
             self.click(mouse)
         } else {
@@ -577,7 +675,12 @@ impl Front {
                 None
             }
             Screen::Brave => Some(Goal::Map(false)),
-            Screen::Level | Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) => None,
+            Screen::Level
+            | Screen::Intro(_)
+            | Screen::Logo(..)
+            | Screen::Award(_)
+            | Screen::Ending(_)
+            | Screen::Demo(..) => None,
         }
     }
 
@@ -666,7 +769,7 @@ impl Front {
             Screen::Map(m, _) => m.draw(art, mouse),
             Screen::Brave => scenes::brave(art),
             // They have drawn themselves.
-            Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) => return,
+            Screen::Intro(_) | Screen::Logo(..) | Screen::Award(_) | Screen::Ending(_) | Screen::Demo(..) => return,
             Screen::Preview => match (run, &self.card) {
                 (Some(r), Some((_, card))) => {
                     menus::preview(art, card, &self.results, self.tribe, self.level, &r.sim, self.ticks as usize)
@@ -688,6 +791,9 @@ impl Front {
             Screen::Result(o) => menus::result(art, o, self.ticks as usize / 3),
             Screen::Practice(p) => p.draw(art, mouse),
         };
+        if let Some((words, _)) = self.notice {
+            menus::label(art, &mut c, 160 - words.len() as i32 * 4, 4, words);
+        }
         let hand = if self.goal.is_some() { &art.pointers.thumb } else { &art.pointers.hand };
         c.sprite(hand, mouse.0 as i32 - 8, mouse.1 as i32 - 8, 0);
         c.fade = if self.goal.is_some() { Fade::ToBlack(self.fade) } else { Fade::In(self.fade) };
