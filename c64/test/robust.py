@@ -617,7 +617,7 @@ def play_about(v, seed):
     word = lambda at: int.from_bytes(bytes(v.read(at, 2)), "little")
     for i in range(40):
         if v.read("state")[0] == 0:
-            raise RuntimeError("banen sluttede undervejs")
+            raise RuntimeError(f"banen sluttede undervejs (trin {i}, kerne {v.read('core_state', 12)}, status {v.read('status', 12)})")
         if i >= 10 and v.read("core_state", 4)[3] == 0:     # warp er hurtig paa en ledig maskine: under et minut tilbage
             break
         v.click(pick.randrange(8) * 32 + 16, 175)
