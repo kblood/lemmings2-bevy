@@ -1,13 +1,19 @@
-//! Finder loesninger til stammernes baner, som c64/test/spil.py kan spille
-//! med rigtige klik: `spil-loes MAPPE SEKUNDER [--i-alt N] BANE...` (bane 1-120).
+//! Finder loesninger til stammernes baner: `spil-loes [--i-alt N] MAPPE SEKUNDER BANE...`
+//! (bane 1-120) forbedrer planerne i MAPPE, normalt demo/ (formen staar i demo/README.md).
+//! TRAADE baner regnes ad gangen (4), hver med een traad; FROE giver en anden soegning og FLOK
+//! et andet antal figurer i `explore` (12).
 //! `spil-loes --tjek BANE FIL [I_ALT]` spiller en plan og skriver resultatet.
+//! `spil-loes --tjek-alle MAPPE` proever hver plan og dens form strengt.
+//! `spil-loes --klik MAPPE SEKUNDER BANE...`: planer, c64/test/spil.py kan spille med rigtige
+//! klik: kun evner, et klik kan give, og helst en plan, der taaler at blive forskudt lidt.
 //!
-//! Soegningen gemmer steder i banen, som en figur er naaet til (celle, retning,
-//! tilstand), og proever nye evner derfra; det bedste sted er det, der er
-//! naermest udgangen. De fundne loesninger proeves med smaa forskydninger af
-//! tiderne (et trin for tidligt til to for sent), og den, der taaler dem bedst,
-//! gemmes i MAPPE/<bane>.plan; ligger der en plan i forvejen, skal den slaas.
-//! Planen har samme form som listerne til paritet.py: `trin evne lemming`.
+//! Soegningen har tre trin. `search` gemmer steder, som een figur er naaet til (celle, retning,
+//! tilstand), og proever nye evner derfra; `explore` goer det samme med steder, som en, fire
+//! eller otte af 12 figurer kan naa. `improve` aendrer planerne i det smaa med alle 60:
+//! flytter, fjerner og tilfoejer evner, lader andre goere det samme paa samme sted og blander
+//! to planer. Maalet er de reddede, og derefter hvor taet paa udgangen hver figur kom.
+//! En ny plan skrives kun, naar den redder flere, eller lige saa mange med faerre evner eller
+//! hurtigere. Planens linjer er `trin evne lemming`, som til paritet.py.
 use l2_data::{level::Level, program::Program, source::find_folder};
 use l2_sim::{Assets, Input, Sim, medal};
 use std::{
@@ -916,8 +922,9 @@ fn explore(crowd: &Crowd, first: &[Plan], until: Instant, random: &mut Random) -
     // Kendes der en vej for een, er stederne for flere vigtigst.
     let weight = if first.is_empty() { [3, 2, 2] } else { [5, 2, 1] };
     let (mut best, mut since, mut tries) = (f64::MIN, Instant::now(), 0);
+    let whole = until.saturating_duration_since(Instant::now());
     // Har halvdelen fundet vej, og er der laenge ikke sket mere, er det nok.
-    while Instant::now() < until && (best < crowd.start.total as f64 / 2.0 || since.elapsed() < Duration::from_secs(15)) {
+    while Instant::now() < until && (best < crowd.start.total as f64 / 2.0 || since.elapsed() < whole / 6) {
         for run in std::mem::take(&mut queue) {
             tries += 1;
             let run = Arc::new(run);
@@ -1164,17 +1171,18 @@ fn level(n: usize, full: &Sim, file: &std::path::Path, seconds: u64, seed: u64) 
     let skills = full.level.skills.iter().copied().filter(|&k| k != 0 && !MOUSE.contains(&k)).collect();
     let mut crowd = Crowd { start: full, skills, dist, far, click: false };
     let mut now = old;
-    // Foerst med faa figurer: de goer det samme som de foerste af alle, og det gaar langt hurtigere.
+    // Foerst med faa figurer (FLOK, 12): de goer det samme som de foerste af alle, og det gaar langt
+    // hurtigere. Kun tilfaeldet (`random`, den, der tiltraekker) bliver et andet med flere.
     if old.0 < 45 {
         let mut few = full.clone();
-        few.total = full.total.min(12);
+        few.total = full.total.min(std::env::var("FLOK").map_or(12, |v| v.parse().unwrap()));
         few.alive = few.total as i16;
         let mut crowd = Crowd { start: &few, skills: crowd.skills.clone(), dist: crowd.dist.clone(), far: crowd.far, click: false };
         let left = Duration::from_secs(seconds).saturating_sub(begun.elapsed());
         let crowd = &mut crowd;
         let (tries, plans) = explore(crowd, &first, Instant::now() + if old.0 > 0 { left / 2 } else { left * 4 / 5 }, &mut random);
         let most = plans.first().map_or(0, |p| play(&few, p, 9000, false).0);
-        println!("  {n}: {} planer fra faa figurer, bedst {most} af 12, {tries} forsoeg, {:.0} s", plans.len(), begun.elapsed().as_secs_f32());
+        println!("  {n}: {} planer fra faa figurer, bedst {most} af {}, {tries} forsoeg, {:.0} s", plans.len(), few.total, begun.elapsed().as_secs_f32());
         first.extend(plans);
     }
     let (tries, _) = improve(&mut crowd, first, begun + Duration::from_secs(seconds), &mut random, |r| {
