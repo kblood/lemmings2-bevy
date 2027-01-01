@@ -8,7 +8,9 @@ Uden --taster deles banerne (alle med en plan, eller BANE, 1-120) mellem N progr
 hovedmenuen med D, og derefter roeres det ikke: demo foelger demo, til dets stykke er spillet, og den
 naeste er begyndt; saa stopper et tryk den. Kun den foerste banes nummer skrives i hukommelsen.
 For hver bane skal demoen selv slutte i planens trin (eller med banen), med samme antal reddede som
-pc'en (spil-loes --tjek), alle planens evner givet og 60 lemminger. Til sidst skal fremgangen vaere,
+pc'en (spil-loes --tjek), alle planens evner givet og 60 lemminger. Pc'en proever ogsaa planen med
+billedet paa forskellige figurer: animeret jord tegnes kun i billedet, og kameraet maa ikke aendre
+resultatet. Til sidst skal fremgangen vaere,
 som den var: den i hukommelsen og filen paa drevet.
 
 --samlet   data fra det samlede billede (build/mister) i stedet for datamappen
@@ -35,8 +37,10 @@ PROGRESS = 486
 PAUSED, FAST = 1, 4             # view.h: MODE_*
 
 
-def on_pc(level):
-    out = subprocess.run([LOESER, "--tjek", str(level + 1), demoplan.PLANS / f"{level + 1}.plan"],
+def on_pc(level, *camera):
+    """Reddede, evner givet og trinnet, banen slutter i; camera = figuren, billedet foelger."""
+    out = subprocess.run([LOESER, "--tjek", str(level + 1), demoplan.PLANS / f"{level + 1}.plan",
+                          *(("60", str(camera[0])) if camera else ())],
                          capture_output=True, text=True, check=True).stdout.split()
     return int(out[0]), int(out[1]), int(out[4])
 
@@ -146,7 +150,8 @@ def judge(got, level):
     saved, given, over_at = on_pc(level)
     end, rows = demoplan.read(level)
     image = (BUILD / f"reu{level}.reu").read_bytes()
-    problems = []
+    problems = [f"pc'en faar et andet resultat, naar billedet foelger figur {who}"
+                for who in (0, 5, 20, 59) if on_pc(level, who) != (saved, given, over_at)]
     if got["level"] != level:
         return [f"spillede bane {got['level'] + 1}, ventede {level + 1}"]
     if got["saved"] != saved:
@@ -363,7 +368,9 @@ def main():
             f.seek((n if n < 120 else 0) * 0x80000 + (0x5180000 + (n - 120) * 0x80000 if n >= 120 else 0) + demoplan.AT)
             if f.read(demoplan.SIZE) != demoplan.bytes_of(n, (BUILD / f"reu{n}.reu").read_bytes()):
                 sys.exit(f"{pak}: bane {n + 1} har ikke planen fra demo/ (koer pack.py)")
-    levels = sorted(n - 1 for n in o.levels) or everything
+    levels = sorted({n - 1 for n in o.levels}) or everything
+    if without := [n + 1 for n in levels if n not in everything]:
+        p.error(f"ingen plan i demo/ til bane {', '.join(map(str, without))}")
     n = min(o.jobs, len(levels))
     size = -(-len(levels) // n)
     jobs = [(levels[i:i + size], everything, o) for i in range(0, len(levels), size)]

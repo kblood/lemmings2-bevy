@@ -1,6 +1,7 @@
 //! Finder loesninger til stammernes baner, som c64/test/spil.py kan spille
 //! med rigtige klik: `spil-loes MAPPE SEKUNDER [--i-alt N] BANE...` (bane 1-120).
-//! `spil-loes --tjek BANE FIL [I_ALT]` spiller en plan og skriver resultatet.
+//! `spil-loes --tjek BANE FIL [I_ALT [FIGUR]]` spiller en plan og skriver resultatet; med
+//! FIGUR foelger billedet den figur (som C64'ens demo; animeret jord tegnes kun i billedet).
 //!
 //! Soegningen gemmer steder i banen, som en figur er naaet til (celle, retning,
 //! tilstand), og proever nye evner derfra; det bedste sted er det, der er
@@ -92,7 +93,11 @@ fn pickable(s: &Sim, id: usize) -> bool {
 /// Et trin med den tildeling, der hoerer til. Som C64'en og pc'en: figuren faar evnen
 /// lige efter trinnet. `click`: kun, hvis figuren ogsaa kan rammes med et klik.
 fn step(s: &mut Sim, give: Option<(usize, u16)>, click: bool) -> bool {
-    s.pass(&Input::default());
+    step_with(s, &Input::default(), give, click)
+}
+
+fn step_with(s: &mut Sim, input: &Input, give: Option<(usize, u16)>, click: bool) -> bool {
+    s.pass(input);
     let Some((id, skill)) = give else { return true };
     if click && (!takes(s, id, skill) || !pickable(s, id)) {
         return false;
@@ -105,12 +110,25 @@ fn step(s: &mut Sim, give: Option<(usize, u16)>, click: bool) -> bool {
 /// den sidste redning og banens slutning. Kan figuren ikke tage evnen, proeves
 /// der igen i de naeste trin, som spil.py goer.
 fn play(start: &Sim, plan: &Plan, limit: usize, click: bool) -> (usize, usize, usize, usize) {
+    play_seen(start, plan, limit, click, None)
+}
+
+/// Billedet midt om en figur; musen bliver paa sit sted i banen.
+fn follow(start: &Sim, s: &Sim, id: usize) -> Input {
+    let Some(l) = s.lems.get(id) else { return Input::default() };
+    let (lo, hi) = (s.level.min_scroll, s.level.max_scroll);
+    let view = ((l.x - 176).min(hi.0).max(lo.0), (l.y - 96).min(hi.1).max(lo.1));
+    Input { view: Some(view), mouse: (start.scroll.0 - view.0, start.scroll.1 - view.1), ..Input::default() }
+}
+
+fn play_seen(start: &Sim, plan: &Plan, limit: usize, click: bool, seen: Option<usize>) -> (usize, usize, usize, usize) {
     let mut s = start.clone();
     let (mut at, mut given, mut tries, mut last, mut pass) = (0, 0, 0, 0, 0);
     while pass < limit && !s.over {
         let give = plan.get(at).filter(|p| p.0 <= pass).map(|p| (p.1, p.2));
         let before = s.saved;
-        let ok = step(&mut s, give, click);
+        let input = seen.map_or_else(Input::default, |id| follow(start, &s, id));
+        let ok = step_with(&mut s, &input, give, click);
         pass += 1;
         if give.is_some() {
             tries += 1;
@@ -455,7 +473,7 @@ fn main() {
         let plan = parse(&std::fs::read_to_string(&args[2]).unwrap());
         let start = load(&prog, &src, n, total);
         // reddet, tildelinger der lykkedes, medalje, trinnet for den sidste redning, slut
-        let (saved, given, last, end) = play(&start, &plan, 9000, false);
+        let (saved, given, last, end) = play_seen(&start, &plan, 9000, false, args.get(4).map(|a| a.parse().unwrap()));
         println!("{saved} {given} {:?} {last} {end}", medal(total, saved, start.level.gold_loss));
         return;
     }
