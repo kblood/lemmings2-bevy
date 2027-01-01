@@ -90,7 +90,10 @@ impl Sim {
         }
         self.move_view(input);
         self.mouse = (self.scroll.0 + input.mouse.0 + 16, self.scroll.1 + input.mouse.1 + 16);
-        self.planes.copy_to(&mut self.shown, 0, (4 * PLANE) as u32);
+        // A searcher empties it, to save the time.
+        if !self.shown.is_empty() {
+            self.planes.copy_to(&mut self.shown, 0, (4 * PLANE) as u32);
+        }
         self.release();
         if !self.paused {
             self.run_ticks();
