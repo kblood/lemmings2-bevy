@@ -62,7 +62,8 @@ with tempfile.NamedTemporaryFile(suffix=".reu", delete=False) as f:
 # opstarten tager omkring tre sekunder, foer billedtaelleren gaar i gang
 cycles = 3_000_000 + frames * 19656
 env = dict(os.environ, VICE_EXTRA=f"-reuimage {f.name} -reuimagerw")
-env.setdefault("VICE_ROMS", "/tmp/c64roms")
+if "VICE_ROMS" not in env:
+    sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)")
 subprocess.run(["sh", f"{root}/test/run.sh", f"{root}/build/l2c64-script.prg", shot, str(cycles), "16384"], env=env)
 with open(f.name, "rb") as g:
     g.seek(0x7e100)

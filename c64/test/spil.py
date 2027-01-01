@@ -4,7 +4,8 @@
     python3 c64/test/spil.py [BANE ...] [--jobs N] [--billeder MAPPE]
 
 BANE er 1-120 eller stamme:nr; uden noget spilles alle, der har en plan i
-build/spil/<bane>.plan (crates/l2-sim/examples/spil-loes.rs finder dem).
+build/spil/<bane>.plan (find dem med spil-loes --klik, crates/l2-sim/examples/spil-loes.rs;
+planerne i demo/ kan ofte ikke klikkes).
 Baner af samme stamme spilles i een omgang af programmet. Hver bane aabnes
 gennem menuerne (de fire hjoerner aabner alle baner), evnerne vaelges i panelet, og
 figurerne klikkes paa, mens spillet er paa pause efter det rigtige trin. Et evnevalg og

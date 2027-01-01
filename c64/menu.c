@@ -133,7 +133,7 @@ static u8 shown;                /* menuerne er fremme */
 
 static void menu_music(void)
 {
-    u8 t = front_silent ? SILENT : TITLE;
+    u8 t = front_silent | front_demos ? SILENT : TITLE;
     if (t != tune) music_start(t);
 }
 
@@ -151,14 +151,17 @@ int menu_tick(uint16_t held, uint16_t pressed, uint8_t frames)
     return n;
 }
 
-uint8_t menu_load(uint8_t level)
+uint8_t menu_load(uint8_t n)
 {
+    static u8 total;
+    u8 level = n & (IS_DEMO - 1);
     loader_in();                /* den bruger menuernes plads som buffer */
     if (!load_level(level) || !front_colours(level)) {  /* banens egne farver, hvis maskinen kan */
         front_no_data();
         return 0;
     }
-    if (many) reu(STASH, &many, 0x7f052ul, 1);      /* banefilen har overskrevet det */
+    total = n & IS_DEMO ? 60 : many;
+    if (total) reu(STASH, &total, 0x7f052ul, 1);    /* banefilen har overskrevet det */
     if (level >= 120) front_practice();     /* de valgte evner */
     front_blank();              /* bitmap A bliver brugt til startstykket */
     return front_total(level);

@@ -43,11 +43,12 @@ the game's graphics, music and levels: they are for you, not for sharing.
 
 ## VICE
 
-Any recent version of `x64sc` will do (3.9 was used). It needs the C64's three ROM files, in VICE's own
-folder or in the folder named by `VICE_ROMS`.
+Any recent version of `x64sc` will do (3.9 was used). It needs the C64's three ROM files (kernal, basic, chargen). Set
+`VICE_ROMS` to the folder that holds them; the scripts stop with a message if it is not set.
 
     sh c64/vice.sh              # the intro, then the main menu
     sh c64/vice.sh menu         # the main menu
+    sh c64/vice.sh demo         # the demo of every level that has a solution
     sh c64/vice.sh 57           # the preview of level 57; 121-124 are the practice levels
 
 To start it by hand, set the REU to 16 MB (16384 KB), give the folder `l2data` to drive 8 as a *virtual
@@ -127,9 +128,17 @@ works in both ports.
 | music on/off | | | N |
 | sound effects on/off | | | K |
 | back to the main menu (in menus) | | right button | M, RUN/STOP or SPACE |
+| demo (main menu, or the page of a level) | | | D |
 
 As in the original, choosing a skill or clicking in the level ends the pause. Fire, RETURN or SPACE
 skips the intro. In the main menu, clicking the four corners opens all levels.
+
+**Demo.** D on the page of a level lets the game play that level. D in the main menu plays all levels that
+have a solution in [demo/](../demo/) (91 of 120 at present), one after another, until you stop it; the next
+time it goes on from the level it was stopped at. Fire, a click, M, RUN/STOP, DEL or R ends the demo and takes you
+back to where you began. Pause, fast, music and sound effects work as usual; L lets go of the view, so that
+you can scroll by yourself, and takes hold of it again. A demo always has 60 lemmings, and nothing of it
+is saved: no medals, no opened levels. On a level without a solution, D does nothing.
 
 A level counts as won when at least one lemming is saved, and the next level starts with those you
 saved. Progress is written after every level won, and with SAVE in the main menu.

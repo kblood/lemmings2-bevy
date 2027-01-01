@@ -52,7 +52,7 @@ ap.add_argument("--uden", choices=["award", "slut"])
 args = ap.parse_args()
 out = pathlib.Path(args.ud).resolve()
 out.mkdir(parents=True, exist_ok=True)
-roms = pathlib.Path(os.environ.get("VICE_ROMS", "/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64"))
+roms = pathlib.Path(os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)"))
 mos = os.environ.get("MOS", os.path.expanduser("~/tools/llvm-mos"))
 
 

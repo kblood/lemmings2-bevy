@@ -6,6 +6,7 @@
 pub mod art;
 pub mod audio;
 pub mod canvas;
+pub mod demo;
 pub mod front;
 pub mod level_view;
 pub mod menus;

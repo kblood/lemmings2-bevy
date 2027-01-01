@@ -149,7 +149,7 @@ void view_panel(u8 ask)
 {
     const unsigned long *st = core_status();
     u8 now[5], i, n;
-    now[0] = ask ? (u8)(ask + 7) : panel_slot;
+    now[0] = ask == ASK_DEMO ? (u8)(panel_slot + 16) : ask ? (u8)(ask + 7) : panel_slot;
     /* levende: dem, der ikke er doede; de reddede taeller med (pc Sim::alive) */
     now[2] = (u8)st[1];
     now[1] = (u8)(core_state[10] - core_state[8] + core_active + now[2]);
@@ -157,9 +157,14 @@ void view_panel(u8 ask)
     now[4] = core_state[2];
     if (now[0] != was[0]) {
         static char name[ASK_COLS];
-        if (!ask) fetch((u16)name, R_NAMES + (u16)panel_slot * NAME_COLS, NAME_COLS);
+        if (!ask || ask == ASK_DEMO) fetch((u16)name, R_NAMES + (u16)panel_slot * NAME_COLS, NAME_COLS);
         for (i = 0; i < ASK_COLS; ++i)
-            glyph(i, 20, ask == ASK_NUKE ? "CLICK AGAIN: NUKE"[i] : ask ? "PRESS R AGAIN    "[i] : name[i]);
+            glyph(i, 20, ask == ASK_NUKE ? "CLICK AGAIN: NUKE"[i] : ask == ASK_AGAIN ? "PRESS R AGAIN    "[i] : name[i]);
+        if (ask == ASK_DEMO)    /* navnene er hoejst 13 tegn */
+            for (i = 0; i < 4; ++i) {
+                glyph((u8)(13 + i), 20, "DEMO"[i]);
+                P8(COLOUR + 20 * 40 + 13 + i) = 7;
+            }
     }
     if (now[1] != was[1]) {
         n = now[1];

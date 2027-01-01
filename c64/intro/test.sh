@@ -5,7 +5,7 @@
 # Interface, saa kun de faste farver proeves her.
 set -e
 cd "$(dirname "$0")/.."
-ROMS=${VICE_ROMS:-/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64}
+ROMS=${VICE_ROMS:?set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)}
 dir=build/intro/vice
 mkdir -p $dir
 python3 image.py 0 $dir/intro.reu --intro

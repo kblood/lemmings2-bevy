@@ -11,9 +11,10 @@
 
   image.py BANE(0-123) UD [--intro]      lav billedet (--intro: spil introen foerst og
                                          aabn hovedmenuen)
-  image.py --start UD [--bane N] [--intro]
+  image.py --start UD [--bane N] [--demo] [--intro]
       det lille billede til spillet med datamappen (vice.sh, som startprogrammet):
-      kun den valgte banes nummer, eller introen pakket ud paa forhaand
+      kun den valgte banes nummer, eller introen pakket ud paa forhaand. --demo: spil
+      banens demo, eller uden --bane dem alle
 """
 import pathlib
 import sys
@@ -57,9 +58,11 @@ def image(level, chosen=True, intro=False):
     return out
 
 
-def start_image(level=None, intro=False):
+def start_image(level=None, intro=False, demo=False):
     out = bytearray(SIZE)
-    if not intro:       # $B5 = ingen intro; 255 = ingen bane, altsaa hovedmenuen
+    if demo:            # 128 + banen: dens demo; 254: dem alle
+        out[0x7F053:0x7F055] = bytes([0xB5, 254 if level is None else 128 + level])
+    elif not intro:     # $B5 = ingen intro; 255 = ingen bane, altsaa hovedmenuen
         out[0x7F053:0x7F055] = bytes([0xB5, 255 if level is None else level])
     else:
         files = []
@@ -75,6 +78,6 @@ def start_image(level=None, intro=False):
 if __name__ == "__main__":
     if sys.argv[1] == "--start":
         level = int(sys.argv[sys.argv.index("--bane") + 1]) if "--bane" in sys.argv else None
-        pathlib.Path(sys.argv[2]).write_bytes(start_image(level, "--intro" in sys.argv))
+        pathlib.Path(sys.argv[2]).write_bytes(start_image(level, "--intro" in sys.argv, "--demo" in sys.argv))
     else:
         pathlib.Path(sys.argv[2]).write_bytes(image(int(sys.argv[1]), intro="--intro" in sys.argv))

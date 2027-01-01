@@ -18,7 +18,7 @@ import time
 
 reu, out, skip, count = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), int(sys.argv[3]), int(sys.argv[4])
 build = pathlib.Path(__file__).resolve().parent.parent / "build"
-roms = os.environ.get("VICE_ROMS", "/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64")
+roms = os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)")
 mos = os.environ.get("MOS", os.path.expanduser("~/tools/llvm-mos"))
 out.mkdir(parents=True, exist_ok=True)
 # adressen: "inc ticks" i poll()

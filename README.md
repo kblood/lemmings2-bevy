@@ -14,7 +14,8 @@ cargo run --release -p l2-app
 
 Your copy is searched in `L2_DATA`, then `local-data/game`, then the folder this project uses on
 the development machine. Options: `--data FOLDER`, `--level N` (0-119, ten per tribe, and 120-123
-for practice), `--mute`, `--no-intro` (starts with the main menu), `--shot FILE` (saves a picture of the
+for practice), `--demo` (shows how all levels with a solution are done, one after another), `--demo=N` (only
+level N, here counted 1-120), `--mute`, `--no-intro` (starts with the main menu), `--shot FILE` (saves a picture of the
 window after three seconds and quits).
 
 The original's scenes are there: the intro, the award of a piece of the talisman, and the ending. A
@@ -35,10 +36,19 @@ Needs Rust 1.97 or newer; Bevy is 0.20.1.
 | Esc | start the level again; in menus, back to the main menu |
 | F10 or Backspace | give up (*not in the original, which has no key for this*) |
 | arrows | scroll (*not in the original*) |
+| D | demo: on a level's preview that level, on the main menu all of them (*not in the original*) |
 | F11 | full screen (*not in the original*) |
 
 Progress is saved in `%APPDATA%\lemmings2-bevy`, on Linux `~/.local/share/lemmings2-bevy` (`L2_SAVES`
 changes that).
+
+### Demo
+
+A demo plays a solution from `demo/`, always with 60 lemmings. A click or Esc ends it and goes back to where
+it began; P, Enter, M and scrolling work as usual, and the view follows the lemmings again a few seconds after
+you have scrolled. Nothing is saved, and no level is opened. After `--demo=N` comes the level's preview, or the
+main menu if you have not reached that level yet. Not every level has a solution; where one is missing, a
+line says so. The solutions are part of the program: a new `demo/<1-120>.plan` is there after the next build.
 
 ## Web
 
@@ -53,7 +63,7 @@ Then open the address it prints. `serve.py` answers this machine only and reads 
 from their own folder; they are not copied. A page without them (`assets/game/` beside it) asks for
 the folder of your copy and reads it in the browser; nothing is sent anywhere.
 
-The options are in the address: `?no-intro`, `?level=3`, `?mute`. The sound starts with the click on
+The options are in the address: `?no-intro`, `?level=3`, `?demo`, `?demo=3`, `?mute`. The sound starts with the click on
 "Play", which browsers ask for. Progress and the saved game are kept in the browser (`localStorage`).
 The program is 28 MB, 6.6 MB when the server compresses it (`serve.py` does not). The browser needs
 WebGL 2; the page says so if it is missing.
@@ -99,6 +109,8 @@ instead; `L2_ALLOW_MISSING=1` skips the recordings, which are not part of the re
 
 * `l2-app/tests/screens.rs`: a campaign from menu to second level, saving, practice, keys, all 124
   levels drawn, all music playing, and the way through the intro, the award and the ending.
+* `l2-app/tests/demo.rs`: every solution in `demo/` through the demo, left alone and with a player who scrolls,
+  pauses and hurries, against the solver `spil-loes`; the ways in and out, and that nothing is saved.
 * `l2-app/tests/scenes.rs`: the award and the ending against the original's own code, run in `l2-amiga`:
   every picture and every sound of three awards and of the ending, and the small map of all 124 levels.
 * `l2-app/tests/pictures`: what is drawn against what the original draws, pixel by pixel: every frame

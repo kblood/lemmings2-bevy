@@ -135,8 +135,12 @@ static u16 frame_count(void)
 /* Handlingerne fra tastetabellen i irq.s; 1-8 vaelger evnen paa pladsen */
 enum {
     A_FIRE = 9, A_RIGHT, A_PAUSE, A_FAN, A_AGAIN, A_ESCAPE, A_MENU, A_FAST, A_CENTRE,
-    A_MUSIC, A_LOCK, A_LEAVE, A_NEXT, A_PREV, A_SOUND
+    A_MUSIC, A_LOCK, A_LEAVE, A_NEXT, A_PREV, A_SOUND,
+    A_DEMO = 0x40               /* + 6: D (irq.s) */
 };
+#define S_FRONT 0             /* menuerne (front.c) */
+#define S_PLAY 2
+static u8 state;
 
 /* Det seneste tryk: stedet og billedet, der blev vist, da det blev gjort */
 u16 click_x;
@@ -155,6 +159,7 @@ static u8 next_event(void)
     click_pic &= 15;
     click_y = ev_line[t];
     ev_tail = (u8)((t + 1) & (EVENTS - 1));
+    if (state == S_PLAY) kind &= A_DEMO - 1;    /* D: evnen paa plads 6 */
     if (kind == A_MUSIC) music_off ^= 1;
     if (kind == A_SOUND) snd_off ^= 1;
     return kind;
@@ -199,10 +204,7 @@ static void script(void)
 #endif
 
 /* ---------- spillet ---------- */
-#define S_FRONT 0             /* menuerne (front.c) */
-#define S_PLAY 2
-
-static u8 state, level;
+static u8 level;
 static u8 starting;             /* banen skal hentes og startes */
 static u8 showing;              /* spilskaermen er fremme */
 u8 vic11, vic16, per_pass, many;
@@ -227,6 +229,68 @@ static u8 restart_in;                /* det samme for R, naar nogen er reddet */
 static u8 pointer_hit;
 static u8 pointer_down;         /* 2: kernen skal se knappen oppe i naeste trin */
 static int hit_x, hit_y;
+
+/* Demoen: banen spilles af sin plan (demoplan.py), som ligger i dens billede. Raekkerne
+   hentes een ad gangen; start.c nulstiller og henter hovedet. */
+static u8 demo_on;              /* IS_DEMO, mens den koerer */
+#ifdef SCRIPT                   /* udgaven med tabel har ikke plads til demoen */
+#define demo 0
+#else
+#define demo demo_on
+#endif
+struct demo_now demo_now;
+#define demo_pass demo_now.pass
+#define demo_end demo_now.end
+#define demo_hold demo_now.hold
+#define demo_row demo_now.row
+static u8 demo_who;
+
+static void demo_next(void)
+{
+    demo_now.at += 4;
+    reu(FETCH, &demo_row, R_DEMO + demo_now.at, 4);
+}
+
+/* Er banen slut? */
+static u8 over(void)
+{
+    return (u8)core_status()[2] || (demo && demo_pass >= demo_end);
+}
+
+/* Efter hvert trin, som pc'en (spil-loes.rs: play): een evne, naar dens trin er regnet.
+   Billedet og sigtekornet foelger figuren, der faar den naeste, eller, lige efter en evne,
+   den, der fik den. Ligger hos kernen (link.ld): i programmet er der for lidt plads. */
+__attribute__((noinline, section(".text.kern"))) static void demo_step(void)
+{
+    const u8 *l;
+    ++demo_pass;
+    if (demo_hold && demo_row.pass - demo_pass > 12) --demo_hold;
+    else {
+        demo_who = demo_row.lemming;
+        panel_slot = demo_row.slot;
+    }
+    l = lems + (u16)demo_who * 16;
+    /* endnu ikke ude, eller vaek: den foerste, der er der */
+    if (demo_who >= core_state[8] || l[13])
+        for (l = lems; l[13] && l != lems + 59 * 16;) l += 16;
+    if (!lock && l[2]) {        /* y = 0: ingen ude */
+        u16 x, y;
+        view_origin(LIVE);
+        x = *(const u16 *)l - (u16)view_ox;
+        y = *(const u16 *)(l + 2) - 6 - (u16)view_oy;
+        /* roligt, saa laenge figuren er midt i billedet: 128-191 og 64-95 */
+        view_scroll((int8_t)((int)(x - 128) >> 6), (int8_t)((int)(y - 64) >> 5));
+        if (x > 319) x = x >> 15 ? 0 : 319;
+        if (y > 159) y = y >> 15 ? 0 : 159;
+        cursor_to((u16)(curx + x + 1) >> 1, (u8)((u16)(cury + y + 1) >> 1));
+    }
+    if (demo_row.pass < demo_pass) {
+        /* demoplan.py har set efter, at der er nok af evnen */
+        if (pick_assign(demo_row.lemming, view_skill(demo_row.slot)) == PICK_GIVEN) view_take(demo_row.slot);
+        demo_hold = 12;
+        demo_next();
+    }
+}
 
 /* Testudgaven spiller banens loesning fra REU $7F100 (u32 antal, saa poster
    af u16 pass, u8 lemming, u8 plads). I spillet maa den ikke koeres. */
@@ -308,7 +372,7 @@ static u8 start_level(void)
 #endif
     {
         swap_front();
-        total = menu_load(level);
+        total = menu_load(level | demo);
         if (!total) return 0;
         swap_kernel();
         start_in();
@@ -328,13 +392,24 @@ static u8 start_level(void)
 
 static void end_level(void)
 {
-    u8 saved = (u8)core_status()[1];
+    u8 saved = (u8)core_status()[1], done = over();
     report();                   /* mens kernen er her */
     music_start(SILENT);        /* og stille paa resultatet (front.c: front_quiet) */
     swap_front();
-    if (level >= 120) front_open(-1);           /* oevebanerne taeller ikke med */
+    if (demo) {                                 /* en demo huskes ikke */
+        demo_on = 0;
+        front_demo(done);
+    } else if (level >= 120) front_open(-1);    /* oevebanerne taeller ikke med */
     else front_result(level, saved, core_state[10], (int)gold_loss);
     state = S_FRONT;
+}
+
+/* Billedets sted til kernen: jorden, der animeres, tegnes kun i billedet (common/redraw.s) */
+static void look(void)
+{
+    view_origin(LIVE);
+    kview_x = (unsigned)(view_ox - 16);
+    kview_y = (unsigned)(view_oy - 16);
 }
 
 /* Musen og billedets sted til kernen foer et trin (pc game.rs take_input).
@@ -347,9 +422,7 @@ static void pointer(void)
     cx = curx;
     cy = cury;
     __asm__ volatile("cli");
-    view_origin(LIVE);
-    kview_x = (unsigned)(view_ox - 16);
-    kview_y = (unsigned)(view_oy - 16);
+    look();
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     if (pointer_down == 2 || !((buttons & 0x10 || kdown[1] & 1) && cy < 160)) pointer_down = 0;
     kmouse_keys = (u8)(pointer_hit | (pointer_down ? 1 : 0) | (fan_mode ? 2 : 0));
@@ -397,6 +470,15 @@ static void input(void)
     while (!LEFT_LEVEL && !pointer_hit) {
         u8 tail = ev_tail, a = next_event(), i;
         if (!a) return;
+        if (demo) switch (a) {
+        case A_FIRE: case A_RIGHT: case A_AGAIN: case A_ESCAPE: case A_MENU: case A_LEAVE:
+            end_level();
+            return;
+        case A_PAUSE: case A_FAST: case A_LOCK:
+            break;
+        default:
+            continue;
+        }
         if (a == A_FIRE) {
             int button = view_button(click_x, click_y);
             if (button == HIT_NONE) {
@@ -471,30 +553,33 @@ static int8_t pushed(u8 axis)
 static void edges(void)
 {
     int8_t dx = pushed(0), dy = pushed(1);
-    if (lock) dy = 0;
+    if (lock && !demo) dy = 0;
     if (dx || dy) scrolled |= view_scroll(dx, dy);
 }
 
 /* Et af pc'ens trin: eet banetrin, i hurtig fart tre (uret og lugen foelger med). */
 static void turn(void)
 {
-    u8 n = fast ? 3 : 1, wait = core_state[4];
+    /* i demoen er hurtig fart tre almindelige trin: lugen skal foelge planen */
+    u8 n = fast ? 3 : 1, wait = demo ? 3 : core_state[4];
     /* pc'en lukker kun ud foerst i de tre: hoejst een, og de to andre taeller ikke */
     if (n == 3 && wait < 3) core_state[4] = 0;
     for (;;) {
-        ticks_left = (u8)(n - 1);
+        ticks_left = demo ? 0 : (u8)(n - 1);
 #ifdef AUTOTEST
         plan_step();
 #endif
-        pointer();                  /* ogsaa Classic: jorden animeres i billedet */
+        if (demo) look();           /* musen bliver, hvor start.c satte den */
+        else pointer();             /* ogsaa Classic: jorden animeres i billedet */
         core_pass(m1out);
         ++fx_clock;
 #ifdef AUTOTEST
         ++passes;
 #endif
         if (snd_frame == 45 && tune == SILENT) music_start(tribe);     /* som pc'en */
+        if (demo) demo_step();
         music_fill();
-        if (!--n || (u8)core_status()[2]) break;
+        if (!--n || over()) break;
         if (n == 2 && wait < 3) core_state[4] += 2;
     }
 }
@@ -502,7 +587,7 @@ static void turn(void)
 /* panelet, og paa navnets plads det, der skal trykkes endnu en gang */
 static void say(void)
 {
-    view_panel(restart_in ? ASK_AGAIN : armed ? ASK_NUKE : 0);
+    view_panel(demo ? ASK_DEMO : restart_in ? ASK_AGAIN : armed ? ASK_NUKE : 0);
 }
 
 static void play(u8 frames)
@@ -536,7 +621,7 @@ static void play(u8 frames)
     armed = (u8)(panel_mode == MODE_NUKE && armed > frames ? armed - frames : 0);
     /* bliver tegningen for langsom, springes billeder over; er trinnene det ogsaa,
        saenkes tempoet i stedet for at hakke */
-    while (!paused && acc >= per_pass && turns < 2 && !(u8)core_status()[2]) {
+    while (!paused && acc >= per_pass && turns < 2 && !over()) {
         if (turns) {            /* det, der er trykket imens */
             input();
             if (LEFT_LEVEL) return;
@@ -553,7 +638,7 @@ static void play(u8 frames)
     scrolled = 0;
     music_fill();
     say();
-    if ((u8)core_status()[2]) end_level();
+    if (over()) end_level();
 }
 
 #ifdef TEGN
@@ -605,18 +690,19 @@ int main(void)
 #ifdef SCRIPT
         script();
 #endif
-        mouse_live = 1;
+        mouse_live = !demo || lock;     /* L: demoens billede flyttes af spilleren */
         if (state != S_PLAY) {
             static const u8 pressed[A_MENU - A_FIRE + 1] = {
                 IN_FIRE, IN_MENU, IN_PAUSE, 0, IN_AGAIN, IN_MENU, IN_MENU
             };
             u8 a = (u8)(next_event() - A_FIRE);
-            int n = menu_tick(0, a < sizeof pressed ? pressed[a] : 0, frames);
+            int n = menu_tick(0, a < sizeof pressed ? pressed[a] : a == A_DEMO + 6 - A_FIRE ? IN_DEMO : 0, frames);
 #ifdef SCRIPT
             reu(STASH, &tune, 0x7e116ul, 1);        /* som i report() */
 #endif
             if (n >= 0) {
-                level = (u8)n;
+                demo_on = (u8)n & IS_DEMO;
+                level = (u8)n ^ demo_on;
                 state = S_PLAY;
                 starting = 1;
             }
@@ -630,13 +716,14 @@ int main(void)
             P8(0xD015) = 0;
             if (!start_level()) {
                 state = S_FRONT;
+                demo_on = 0;
                 continue;
             }
             showing = 1;
             view_first();
             cur_top = 0;
             cursor_to(160, 80);
-            events_clear();
+            if (!demo) events_clear();      /* et tryk, mens den hentes, stopper demoen */
             turbo(1);
             spr_on = 0x80;
             /* banens musik (start.c) begynder foerst i trin 45 (turn) */

@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 C64 = pathlib.Path(__file__).resolve().parent.parent
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos"))
-ROMS = pathlib.Path(os.environ.get("VICE_ROMS", "/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64"))
+ROMS = pathlib.Path(os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)"))
 PRG = C64 / "build/l2c64.prg"
 LEVEL = 512 * 1024
 CYCLES = 985248                         # pr. sekund (PAL)
@@ -617,7 +617,7 @@ def play_about(v, seed):
     word = lambda at: int.from_bytes(bytes(v.read(at, 2)), "little")
     for i in range(40):
         if v.read("state")[0] == 0:
-            raise RuntimeError("banen sluttede undervejs")
+            raise RuntimeError(f"banen sluttede undervejs (trin {i}, kerne {v.read('core_state', 12)}, status {v.read('status', 12)})")
         if i >= 10 and v.read("core_state", 4)[3] == 0:     # warp er hurtig paa en ledig maskine: under et minut tilbage
             break
         v.click(pick.randrange(8) * 32 + 16, 175)
@@ -633,16 +633,17 @@ def play_about(v, seed):
         time.sleep(0.1)
 
 
-def restart_run(out, level, how, passes):
+def restart_run(out, level, how, passes, seed):
     """Banen startes, og efter passes trin uden styring: (REU'en, figurerne og kernens tilstand).
-    how: "frisk" fra filerne, "R" genstartet efter noget spil, "spillet" uden genstart."""
+    how: "frisk" fra filerne, "R" genstartet efter noget spil, "spillet" uden genstart.
+    seed: hvilken tilfaeldig plan der spilles (play_about)."""
     with Vice(out, C64 / "build/l2data", keep=True) as v:
         v.wait("hovedmenuen", lambda: v.front(0))
         v.open_level(level)
         v.click(100, 100)
         v.wait(f"bane {level + 1}", v.playing, 200)
         if how != "frisk":
-            play_about(v, level)
+            play_about(v, seed)
         m = Session(v)
         if how != "spillet":
             m.do(f"> {v.sym['status'] + 4:04x} 00")     # ingen reddet: eet tryk er nok
@@ -667,9 +668,20 @@ def restart_run(out, level, how, passes):
 
 def test_genstart(out):
     for level in levels or RESTART:
-        jobs = [(out, level, "frisk", 0), (out, level, "R", 0), (out, level, "spillet", 0), (out, level, "frisk", PASSES), (out, level, "R", PASSES)]
-        with ThreadPoolExecutor(3) as pool:
-            fresh, again, played, fresh2, again2 = pool.map(lambda j: restart_run(*j), jobs)
+        # nogle baner (bane 96) daar alle lemminger uden styring, og saa slutter banen rigtigt
+        # (core.s: alle ude og ingen rykker): da proeves en anden plan; hvert tjek koeres igen
+        for attempt in range(12):
+            seed = level + 1000 * attempt
+            jobs = [(out, level, "frisk", 0, seed), (out, level, "R", 0, seed), (out, level, "spillet", 0, seed),
+                    (out, level, "frisk", PASSES, seed), (out, level, "R", PASSES, seed)]
+            try:
+                with ThreadPoolExecutor(3) as pool:
+                    fresh, again, played, fresh2, again2 = pool.map(lambda j: restart_run(*j), jobs)
+                break
+            except RuntimeError as e:
+                if "sluttede undervejs" not in str(e) or attempt == 11:
+                    raise
+                print(f"  bane {level + 1}: {e}; proever en anden plan", flush=True)
         pages = [p for p in range(LEVEL // 256) if fresh[0][p * 256:p * 256 + 256] != played[0][p * 256:p * 256 + 256]]
         outside = [p for p in pages if p * 256 >= UNREAD and not any(a <= p * 256 < a + n for a, n in KEPT)]
         check(pages and not outside, f"bane {level + 1}: spillet aendrede {len(pages)} sider, alle i det gemte" + "".join(f" {p:03x}" for p in outside))

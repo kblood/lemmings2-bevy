@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
             image[:0x80000] = pathlib.Path(part).read_bytes()
             image[0x7f053:0x7f055] = bytes([0xB5, n])
     pathlib.Path(one).write_bytes(image)
-    roms = os.environ.get("VICE_ROMS", "/tmp/c64roms")
+    roms = os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)")
     machine = ["-kernal", f"{roms}/kernal-901227-03.bin", "-basic", f"{roms}/basic-901226-01.bin",
                "-chargen", f"{roms}/chargen-901225-01.bin",
                # uden drev 8: den efterlignede 1541 uden diskette faar en sjaelden gang KERNAL til
