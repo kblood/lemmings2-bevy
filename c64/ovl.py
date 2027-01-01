@@ -489,7 +489,10 @@ def insert(prg, images):
     data[at : at + 4] = bytes(4)
     ident = zlib.crc32(bytes(data) + b"".join(b"".join(p + q) for p, q, _ in overlays.values())).to_bytes(4, "little")
     data[at : at + 4] = ident
-    prg.write_bytes(data)
+    # kun naar den er aendret: paritet.py kalder os for hver bane, mens andre VICE laeser den samme
+    # prg, og en skrivning toemmer filen foerst (saa "naaede" en tilfaeldig bane "ikke 800 trin")
+    if prg.read_bytes() != data:
+        prg.write_bytes(data)
 
     for image in images:
         with open(image, "r+b") as f:
