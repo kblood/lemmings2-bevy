@@ -43,8 +43,8 @@ the game's graphics, music and levels: they are for you, not for sharing.
 
 ## VICE
 
-Any recent version of `x64sc` will do (3.9 was used). It needs the C64's three ROM files, in VICE's own
-folder or in the folder named by `VICE_ROMS`.
+Any recent version of `x64sc` will do (3.9 was used). It needs the C64's three ROM files (kernal, basic, chargen). Set
+`VICE_ROMS` to the folder that holds them; the scripts stop with a message if it is not set.
 
     sh c64/vice.sh              # the intro, then the main menu
     sh c64/vice.sh menu         # the main menu

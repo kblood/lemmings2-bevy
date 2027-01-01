@@ -43,7 +43,7 @@ start = opts("--billede")
 shot, seconds, steps = pathlib.Path(args[0]).resolve(), float(args[1]), args[2:]
 script = bool(steps) or bool(levels)
 prg = root / ("build/l2c64-script.prg" if script else "build/l2c64.prg")
-roms = pathlib.Path(os.environ.get("VICE_ROMS", "/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64"))
+roms = pathlib.Path(os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)"))
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos")) / "bin"
 
 with tempfile.TemporaryDirectory() as tmp:

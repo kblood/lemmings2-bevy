@@ -19,7 +19,7 @@ import time
 
 C64 = pathlib.Path(__file__).resolve().parent.parent
 BUILD = pathlib.Path(os.environ.get("L2BUILD", C64 / "build"))
-ROMS = pathlib.Path(os.environ.get("VICE_ROMS", "/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64"))
+ROMS = pathlib.Path(os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)"))
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos"))
 
 HIT, STOPPED = 0x11, 0x62

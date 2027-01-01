@@ -20,7 +20,7 @@ with open(sys.argv[1], "r+b") as image:
 PYTHON
     rm -f "$T/ap$n.png"
     VICE_EXTRA="-reuimagerw -reuimage $T/ap$n.reu" \
-        VICE_ROMS="${VICE_ROMS:-/tmp/c64roms}" \
+        VICE_ROMS="${VICE_ROMS:?set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)}" \
         sh test/run.sh build/l2c64-test.prg "$T/ap$n.png" 250000000 16384 \
         > "$T/ap$n.log" 2>&1
     # sb-block ved REU 0x7e100: [0]=4 [1]=seen_exit [2]=total [3]=sit [4]=over [5]=saved

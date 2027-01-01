@@ -596,7 +596,7 @@ VICE-probe med bane 1 indlejret i PRG'en, og sammenligning mod pc.
   -soundrecarg opretter ingen fil,-verken under kørsel eller ved exit,
   med pulse, dummy eller uden sound-flags; loggen viser hverken fejl eller
   filstart. Antagelse: optagelsessystemet kræver UI/sound-init vi ikke får
-  headless. Kernal-ROM-loading fejlede også fra /tmp/c64roms (filen er
+  headless. Kernal-ROM-loading fejlede også fra ROM-mappen (VICE_ROMS) (filen er
   gyldig, md5 matcher) men VICE falder tilbage på sin egen ROM og kører.
 - **Konsekvens**: kriterie 12 (SID-musik + 4 lydeffekter testet som signal
   i optagelse) kan ikke afkrydses her; effekten er implementeret og kan
@@ -1091,7 +1091,7 @@ og autoplay der afventer sim. Kriterie 73 ticked.
 - Classic 0 med ét tick pr. pass, fire urkald, release, gang, vending,
   fald og landing i asm. Rettet pixelrækker, maskeindeks og REU-adresse
   for indgange. ANIMS fra enter.rs ligger i REU ved 0x7a600.
-- Kør `VICE_ROMS=/tmp/c64roms c64/test/m1.sh` med L2_DATA sat.
+- Kør `VICE_ROMS=<mappen med ROM-filerne> c64/test/m1.sh` med L2_DATA sat.
   Host skriver startdata. Test-PRG'en (2193 byte) skriver syv byte pr.
   pass fra REU 0x7b000. VICE og diff gav 1000/1000 ens linjer mod
   guldfilen, sidst 27c2936e, 44 aktive, 0 reddet, over=false.

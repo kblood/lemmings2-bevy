@@ -21,7 +21,7 @@ case $valg in
     *) python3 image.py --start "$tmp/start.reu" --bane $((valg - 1)) ;;
 esac
 # ROM'erne gennem -directory: med -kernal slaar VICE de virtuelle drev fra
-ROMS=${VICE_ROMS:-/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64}
+ROMS=${VICE_ROMS:?set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)}
 mkdir "$tmp/C64"
 for f in kernal-901227-03.bin basic-901226-01.bin chargen-901225-01.bin; do
     [ -f "$ROMS/$f" ] && cp "$ROMS/$f" "$tmp/C64/"

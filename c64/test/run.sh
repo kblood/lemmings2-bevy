@@ -5,7 +5,7 @@
 # VICE slutter, når programmet når en tom uendelig løkke (jmp til sig selv, som
 # "for (;;) ;" sidst i prøverne), ellers efter det givne antal cyklusser.
 # VICE_LOEB_UD=1 kører altid alle cyklusserne.
-VICE_ROMS=${VICE_ROMS:-/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64}
+VICE_ROMS=${VICE_ROMS:?set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)}
 prg=$1; shot=$2; cycles=${3:-30000000}; reu=${4:-512}; drive=${5:-}
 if [ -n "$drive" ]; then dr="-8 $drive"; else dr=""; fi
 if [ "$reu" = 0 ]; then reuopt="+reu"; else reuopt="-reu -reusize $reu"; fi

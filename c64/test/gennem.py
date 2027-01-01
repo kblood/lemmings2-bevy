@@ -27,7 +27,7 @@ import time
 
 C64 = pathlib.Path(__file__).resolve().parent.parent
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos"))
-ROMS = pathlib.Path(os.environ["VICE_ROMS"])
+ROMS = pathlib.Path(os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)"))
 intro = "--intro" in sys.argv
 if intro:
     sys.argv.remove("--intro")

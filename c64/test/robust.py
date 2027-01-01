@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 C64 = pathlib.Path(__file__).resolve().parent.parent
 MOS = pathlib.Path(os.environ.get("MOS", pathlib.Path.home() / "tools/llvm-mos"))
-ROMS = pathlib.Path(os.environ.get("VICE_ROMS", "/mnt/gamesNTFS/Games/Emulator/C64/SDL2VICE-3.9-win64/C64"))
+ROMS = pathlib.Path(os.environ.get("VICE_ROMS") or sys.exit("set VICE_ROMS to the folder with the C64 ROMs (kernal-901227-03.bin, basic-901226-01.bin, chargen-901225-01.bin)"))
 PRG = C64 / "build/l2c64.prg"
 LEVEL = 512 * 1024
 CYCLES = 985248                         # pr. sekund (PAL)
