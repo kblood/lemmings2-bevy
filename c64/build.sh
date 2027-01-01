@@ -26,6 +26,9 @@ for f in asm/core.s asm/walk.s asm/terrain.s asm/tribe.s asm/flight.s asm/reu.s 
     "$MOS/bin/mos-c64-clang" -c "$f" -Iasm -o "build/asm/$(basename "$f" .s).o"
 done
 
+# banerne med en plan til demoen
+python3 demoplan.py
+
 # Uden LTO, saa link.ld kan laegge dem i stykkerne, der skiftes ind (STAMMER.md, "RAM"):
 # menuerne (.frontov)
 for f in front menu; do

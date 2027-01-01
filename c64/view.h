@@ -55,8 +55,8 @@ void view_render(void);
 /* Har gravning eller byggeri aendret banen siden sidste billede? */
 uint8_t view_dirty(void);
 /* Navn, tal, ur og ramme, hvor de har aendret sig. ask: spoerg i navnets sted, om bomben
-   eller om at begynde forfra (ASK_*), eller 0. */
-enum { ASK_NUKE = 1, ASK_AGAIN };
+   eller om at begynde forfra (ASK_*), eller 0; ASK_DEMO: navnet og "DEMO". */
+enum { ASK_NUKE = 1, ASK_AGAIN, ASK_DEMO };
 void view_panel(uint8_t ask);
 /* Et tryk paa panelet (HIT_* eller en evnes plads). 0 = det kan ikke vaelges, og alt er,
    som det var. */

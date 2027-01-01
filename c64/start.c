@@ -179,7 +179,7 @@ void boot_menu(void)
     load_group(G_MUSIC);        /* efter introen, som har sin egen lyd */
     front_open(-1);
     fetch((u16)b, 0x7f053ul, 2);
-    if (b[0] == 0xB5 && b[1] < 124) front_open(b[1]);
+    if (b[0] == 0xB5 && b[1] != 255) front_open(b[1]);
 }
 
 /* ---------- banestart ---------- */
@@ -425,5 +425,15 @@ uint8_t start_core(uint8_t level, uint8_t total)
 #endif
     if (!b[0]) core_state[10] = total;
     if (!view_start()) return 0;
+    /* musen i udsnittets hjoerne, som pc'ens proever (Input::default): demoen lader den blive
+       der, for reb, sigte og kanoner foelger den. Ellers saetter main.c den foer hvert trin. */
+    kmouse_x = (unsigned)camx * 8;
+    kmouse_y = (unsigned)camy * 8;
+    kview_x = kmouse_x - 16;
+    kview_y = kmouse_y - 16;
+    memset(&demo_now, 0, sizeof demo_now);
+    fetch((u16)&demo_now.end, R_DEMO, 2);
+    demo_now.at = 4;
+    fetch((u16)&demo_now.row, R_DEMO + 4, 4);
     return 1;
 }

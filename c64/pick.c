@@ -63,9 +63,9 @@ u8 pick_find(u16 x, u16 y, u8 pic, u8 count)
     return any;
 }
 
-/* pc assign: PICK_GIVEN, PICK_STOP (tabellen siger nej; ok er, som den var) eller
+/* pc assign (ogsaa main.c: demoen): PICK_GIVEN, PICK_STOP (tabellen siger nej; ok er, som den var) eller
    PICK_NONE (figuren sagde selv nej: ok er falsk) */
-static u8 assign(u8 i, u8 skill)
+u8 pick_assign(u8 i, u8 skill)
 {
     const u8 *l = lems + (u16)i * 16;
     u8 state = l[6], abil = l[14], fuse = fuses[i];
@@ -87,7 +87,7 @@ u8 pick_give(u8 skill, u8 left)
     for (r = 5; r--;) {
         u8 got;
         if (!hover[r]) continue;
-        got = left ? assign((u8)(hover[r] - 1), skill) : PICK_STOP;
+        got = left ? pick_assign((u8)(hover[r] - 1), skill) : PICK_STOP;
         if (got == PICK_GIVEN) return got;
         if (got == PICK_STOP && ent_ok) return got;
     }

@@ -29,8 +29,10 @@ uint8_t message(uint8_t why, const char *file, uint8_t back);
 /* ---------- menu.c: ligger der efter swap_front() ---------- */
 /* Eet billede i menuerne. Banen, der skal spilles, eller -1. */
 int menu_tick(uint16_t held, uint16_t pressed, uint8_t frames);
-/* Henter banen til REU'en og slukker skaermen. Antal lemminger; 0 = ingen bane. */
+/* Henter banen til REU'en og slukker skaermen. Antal lemminger; 0 = ingen bane. Som demo
+   (IS_DEMO + banen) altid 60. */
 uint8_t menu_load(uint8_t level);
+#define IS_DEMO 128
 /* Banen passer ikke til programmet: beskeden, og forhaandsvisningen igen. */
 void menu_no_level(void);
 
@@ -49,6 +51,14 @@ extern uint16_t gold_loss;
 #define STASH 0x90
 #define SWAP 0x92
 void reu(uint8_t cmd, const void *c64, uint32_t addr, uint16_t len);
+
+/* Demoen (main.c; planens form: demoplan.py) */
+#define R_DEMO 0x7f100ul
+extern struct demo_now {
+    uint16_t end, pass;         /* trinnet, den slutter i, og trin regnet */
+    struct { uint16_t pass; uint8_t lemming, slot; } row;       /* den naeste evne */
+    uint8_t at, hold;           /* dens plads i planen; trin, hvor den forrige figur vises endnu */
+} demo_now;
 
 void turbo(uint8_t on);         /* fuld fart, hvor maskinen kan; ellers 1 MHz */
 
