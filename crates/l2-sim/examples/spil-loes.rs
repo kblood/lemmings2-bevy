@@ -483,7 +483,7 @@ struct Run {
 }
 
 const QUIET: usize = 420;
-const EVERY: usize = 120;
+const EVERY: usize = 200;
 
 struct Crowd<'a> {
     start: &'a Sim,
@@ -906,17 +906,25 @@ struct Reached {
 /// Steder i banen (celle og retning), hvor een, fire eller otte figurer kan naa hen, hver med den
 /// billigste plan; nye evner proeves derfra. Saa findes ogsaa veje, hvor flokken foerst skal
 /// laenger vaek. Giver planer, der redder nogen, de bedste foerst, og dem, der naaede naermest.
-fn explore(crowd: &Crowd, first: &[Plan], until: Instant, random: &mut Random) -> Vec<Plan> {
+fn explore(crowd: &Crowd, first: &[Plan], until: Instant, random: &mut Random) -> (usize, Vec<Plan>) {
     let cols = crowd.start.cols;
     let mut at: HashMap<(usize, i8, usize), usize> = HashMap::new();
     let mut places: Vec<(usize, i8, Reached)> = Vec::new();
     let mut good: Vec<Arc<Run>> = Vec::new();
     let events = |p: &Plan| p.iter().map(|&(from, id, skill)| Event { from, id, skill, place: None }).collect::<Vec<_>>();
     let mut queue: Vec<Run> = first.iter().map(events).chain([Vec::new()]).map(|p| crowd.run(None, 0, p)).collect();
-    while Instant::now() < until {
+    // Kendes der en vej for een, er stederne for flere vigtigst.
+    let weight = if first.is_empty() { [3, 2, 2] } else { [5, 2, 1] };
+    let (mut best, mut since, mut tries) = (f64::MIN, Instant::now(), 0);
+    // Har halvdelen fundet vej, og er der laenge ikke sket mere, er det nok.
+    while Instant::now() < until && (best < crowd.start.total as f64 / 2.0 || since.elapsed() < Duration::from_secs(15)) {
         for run in std::mem::take(&mut queue) {
+            tries += 1;
             let run = Arc::new(run);
             if run.saved > 0 {
+                if run.score > best + 0.5 {
+                    (best, since) = (run.score, Instant::now());
+                }
                 let kind = crowd.kind(&run);
                 match good.iter().position(|g| crowd.kind(g) == kind) {
                     Some(k) if good[k].score < run.score => good[k] = run.clone(),
@@ -941,7 +949,7 @@ fn explore(crowd: &Crowd, first: &[Plan], until: Instant, random: &mut Random) -
                         None => {
                             at.insert((cell, dir, k), places.len());
                             let dist = crowd.dist.get(cell).copied().unwrap_or(u32::MAX).min(1 << 20) as u64;
-                            places.push((cell, dir, Reached { run: run.clone(), cost, tries: 0, dist: dist * 3 / (2 + k as u64) }));
+                            places.push((cell, dir, Reached { run: run.clone(), cost, tries: 0, dist: dist * weight[k] }));
                         }
                     }
                 }
@@ -975,6 +983,12 @@ fn explore(crowd: &Crowd, first: &[Plan], until: Instant, random: &mut Random) -
                 let Some(p) = spots.iter().find(|q| q.id == p.id) else { break };
                 if crowd.may(p, skill) || random.n(4) == 0 {
                     plan.push(Event { from, id: p.id as usize, skill, place: None });
+                    if random.n(6) == 0 {
+                        // og de andre det samme, naar de kommer hertil
+                        let n = 1 + random.n(crowd.start.total);
+                        let place = Some((p.x, p.y, p.dir as i16));
+                        plan.extend((0..n).filter(|&id| id != p.id as usize).map(|id| Event { from: run.out[id].min(9000), id, skill, place }));
+                    }
                 }
                 from += random.n(80);
             }
@@ -990,7 +1004,7 @@ fn explore(crowd: &Crowd, first: &[Plan], until: Instant, random: &mut Random) -
     good.truncate(16);
     places.sort_by_key(|p| p.2.dist);
     good.extend(places.iter().take(4).map(|p| p.2.run.clone()));
-    good.iter().map(|r| r.plan.iter().map(|e| (e.from, e.id, e.skill)).collect()).collect()
+    (tries, good.iter().map(|r| r.plan.iter().map(|e| (e.from, e.id, e.skill)).collect()).collect())
 }
 
 fn far(s: &Sim, dist: &[u32]) -> u32 {
@@ -1158,9 +1172,9 @@ fn level(n: usize, full: &Sim, file: &std::path::Path, seconds: u64, seed: u64) 
         let mut crowd = Crowd { start: &few, skills: crowd.skills.clone(), dist: crowd.dist.clone(), far: crowd.far, click: false };
         let left = Duration::from_secs(seconds).saturating_sub(begun.elapsed());
         let crowd = &mut crowd;
-        let plans = explore(crowd, &first, Instant::now() + left / 2, &mut random);
+        let (tries, plans) = explore(crowd, &first, Instant::now() + if old.0 > 0 { left / 2 } else { left * 4 / 5 }, &mut random);
         let most = plans.first().map_or(0, |p| play(&few, p, 9000, false).0);
-        println!("bane {n}: {} planer fra faa figurer, bedst {most} af 12", plans.len());
+        println!("  {n}: {} planer fra faa figurer, bedst {most} af 12, {tries} forsoeg, {:.0} s", plans.len(), begun.elapsed().as_secs_f32());
         first.extend(plans);
     }
     let (tries, _) = improve(&mut crowd, first, begun + Duration::from_secs(seconds), &mut random, |r| {
