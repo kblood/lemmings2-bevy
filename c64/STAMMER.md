@@ -722,13 +722,16 @@ c64/test/alt.sh                                  # --kun byg,test,m3,plan,blande
 Med rigtig mus og rigtige taster (VICE uden vindue; monitoren læser kun):
 
 ```sh
-cargo run --release -p l2-sim --example spil-loes -- c64/build/spil 60 21 22   # find løsninger (sekunder, baner)
+cargo run --release -p l2-sim --example spil-loes -- --klik c64/build/spil 60 21 22   # find løsninger, et klik kan give (sekunder, baner)
 python3 c64/test/loesninger.py 21 22             # samme løsninger, trin for trin mod kernen
 python3 c64/test/spil.py --jobs 4 21 22          # gennem menuerne, klik, resultat, medalje, gemt fil
 python3 c64/test/lang.py --runder 30 --jobs 2    # på må og få: baneskift, genstart, gem og hent
 python3 c64/test/afvist.py                       # et klik, kernen afviser, koster ingen evne
 python3 c64/test/styring.py 11                   # sigte, taster, kant og pause, målt ved 1 MHz
 ```
+
+Uden `--klik` leder `spil-loes` efter planer til demoen (`demo/`): de redder flest, men bruger også evner, et
+rigtigt klik ikke kan ramme, og dur derfor ikke til `spil.py`.
 
 Et nyt worktree mangler den ignorerede mappe `c64/build` (spildata; må aldrig i
 git): lav den med `sh c64/alt.sh`.
