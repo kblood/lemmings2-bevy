@@ -633,16 +633,17 @@ def play_about(v, seed):
         time.sleep(0.1)
 
 
-def restart_run(out, level, how, passes):
+def restart_run(out, level, how, passes, seed):
     """Banen startes, og efter passes trin uden styring: (REU'en, figurerne og kernens tilstand).
-    how: "frisk" fra filerne, "R" genstartet efter noget spil, "spillet" uden genstart."""
+    how: "frisk" fra filerne, "R" genstartet efter noget spil, "spillet" uden genstart.
+    seed: hvilken tilfaeldig plan der spilles (play_about)."""
     with Vice(out, C64 / "build/l2data", keep=True) as v:
         v.wait("hovedmenuen", lambda: v.front(0))
         v.open_level(level)
         v.click(100, 100)
         v.wait(f"bane {level + 1}", v.playing, 200)
         if how != "frisk":
-            play_about(v, level)
+            play_about(v, seed)
         m = Session(v)
         if how != "spillet":
             m.do(f"> {v.sym['status'] + 4:04x} 00")     # ingen reddet: eet tryk er nok
@@ -667,9 +668,20 @@ def restart_run(out, level, how, passes):
 
 def test_genstart(out):
     for level in levels or RESTART:
-        jobs = [(out, level, "frisk", 0), (out, level, "R", 0), (out, level, "spillet", 0), (out, level, "frisk", PASSES), (out, level, "R", PASSES)]
-        with ThreadPoolExecutor(3) as pool:
-            fresh, again, played, fresh2, again2 = pool.map(lambda j: restart_run(*j), jobs)
+        # nogle baner (bane 96) daar alle lemminger uden styring, og saa slutter banen rigtigt
+        # (core.s: alle ude og ingen rykker): da proeves en anden plan; hvert tjek koeres igen
+        for attempt in range(12):
+            seed = level + 1000 * attempt
+            jobs = [(out, level, "frisk", 0, seed), (out, level, "R", 0, seed), (out, level, "spillet", 0, seed),
+                    (out, level, "frisk", PASSES, seed), (out, level, "R", PASSES, seed)]
+            try:
+                with ThreadPoolExecutor(3) as pool:
+                    fresh, again, played, fresh2, again2 = pool.map(lambda j: restart_run(*j), jobs)
+                break
+            except RuntimeError as e:
+                if "sluttede undervejs" not in str(e) or attempt == 11:
+                    raise
+                print(f"  bane {level + 1}: {e}; proever en anden plan", flush=True)
         pages = [p for p in range(LEVEL // 256) if fresh[0][p * 256:p * 256 + 256] != played[0][p * 256:p * 256 + 256]]
         outside = [p for p in pages if p * 256 >= UNREAD and not any(a <= p * 256 < a + n for a, n in KEPT)]
         check(pages and not outside, f"bane {level + 1}: spillet aendrede {len(pages)} sider, alle i det gemte" + "".join(f" {p:03x}" for p in outside))
