@@ -871,11 +871,12 @@ LEAVE = 20
 NEXT = 21
 PREV = 22
 SOUND = 23
+DEMO = $40			; D er demoen i menuerne og plads 6 i spillet (main.c: next_event)
 ; en linje pr. bit i $DC01, otte kolonner fra bit 0 i $DC00
 ; N er musikken, K effekterne, L laasen
 keymap:	.byte LEAVE, 3, 5, 7, 0, NEXT, 0, 1		; DEL 3 5 7 9 + pund 1
 	.byte FIRE, 2, AGAIN, 0, 0, PAUSE, 0, ESCAPE	; RETURN W R Y I P * pil
-	.byte 0, 4, 6, 0, 0, LOCK, 0, 0			; hoejre A D G J L ; CTRL
+	.byte 0, 4, DEMO + 6, 0, 0, LOCK, 0, 0		; hoejre A D G J L ; CTRL
 	.byte $87, 4, 6, 8, 0, PREV, 0, 2		; F7 4 6 8 0 - HOME 2
 	.byte $81, 7, CENTRE, 0, MENU, 0, 0, PAUSE	; F1 Z C B M . SHIFT mellemrum
 	.byte $83, 5, FAN, 0, SOUND, 0, 0, 0		; F3 S F H K : = C=

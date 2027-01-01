@@ -2,7 +2,8 @@
 //! programmet ligger `l2c64.prg`, datamappen `l2data/` (pack.py), som VICE får
 //! som drev 8, og eventuelt `vice/` og `roms/C64/`. Ellers bruges `x64sc` fra
 //! PATH eller `L2_VICE`. `--intro`, `--menu` og `--start N` (bane 1-120, øvebanerne
-//! 121-124) starter uden vindue; derefter kan stå `--ntsc`, og resten gives videre
+//! 121-124) starter uden vindue; `--demo` spiller alle baner med en løsning, og
+//! `--demo N` kun bane N. Derefter kan stå `--ntsc`, og resten gives videre
 //! til VICE.
 #![windows_subsystem = "windows"]
 
@@ -28,6 +29,8 @@ enum Start {
     Intro,
     Menu,
     Level(usize),
+    /// Spillet spiller selv: en bane, eller alle med en løsning efter hinanden.
+    Demo(Option<usize>),
 }
 
 fn here() -> PathBuf {
@@ -210,7 +213,7 @@ fn start(what: Start, o: Options, extra: &[String]) -> Result<Game, String> {
     if !data.is_dir() || !has_level(&data, 0) {
         return Err(format!("Mangler datafilerne i {}.", data.display()));
     }
-    if let Start::Level(level) = what && !has_level(&data, level) {
+    if let Start::Level(level) | Start::Demo(Some(level)) = what && !has_level(&data, level) {
         return Err(format!("Bane {} findes ikke i {}.", level + 1, data.display()));
     }
     // Kan låsen ikke laves (mappen er skrivebeskyttet), spilles der uden, men så kan
@@ -227,9 +230,11 @@ fn start(what: Start, o: Options, extra: &[String]) -> Result<Game, String> {
         Start::Intro => {
             preload_intro(&data, &mut image);
         }
-        // $B5 = ingen intro; banens nummer, eller 255 for hovedmenuen
+        // $B5 = ingen intro; banens nummer, eller 255 for hovedmenuen; 128 + banen er dens
+        // demo og 254 dem alle
         Start::Menu => image[0x7f053..0x7f055].copy_from_slice(&[0xb5, 255]),
         Start::Level(level) => image[0x7f053..0x7f055].copy_from_slice(&[0xb5, level as u8]),
+        Start::Demo(level) => image[0x7f053..0x7f055].copy_from_slice(&[0xb5, level.map_or(254, |n| n as u8 | 128)]),
     }
     if o.hundred {
         // antal lemminger; 0 = stammens eget. Spillet læser det kun sammen med $B5.
@@ -313,6 +318,7 @@ impl App {
                     Start::Menu => "Hovedmenuen starter.".into(),
                     Start::Level(n) => format!("{} bane {} starter. Tryk RETURN på forhåndsvisningen.",
                         TRIBES.get(n / 10).unwrap_or(&"Øvelse,"), n % 10 + 1),
+                    Start::Demo(_) => "Demoen starter: banerne med en løsning spilles en efter en. RETURN eller et klik stopper den.".into(),
                 };
             }
             Err(e) => self.message = e,
@@ -361,6 +367,9 @@ impl eframe::App for App {
                 if ui.add_sized([120.0, 34.0], egui::Button::new("Hovedmenu")).clicked() {
                     self.play(Start::Menu);
                 }
+                if ui.add_sized([100.0, 34.0], egui::Button::new("Demo")).clicked() {
+                    self.play(Start::Demo(None));
+                }
             });
             ui.add_space(8.0);
             let practice = has_level(&here().join("l2data"), TRIBES.len() * 10);
@@ -401,6 +410,7 @@ impl eframe::App for App {
                     ("1-8", "vælg evne"),
                     ("Mellemrum", "pause"),
                     ("R / M", "forfra / hovedmenu"),
+                    ("D i menuerne", "demo: på en banes side spilles den, i hovedmenuen dem alle"),
                 ] {
                     ui.strong(key);
                     ui.label(does);
@@ -425,6 +435,13 @@ fn main() {
             let level = args.get(1).and_then(|a| a.parse::<usize>().ok()).filter(|n| (1..=LEVELS).contains(n));
             Some((level.map(|n| Start::Level(n - 1)).ok_or(format!("--start skal have et banenummer fra 1 til {LEVELS}.")), 2))
         }
+        Some("--demo") => match args.get(1).filter(|a| !a.starts_with(['-', '+'])) {
+            None => Some((Ok(Start::Demo(None)), 1)),
+            Some(a) => {
+                let level = a.parse::<usize>().ok().filter(|n| (1..=TRIBES.len() * 10).contains(n));
+                Some((level.map(|n| Start::Demo(Some(n - 1))).ok_or("--demo skal have et banenummer fra 1 til 120 eller intet.".into()), 2))
+            }
+        },
         _ => None,
     };
     let mut app = App::default();

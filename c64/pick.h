@@ -20,5 +20,7 @@ enum {
     PICK_GIVEN
 };
 uint8_t pick_give(uint8_t skill, uint8_t left);
+/* Giver figur i evnen, hvor den end er, efter de samme regler. Kalderen ser til, at der er flere. */
+uint8_t pick_assign(uint8_t i, uint8_t skill);
 
 #endif

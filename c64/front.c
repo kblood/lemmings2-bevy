@@ -19,6 +19,7 @@
 #include "front.h"
 #include "start.h"
 #include "intro/intro.h"
+#include "demo.h"                /* has_demo, af demoplan.py */
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -131,6 +132,9 @@ uint8_t front_silent;           /* titelmelodien spiller kun til det foerste val
 #define SCENE_END 2
 #define SCENE_AWARD 3
 static u8 scene, scene_wait;
+uint8_t front_demos;
+static u8 demo_wait, demo_level;    /* saa laenge vises siden; banen, alle-demoen er naaet til */
+#define DEMO_WAIT 125
 
 static const u16 bitmap_at[2] = { 0xA000u, 0xE000u };
 static const u16 screen_at[2] = { 0x8C00u, 0xC000u };
@@ -463,7 +467,7 @@ static void draw_map(u8 frames)
 /* Det, der gaar i ring: lemmingerne foroven og den paa skamlen. */
 static void walk(void)
 {
-    patch((u16)(E_COUNT + front_total(level_no) - 1), step, 0);
+    patch((u16)(E_COUNT + (front_demos ? FULL : front_total(level_no)) - 1), step, 0);
     if (SAVE->now.medal[level_no]) patch((u16)(E_COIN + SAVE->now.medal[level_no] - 1), step, 0);
 }
 
@@ -618,9 +622,51 @@ static void preview(u8 n)
     go(S_PREVIEW);
 }
 
+/* ---------- demoen ---------- */
+static u8 demo_there(u8 n)
+{
+    return (u8)(has_demo[n >> 3] & 1 << (n & 7));
+}
+
+/* Forhaandsvisningen af den foerste bane fra demo_level med en demo; stammen paa kortet bliver,
+   som den er. Banerne gaar i ring, og naeste gang fortsaettes der, hvor der blev afbrudt. */
+static void demo_page(void)
+{
+    u8 left = PRACTICE + 2;
+    for (; demo_level >= PRACTICE || !demo_there(demo_level); ++demo_level) {
+        if (demo_level >= PRACTICE) demo_level = 255;
+        if (!left--) {
+            front_demos = 0;    /* bygget uden planer */
+            return;
+        }
+    }
+    level_no = demo_level;
+    front_demos = 1;
+    demo_wait = DEMO_WAIT;
+    go(S_PREVIEW);
+}
+
+void front_demo(uint8_t done)
+{
+    reu(STASH, &many, 0x7f052ul, 1);    /* spillerens eget antal igen (menu_load) */
+    if (!front_demos) go(S_PREVIEW);
+    else if (done) {
+        ++demo_level;
+        demo_page();
+    } else {
+        front_demos = 0;
+        go(S_MAIN);
+    }
+}
+
 void front_open(int n)
 {
-    if (n >= PRACTICE) {        /* foerst evnerne, saa banen */
+    if (n == 254) demo_page();
+    else if (n >= IS_DEMO) {
+        preview((u8)(n & (IS_DEMO - 1)));
+        front_demos = 2;
+        demo_wait = DEMO_WAIT;
+    } else if (n >= PRACTICE) {        /* foerst evnerne, saa banen */
         direct = (u8)n;
         go(S_SKILLS);
     } else if (n >= 0) preview((u8)n);
@@ -796,7 +842,23 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
     if (cury < cur_top) cury = cur_top;
 
     if (scene) scenes(frames);
-    else if (!redraw) {
+    else if (redraw) ;
+    else if (front_demos) {
+        if (demo_wait > frames) demo_wait -= frames;
+        else {
+            play = demo_there(level_no) ? level_no | IS_DEMO : -1;
+            front_demos &= 1;
+        }
+        if (pressed) {
+            play = -1;
+            if (front_demos == 1) go(S_MAIN);
+            front_demos = 0;
+        }
+    } else if (pressed & IN_DEMO) {
+        if (screen == S_MAIN) demo_page();
+        else if (screen == S_PREVIEW && demo_there(level_no)) play = level_no | IS_DEMO;
+        if (play >= 0) hand(128);
+    } else {
         /* hoejre museknap (og mellemrum) virker ogsaa som tilbage */
         if ((pressed & (IN_MENU | IN_PAUSE)) && screen != S_MAIN) {
             snd(SND_MENU);
@@ -882,6 +944,7 @@ int front_tick(uint16_t held, uint16_t pressed, uint8_t frames)
 void front_no_data(void)
 {
     front_show();
+    front_demos = 0;
     go(screen == S_TRIBE ? S_MAIN : S_PREVIEW);
     no_data = 1;
 }

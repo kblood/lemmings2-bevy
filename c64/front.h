@@ -15,10 +15,13 @@
 #define IN_AGAIN  0x0040
 #define IN_MENU   0x0080
 #define IN_FAN    0x0100         /* F: viften (kun i spillet) */
+#define IN_DEMO   0x0200         /* D */
 
 /* 1 fra resultatet til hovedmenuen eller kortet, og mens scenerne kommer: dér er der ingen
    musik (front.rs). */
 extern uint8_t front_silent;
+/* Forhaandsvisningen begynder selv en demo: 1 = alle banerne efter hinanden, 2 = kun denne. */
+extern uint8_t front_demos;
 
 /* main.c: */
 extern uint16_t click_x;        /* der, hvor det seneste tryk blev gjort */
@@ -40,14 +43,16 @@ uint8_t front_palettes(void);
    tabt undervejs, og spilleren opgav at hente den igen. */
 uint8_t front_colours(uint8_t level);
 /* Viser hovedmenuen; level >= 0 aabner forhaandsvisningen af den bane, paa en oevebane
-   (120-123) siden, hvor evnerne vaelges. */
+   (120-123) siden, hvor evnerne vaelges. IS_DEMO + banen begynder dens demo, 254 dem alle. */
 void front_open(int level);
 /* Skifter til resultatet af banen og husker det. */
 void front_result(uint8_t level, uint8_t saved, uint8_t total, int gold_loss);
+/* Tilbage fra en demo: done = spillet faerdig, 0 = afbrudt. Intet huskes. */
+void front_demo(uint8_t done);
 /* Tilbage fra spillet til det billede, der var sat: tegn det. */
 void front_show(void);
-/* Eet billede med input. Returnerer banen, der skal spilles (0-119, oevebanerne 120-123),
-   eller -1. */
+/* Eet billede med input. Returnerer banen, der skal spilles (0-119, oevebanerne 120-123;
+   IS_DEMO + banen: som demo), eller -1. */
 int front_tick(uint16_t held, uint16_t pressed, uint8_t frames);
 /* Slukker skaermen; er der igen, naar naeste billede er tegnet. */
 void front_blank(void);

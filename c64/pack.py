@@ -36,6 +36,8 @@ import pathlib
 import shutil
 import sys
 
+import demoplan
+
 build = pathlib.Path(__file__).resolve().parent / "build"
 LEVELS, LEVEL = 120, 512 * 1024
 # filens indhold efter loadadressen: bufferen er $5800-$87FF (load.c)
@@ -198,7 +200,7 @@ def jobs():
         if image[0x30000:0x30004] != b"L2GF":
             sys.exit(f"reu{n}.reu: ingen grafik, koer c64-gfx")
         image[0x7F040] = 0                  # spilleren spiller selv: ingen autoplay
-        image[0x7F100:0x7F164] = bytes(100)  # og ingen loesningsplan
+        image[demoplan.AT:demoplan.AT + demoplan.SIZE] = demoplan.bytes_of(n, image)    # demoens plan
         image[0x7F056:0x7F058] = bytes([0xB6, n])   # load.c ser efter, at det er den rigtige bane
         yield n, 0, bytes(image)
     music = read("music.bin", "MUSIK.md")

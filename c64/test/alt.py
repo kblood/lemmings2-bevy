@@ -75,7 +75,7 @@ def tree(part):
     shutil.copytree(C64, t / "c64", ignore=lambda d, names: {"build", "__pycache__", "target"} & set(names), symlinks=True)
     build = t / "c64/build"
     build.mkdir()
-    for f in ("Cargo.toml", "Cargo.lock", "crates", "target"):
+    for f in ("Cargo.toml", "Cargo.lock", "crates", "target", "demo"):
         (t / f).symlink_to(ROOT / f)
     # banernes evner er skrevet af c64-survey; kopien skal vaere nyere end kilden
     shutil.copy(BUILD / "levels.skills", build)
