@@ -144,7 +144,7 @@ impl Demo {
         self.tick += 1;
         if self.tick >= PER_PASS {
             self.tick = 0;
-            if self.end.is_some() && self.fade() {
+            if self.end.is_some() && self.mode != Mode::Paused && self.fade() {
                 return true;
             }
             self.scroll(pad);

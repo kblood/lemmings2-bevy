@@ -246,6 +246,33 @@ fn pause_stops_it_and_the_arrows_scroll() {
 }
 
 #[test]
+fn pause_holds_a_demo_that_has_reached_its_end() {
+    let Some(mut f) = front(Forgetful::default()) else { return };
+    let n = levels().into_iter().min_by_key(|n| demo::plan(*n).unwrap().end).unwrap();
+    let end = demo::plan(n).unwrap().end.unwrap();
+    f.play_demo(Some(n));
+    let at = |f: &Front| f.demo().expect("still the demo").progress().0;
+    while at(&f) < end {
+        f.tick(&idle());
+    }
+    // In the middle of the fade.
+    wait(&mut f, 20);
+    f.tick(&key(Key::Level(Button::Pause)));
+    let pass = at(&f);
+    wait(&mut f, 1000);
+    assert_eq!(at(&f), pass);
+    // It goes on from there, and a click ends it while it is held.
+    f.tick(&key(Key::Level(Button::Pause)));
+    wait(&mut f, 12);
+    assert!(at(&f) > pass);
+    f.tick(&key(Key::Level(Button::Pause)));
+    wait(&mut f, 100);
+    f.tick(&Pad { left: true, ..idle() });
+    wait(&mut f, 60);
+    assert!(f.demo().is_none());
+}
+
+#[test]
 fn a_demo_from_outside_opens_nothing_and_a_missing_one_is_said() {
     let Some(mut f) = front(Forgetful::default()) else { return };
     let (closed, open) = (levels().into_iter().find(|n| n % 10 == 9).unwrap(), levels()[0] / 10 * 10);
