@@ -59,6 +59,18 @@ program skal derfor laves samlet; efter denne ændring skal `pack.py` køres ige
 Kanten blinker sort/grå under hentning. Introens hentning kan springes over med fire, RETURN eller
 mellemrum.
 
+Demoens plan (`demo/<bane>.plan`) ligger i banens fil på `0x7F100`-`0x7F1FF`, lagt dér af `pack.py`:
+
+| sted | indhold |
+|---|---|
+| `0x7F100` | u16: trinnet, demoen slutter i (0 = ingen plan), og u16: antal linjer, højst 60 |
+| `0x7F104` | linjerne, 4 byte hver: u16 trin, u8 lemming, u8 evnens plads (0-7); efter den sidste en med trin `$FFFF` |
+
+Siden var ledig i alle 124 banebilleder (prøvernes egen plan, `AUTOTEST`, bruger de første 100 byte af den i
+`reu<N>.reu`, aldrig i de pakkede filer); genstart og de egne farver rører den ikke. `demoplan.py` ser
+planerne efter og skriver også `build/demo.h`: et bit for hver bane med en plan, så menuen ved det uden at
+hente banen. En ny plan kræver derfor både `build.sh` og `pack.py`.
+
 I pakken har alt fast plads. Det nyeste ligger sidst, så ældre pladser ikke flytter sig: figurbillederne
 på `0x5100000` og øvebanerne på `0x5180000` (512 KB hver). Hullet før dem er plads til mere musik.
 
@@ -337,6 +349,14 @@ Højre knap centrerer som på pc'en; i menuerne er den tilbage. Som på pc'en (o
 et evnevalg eller et klik på banen pausen og hurtig fart; scroll og centrering virker imens. Et klik
 giver evnen med det samme, mellem to trin.
 
+**Demoen** (D i menuerne; `main.c`, `demo_step`, og `front.c`, `demo_page`): `input` lader kun pause,
+hurtig fart, L, N og K komme igennem; fire, højre knap, R, DEL, M og RUN/STOP slutter den. Evnen gives
+lige efter sit trin med reglerne fra et klik (`pick_assign`), som i `spil-loes --tjek`. Kernens mus og udsnit
+bliver, hvor banen begynder (sat i `start_core`), så hverken musen eller kameraet ændrer noget, og hurtig
+fart er tre almindelige trin (i spillet lukkes der færre ud). Demoen har 60 lemminger; bagefter får
+REU `$7F052` spillerens eget antal igen, og `front_result`, som gemmer, kaldes aldrig.
+`test/demo.py` spiller dem alle og sammenligner med pc'en.
+
 En 1351-mus og et joystick kan stå i hver sin port; hvilken, finder spillet selv. Er der ingen mus,
 virker et joystick i begge porte. Tasterne virker også, mens joysticket eller en knap holdes, på nær
 dem, der deler kolonne med den holdte retning.
@@ -385,7 +405,7 @@ hastigheden under spil (`$D031`) og går ned på 1 MHz under indlæsning. Takten
 
 ### Spil i VICE
 
-`sh c64/vice.sh [intro|menu|bane]` starter spillet i VICE (`x64sc`) med `build/l2data` som drev 8 og
+`sh c64/vice.sh [intro|menu|demo|bane]` starter spillet i VICE (`x64sc`) med `build/l2data` som drev 8 og
 en REU på 16 MB. Alle 120 baner kan vælges på spillets kort. RETURN er fire, piletasterne og musen
 flytter. Der er ingen turbo, så spillet sakker bagud, når mange lemminger er ude.
 
@@ -393,9 +413,10 @@ flytter. Der er ingen turbo, så spillet sakker bagud, når mange lemminger er u
 (`cargo build --release` i mappen; til Windows `--target x86_64-pc-windows-gnu`). Ved siden af
 programmet lægges `l2c64.prg`, datamappen `l2data/`, `roms/C64/` (kernal, basic og chargen) og
 eventuelt `vice/` (med `x64sc`, evt. i `bin/`). `--intro`, `--menu` og `--start N` (121-124 er
-øvebanerne, når datamappen har dem) starter uden vindue; `--ntsc` kan stå efter. Introen
+øvebanerne, når datamappen har dem) starter uden vindue, og `--demo` (alle baner med en løsning) eller
+`--demo N` ligeså; `--ntsc` kan stå efter. Introen
 pakker programmet ud i REU'en på forhånd og sætter REU `$7F055` = `$49`. En valgt bane skrives i
-`$7F053` (`$B5`, nummer; 255 = hovedmenuen; 120-123 er øvebanerne og begynder med valget af evner), og så
+`$7F053` (`$B5`, nummer; 255 = hovedmenuen; 120-123 er øvebanerne og begynder med valget af evner; 128 + banen spiller dens demo, 254 dem alle), og så
 springes introen over. Fremgangen gemmes i
 `l2data/lemmings2.sav`, og programmet holder en kopi i `%APPDATA%\lemmings2-c64` eller
 `~/.local/share/lemmings2-c64`: den nyeste af de to bruges, så fremgangen overlever, at datamappen

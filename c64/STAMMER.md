@@ -39,7 +39,7 @@ Kendt og ikke rettet. Fundet noget nyt? Så skriv det her og ingen andre steder.
 - **Siderne** toner ikke ind og ud, og lemmingen på skamlen spiller fra sidens start.
 - **Lyd:** effekten `$36` klinger 0,2 s kortere ud end originalens; på NTSC ligger alle toner 0,65
   halvtone højere ([MUSIK.md](MUSIK.md)).
-- Der er kun ca. 950 byte fri i prg'en og 1144 i programmet (se "RAM").
+- Der er kun ca. 350 byte fri i prg'en, 691 i programmet og 38 i kernen (se "RAM").
 
 ## Opbygning
 
@@ -407,15 +407,15 @@ overlayenes assertions skrives af `ovl.py`).
 
 Hver bane har ca. **11136 byte** til sit overlay; resten deles (se "Kodestykker").
 
-**Plads tilbage** (29/12; `llvm-size -A build/l2c64.prg.elf` viser den aktuelle brug):
+**Plads tilbage** (1/1; `llvm-size -A build/l2c64.prg.elf` viser den aktuelle brug):
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 16743 | **1400**, heraf 256 til stak |
-| kernen, `$5000`–`$7625` | `.kern` | 9121 | **645**, til den når effekternes variable |
+| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 17228 | **947**, heraf 256 til stak |
+| kernen, `$5000`–`$7625`, med demoens trin (`main.c`, `demo_step`) | `.kern` | 9728 | **38**, til den når effekternes variable |
 | effekterne, `$5A6C`–`$77FF` | `.fxov`, `.fxvars` | 6842 + 730 | 2668 |
-| menuerne, `$5000`–`$87FF` | `.frontov` | 11570 | 2766 |
-| startstykket, `$A000`–`$B8FF` | `.startov` | 6049 | 351 |
+| menuerne, `$5000`–`$87FF` | `.frontov` | 12038 | 2298 |
+| startstykket, `$A000`–`$B8FF` | `.startov` | 6230 | 170 |
 | indlæseren, del 1 og 2 | `.loadov`, `.highov` | 4033 + 2505 | 63 + 439 |
 | beskeden, `$E000` | `.msgov` | 2442 | 1654 |
 | `$033C`, `$0400` | `.tape`, `.screen0` | 168 + 1017 | 24 + 7 |
@@ -424,9 +424,10 @@ Hver bane har ca. **11136 byte** til sit overlay; resten deles (se "Kodestykker"
 | `$BFC0`–`$BFFF`, `$FF40`–`$FFF9` (det sidste læses med `$01` = `$34`/`$35`) | `.afterA`, `.afterB` | 64 + 186 | 0 |
 
 **prg'en** er selv et loft: den ligger på `$0801`–`$CEFF`. Alle stykkerne (kernen, effekterne,
-menuerne, startstykket, indlæseren, beskeden) ligger pakket efter programmet (`prg.py`, 42,6 KB bliver til
-36,6), hvor bss og stakken er bagefter. `swap.S` pakker dem ud til REU-bank `$5E`, før bss nulstilles; det
-tager under et sekund ved 1 MHz. Fri: ca. 950 byte. `prg.py` skriver tallet og fejler, når der ikke er plads.
+menuerne, startstykket, indlæseren, beskeden) ligger pakket efter programmet (`prg.py`, 43,8 KB bliver til
+36,8), hvor bss og stakken er bagefter. `swap.S` pakker dem ud til REU-bank `$5E`, før bss nulstilles; det
+tager under et sekund ved 1 MHz. Fri: ca. 350 byte. `prg.py` skriver tallet og fejler, når der ikke er plads. Det søger selv den korteste
+pakning (ca. 900 byte mindre end `pack.py`s). Prøveudgaven `script` er uden demoen: dér er der ikke plads.
 
 **Hvor hører ny kode til?** Det, der kører i et banetrin eller et billede, skal i kernen,
 programmet eller overlayet. Alt andet skal ikke:
@@ -725,6 +726,7 @@ Med rigtig mus og rigtige taster (VICE uden vindue; monitoren læser kun):
 cargo run --release -p l2-sim --example spil-loes -- c64/build/spil 60 21 22   # find løsninger (sekunder, baner)
 python3 c64/test/loesninger.py 21 22             # samme løsninger, trin for trin mod kernen
 python3 c64/test/spil.py --jobs 4 21 22          # gennem menuerne, klik, resultat, medalje, gemt fil
+python3 c64/test/demo.py                         # alle demoer i spillet mod pc'en; --samlet, --taster
 python3 c64/test/lang.py --runder 30 --jobs 2    # på må og få: baneskift, genstart, gem og hent
 python3 c64/test/afvist.py                       # et klik, kernen afviser, koster ingen evne
 python3 c64/test/styring.py 11                   # sigte, taster, kant og pause, målt ved 1 MHz

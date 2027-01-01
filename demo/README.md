@@ -10,3 +10,6 @@ spillets demo på pc og C64 og gælder for en bane med 60 lemminger, normal fart
 Højst 60 linjer, i stigende trin. Evnen gives lige før trinnet regnes. En bane uden fil har ingen demo endnu.
 
 Prøv en: `cargo run --release --example spil-loes -- --tjek 11 demo/11.plan`
+
+Til C64 lægges de i banernes filer: kør `c64/build.sh` og `c64/pack.py` igen efter en ændring, og prøv dem med
+`python3 c64/test/demo.py BANE`.
