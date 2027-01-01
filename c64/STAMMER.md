@@ -39,7 +39,7 @@ Kendt og ikke rettet. Fundet noget nyt? Så skriv det her og ingen andre steder.
 - **Siderne** toner ikke ind og ud, og lemmingen på skamlen spiller fra sidens start.
 - **Lyd:** effekten `$36` klinger 0,2 s kortere ud end originalens; på NTSC ligger alle toner 0,65
   halvtone højere ([MUSIK.md](MUSIK.md)).
-- Der er kun ca. 350 byte fri i prg'en, 691 i programmet og 38 i kernen (se "RAM").
+- Der er kun ca. 370 byte fri i prg'en, 713 i programmet og 38 i kernen (se "RAM").
 
 ## Opbygning
 
@@ -121,7 +121,7 @@ Fælles kode i `lib/`: `run`, `air`, `column`, `slide` (løb, fald, vægge), `wa
 - **Rækkefølge:** hældte dråber kommer før skud i samme trin som på pc'en. `.ovl.tick` kører i filernes
   rækkefølge, og `ovl.py` standser, hvis den er forkert.
 - **Kroge:** `hook_pre` (før lemmingerne), `hook_draw` (efter stemplerne), `hook_catch` (i faldet og i
-  `glide_on`). Billedudsnittet `kview_x/y` sætter spillet (`main.c` `pointer`) og prøven før hvert trin.
+  `glide_on`). Billedudsnittet `kview_x/y` sætter spillet (`main.c` `look`, også i demoen) og prøven før hvert trin.
 - **Krater i stål** (`redraw.s` `steel_scan`): rammer et stempel, der sletter, stål eller baggrund, tegnes
   alle ventende celler i hele banen i samme trin. Stålceller med huller i billedet får deres billede igen;
   andet stål graver kernen aldrig i. Feltflagene står i anden halvdel af hver række i `REU_TILES`
@@ -411,7 +411,7 @@ Hver bane har ca. **11136 byte** til sit overlay; resten deles (se "Kodestykker"
 
 | Område | Sektion | Brugt | Fri |
 |---|---|---|---|
-| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 17228 | **947**, heraf 256 til stak |
+| program, `$0801`–`$4EFF` | `.text`–`.noinit` | 17206 | **969**, heraf 256 til stak |
 | kernen, `$5000`–`$7625`, med demoens trin (`main.c`, `demo_step`) | `.kern` | 9728 | **38**, til den når effekternes variable |
 | effekterne, `$5A6C`–`$77FF` | `.fxov`, `.fxvars` | 6842 + 730 | 2668 |
 | menuerne, `$5000`–`$87FF` | `.frontov` | 12038 | 2298 |
@@ -426,7 +426,7 @@ Hver bane har ca. **11136 byte** til sit overlay; resten deles (se "Kodestykker"
 **prg'en** er selv et loft: den ligger på `$0801`–`$CEFF`. Alle stykkerne (kernen, effekterne,
 menuerne, startstykket, indlæseren, beskeden) ligger pakket efter programmet (`prg.py`, 43,8 KB bliver til
 36,8), hvor bss og stakken er bagefter. `swap.S` pakker dem ud til REU-bank `$5E`, før bss nulstilles; det
-tager under et sekund ved 1 MHz. Fri: ca. 350 byte. `prg.py` skriver tallet og fejler, når der ikke er plads. Det søger selv den korteste
+tager under et sekund ved 1 MHz. Fri: ca. 370 byte. `prg.py` skriver tallet og fejler, når der ikke er plads. Det søger selv den korteste
 pakning (ca. 900 byte mindre end `pack.py`s). Prøveudgaven `script` er uden demoen: dér er der ikke plads.
 
 **Hvor hører ny kode til?** Det, der kører i et banetrin eller et billede, skal i kernen,

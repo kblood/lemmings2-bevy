@@ -404,6 +404,14 @@ static void end_level(void)
     state = S_FRONT;
 }
 
+/* Billedets sted til kernen: jorden, der animeres, tegnes kun i billedet (common/redraw.s) */
+static void look(void)
+{
+    view_origin(LIVE);
+    kview_x = (unsigned)(view_ox - 16);
+    kview_y = (unsigned)(view_oy - 16);
+}
+
 /* Musen og billedets sted til kernen foer et trin (pc game.rs take_input).
    Et tryk, der gav en evne, naar ikke herned. */
 static void pointer(void)
@@ -414,9 +422,7 @@ static void pointer(void)
     cx = curx;
     cy = cury;
     __asm__ volatile("cli");
-    view_origin(LIVE);
-    kview_x = (unsigned)(view_ox - 16);
-    kview_y = (unsigned)(view_oy - 16);
+    look();
     /* holdt knap paa banen: kun til viften, sigtet og kanonerne */
     if (pointer_down == 2 || !((buttons & 0x10 || kdown[1] & 1) && cy < 160)) pointer_down = 0;
     kmouse_keys = (u8)(pointer_hit | (pointer_down ? 1 : 0) | (fan_mode ? 2 : 0));
@@ -563,7 +569,8 @@ static void turn(void)
 #ifdef AUTOTEST
         plan_step();
 #endif
-        if (!demo) pointer();       /* ogsaa Classic: jorden animeres i billedet */
+        if (demo) look();           /* musen bliver, hvor start.c satte den */
+        else pointer();             /* ogsaa Classic: jorden animeres i billedet */
         core_pass(m1out);
         ++fx_clock;
 #ifdef AUTOTEST

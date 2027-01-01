@@ -425,8 +425,8 @@ uint8_t start_core(uint8_t level, uint8_t total)
 #endif
     if (!b[0]) core_state[10] = total;
     if (!view_start()) return 0;
-    /* musen i udsnittets hjoerne, som pc'ens proever (Input::default): demoen lader den blive
-       der, for reb, sigte og kanoner foelger den. Ellers saetter main.c den foer hvert trin. */
+    /* musen i udsnittets hjoerne, som pc'ens proever (Input::default): demoen lader musen
+       blive der, for reb, sigte og kanoner foelger den. Ellers saetter main.c den foer hvert trin. */
     kmouse_x = (unsigned)camx * 8;
     kmouse_y = (unsigned)camy * 8;
     kview_x = kmouse_x - 16;

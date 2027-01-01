@@ -351,9 +351,11 @@ giver evnen med det samme, mellem to trin.
 
 **Demoen** (D i menuerne; `main.c`, `demo_step`, og `front.c`, `demo_page`): `input` lader kun pause,
 hurtig fart, L, N og K komme igennem; fire, højre knap, R, DEL, M og RUN/STOP slutter den. Evnen gives
-lige efter sit trin med reglerne fra et klik (`pick_assign`), som i `spil-loes --tjek`. Kernens mus og udsnit
-bliver, hvor banen begynder (sat i `start_core`), så hverken musen eller kameraet ændrer noget, og hurtig
-fart er tre almindelige trin (i spillet lukkes der færre ud). Demoen har 60 lemminger; bagefter får
+lige efter sit trin med reglerne fra et klik (`pick_assign`), som i `spil-loes --tjek`. Kernens mus
+bliver, hvor banen begynder (sat i `start_core`), så spillerens mus ændrer intet, og hurtig fart er tre
+almindelige trin (i spillet lukkes der færre ud). Kernens udsnit følger kameraet (`look`), for animeret
+jord tegnes kun i billedet. En plan skal derfor give det samme, hvor end billedet er:
+`spil-loes --tjek BANE FIL 60 FIGUR` lader det følge en figur, og `test/demo.py` prøver fire. Demoen har 60 lemminger; bagefter får
 REU `$7F052` spillerens eget antal igen, og `front_result`, som gemmer, kaldes aldrig.
 `test/demo.py` spiller dem alle og sammenligner med pc'en.
 
